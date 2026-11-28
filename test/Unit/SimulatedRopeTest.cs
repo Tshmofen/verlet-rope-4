@@ -118,10 +118,7 @@ public class SimulatedRopeTest
         AssertThat(rope.IsRopeCreated).IsTrue();
     }
 
-    /// <summary>
-    /// A script reload throws away everything the rope built in memory, so the node recreates it from a deferred call and
-    /// nothing exists in the frame that scheduled it.
-    /// </summary>
+    /// <summary> A script reload throws away everything the rope built in memory, so the node recreates it from a deferred call. </summary>
     [TestCase]
     public async Task ScriptReloadCreatesTheRopeAgainOnADeferredCall()
     {
@@ -167,6 +164,8 @@ public class SimulatedRopeTest
         var joint = AutoFree(new VerletJointRigid());
         rope.SetJoint(joint, false);
 
+        // TODO: creating the rope from the ready path should not throw on a mismatched joint: report the type and leave the
+        // rope uncreated, then assert the refusal without an exception here.
         var thrown = UnitHarness.CatchException(() => rope.CreateRope());
 
         AssertThat(thrown is ApplicationException).IsTrue();
@@ -174,10 +173,7 @@ public class SimulatedRopeTest
         AssertThat(thrown.Message.Contains(nameof(VerletJointSimulated))).IsTrue();
     }
 
-    /// <summary>
-    /// The gizmo's only view of where the particles are, written as a pair of points in the rope's own space while the
-    /// particles themselves are global.
-    /// </summary>
+    /// <summary> The gizmo's view of the particles, written in the rope's own space while the particles themselves are global. </summary>
     [TestCase]
     public async Task EditorSegmentsMirrorTheParticlePolyline()
     {

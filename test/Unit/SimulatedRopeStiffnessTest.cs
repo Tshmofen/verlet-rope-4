@@ -7,10 +7,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// The stiffness constraints that hold a simulated rope together. A case hangs a rope whose rest length is the distance
-/// between its anchors, so every metre it sags by has to be paid for with polyline length, and measures the stretch left.
-/// </summary>
+/// <summary> The stiffness constraints that hold a simulated rope together, read as the stretch left once a taut rope has settled. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -29,8 +26,7 @@ public class SimulatedRopeStiffnessTest
         var softLength = soft.GetCurrentRopeLength();
         var stiffLength = stiff.GetCurrentRopeLength();
 
-        // Measured 4.2051 m against 2.4132 m for a 2 m rest length after 240 steps: the rope solved with a 0.2 share stays
-        // stretched deep into its sag, while the one solved fully only stretches as far as the weight makes it.
+        // Measured 4.2051 m against 2.4132 m for a 2 m rest length after 240 steps: the rope solved with a 0.2 share stays stretched.
         AssertThat(stiffLength).OverrideFailureMessage($"the stiff rope stretched to {stiffLength:F4} m for a {soft.RopeLength:F4} m rest length against the soft rope's {softLength:F4} m").IsLess(softLength * 0.9f);
     }
 
@@ -47,8 +43,7 @@ public class SimulatedRopeStiffnessTest
         var onceLength = once.GetCurrentRopeLength();
         var repeatedLength = repeated.GetCurrentRopeLength();
 
-        // Measured 2.9147 m against 2.1798 m for a 2 m rest length after 240 steps: ten passes over the same 0.5 share
-        // hold the polyline visibly closer to its rest length than one pass does.
+        // Measured 2.9147 m against 2.1798 m for a 2 m rest length after 240 steps: ten passes hold it closer to rest than one.
         AssertThat(repeatedLength).OverrideFailureMessage($"the rope solved ten times stretched to {repeatedLength:F4} m against {onceLength:F4} m for one pass").IsLess(onceLength * 0.9f);
     }
 
@@ -59,7 +54,7 @@ public class SimulatedRopeStiffnessTest
         var span = new Vector3(2.0f, 0.0f, 0.0f);
         var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, span, ropeLength: span.Length());
         rope.PreprocessIterations = 0;
-        // A heavy rope over a steep gravity vector, so the stretch the constraints are measured on is worth measuring.
+        // A heavy rope over a steep gravity vector, so the constraints have a stretch to hold against.
         rope.Gravity = new Vector3(0.0f, -30.0f, 0.0f);
         rope.DampingFactor = 500.0f;
         rope.Stiffness = stiffness;

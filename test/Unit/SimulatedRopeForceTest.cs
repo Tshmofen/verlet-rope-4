@@ -7,10 +7,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// The forces a simulated rope steps under. A case lays its rope between anchors, so what it measures is the sag or the bow
-/// the force is responsible for rather than the clump the particles start in.
-/// </summary>
+/// <summary> The forces a simulated rope steps under, read in the sag or the bow of a rope laid between anchors. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -33,8 +30,7 @@ public class SimulatedRopeForceTest
         var sidewaysPosition = GetMeanParticlePosition(sideways);
         var downPosition = GetMeanParticlePosition(down);
 
-        // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis their own vector
-        // sags along.
+        // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis they sag along.
 
         AssertThat(sidewaysPosition.Z).OverrideFailureMessage($"the rope with gravity along Z sags to {sidewaysPosition}").IsGreater(0.2f);
         AssertThat(Mathf.Abs(sidewaysPosition.Y)).OverrideFailureMessage($"the rope with gravity along Z drifted {sidewaysPosition.Y:F3} m along Y").IsLess(0.2f);
@@ -61,8 +57,8 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// Wind is applied along <see cref="VerletRopeSimulated.WindDirection"/> on every particle, and the rope with no wind is
-    /// the control that shows the measured bow is not the layout's own sag.
+    /// Wind is applied along <see cref="VerletRopeSimulated.WindDirection"/> on every particle, and the rope with no wind is the
+    /// control.
     /// </summary>
     [TestCase]
     public async Task WindPushesAPinnedRopeAlongItsDirection()
@@ -84,9 +80,8 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// The noise field only decides the wind's strength through the clamp it is held in: a ceiling at zero leaves nothing to
-    /// push with, while a ceiling twice as high pushes about twice as far. The case measures a slack rope after a few frames,
-    /// while the bow still fits in the slack, so it reads the force and not the length the rope is allowed to stretch to.
+    /// The noise field only decides the wind's strength through the clamp it is held in, so the case compares the offsets a few
+    /// frames in.
     /// </summary>
     [TestCase]
     public async Task WindNoiseClampScalesTheWindForce()
@@ -104,9 +99,7 @@ public class SimulatedRopeForceTest
         var gentleX = GetMeanParticlePosition(gentle).X;
         var strongX = GetMeanParticlePosition(strong).X;
 
-        // Measured 0.0000 m with the clamp at zero, 0.1645 m at 0.25 and 0.3176 m at 0.5 after 10 steps - a ratio of 1.93
-        // for the doubled clamp: the ceiling scales the force the particles are pushed with, and a ceiling at zero leaves
-        // nothing to push with at all.
+        // Measured 0.0000 m with the clamp at zero, 0.1645 m at 0.25 and 0.3176 m at 0.5 after 10 steps.
         AssertThat(Mathf.Abs(stillX)).OverrideFailureMessage($"the rope with the noise clamped to zero drifted to {stillX:F4} m").IsLess(0.01f);
         AssertThat(gentleX).OverrideFailureMessage($"the rope with the clamp at 0.25 reached {gentleX:F4} m").IsGreater(0.02f);
         AssertThat(strongX).OverrideFailureMessage($"the rope with the clamp at 0.5 reached {strongX:F4} m against the {gentleX:F4} m of 0.25").IsGreater(gentleX * 1.7f);

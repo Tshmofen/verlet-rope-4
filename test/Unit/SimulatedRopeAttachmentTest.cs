@@ -71,6 +71,8 @@ public class SimulatedRopeAttachmentTest
         var joint = AutoFree(new VerletJointSimulated());
         rope.SetJoint(joint, false);
 
+        // TODO: the write should be refused without an exception: ignored with a pushed error instead of thrown, so a scene
+        // that sets an attachment next to a joint cannot crash on it.
         var thrown = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
         var thrownWithoutJoint = UnitHarness.CatchException(() => AutoFree(new VerletRopeSimulated()).SetAttachmentPoints(null, null, null, null));
 
@@ -79,10 +81,7 @@ public class SimulatedRopeAttachmentTest
         AssertThat(thrownWithoutJoint == null).IsTrue();
     }
 
-    /// <summary>
-    /// A body handed to a joint is written from on every step, so a body that moves takes the end particle with it - and a
-    /// static body never moves on its own, which leaves the attachment as the only thing that can.
-    /// </summary>
+    /// <summary> A body handed to a joint is written from on every step, so a moving body takes the end particle with it. </summary>
     [TestCase]
     public async Task RopeEndFollowsTheAttachmentBody()
     {

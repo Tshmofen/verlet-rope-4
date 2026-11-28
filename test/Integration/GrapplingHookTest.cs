@@ -21,11 +21,7 @@ public class GrapplingHookTest
 
     #region Utility
 
-    /// <summary>
-    /// Distance the rope end is allowed to be behind the attachment it is written from: the write goes out on every physics
-    /// step, so all that is left is the frame the hook moved in. Measured 0.0000 m on the hooked hook, and 0.3 m covers a
-    /// frame of the rig recalling at its 12 m/s.
-    /// </summary>
+    /// <summary> How far the rope end may trail the body it is written from: one frame of the rig recalling at 12 m/s. </summary>
     private const float EndLagDistance = 0.3f;
 
     private static async Task RunSceneAsync(Node root, SceneChecks checks)

@@ -13,8 +13,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// What a <see cref="VerletJointSimulated"/> reports and what it pushes onto its rope. The attachment snapshot every joint
-/// shares is covered by <see cref="JointApplyTest"/>.
+/// What a <see cref="VerletJointSimulated"/> reports and what it pushes onto its rope; the shared snapshot is covered by
+/// <see cref="JointApplyTest"/>.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -71,10 +71,7 @@ public class JointSimulatedTest
         AssertThat(joint.VerletRope).IsSame(rope);
     }
 
-    /// <summary>
-    /// The ignore flags are not a value the rope reads back: a joint pushes them into the rope's collision exceptions, which
-    /// is where the case reads them.
-    /// </summary>
+    /// <summary> The ignore flags are pushed into the rope's collision exceptions, which is where the case reads them. </summary>
     [TestCase]
     public async Task CollisionIgnoreFlagsReachTheRopeAsBodyRids()
     {
@@ -176,17 +173,13 @@ public class JointSimulatedTest
 
         await UnitHarness.AfterDeferredApply(simulatedRope);
 
-        // A re-laid rope is back in the clump it is created as, within centimetres of its start, while the hanging one it
-        // was is measured in metres.
+        // A re-laid rope is back in the clump it is created as, within centimetres of its start; this one hangs.
         var distanceAfterWrites = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
 
         AssertThat(distanceAfterWrites).OverrideFailureMessage($"the rope was re-laid: hanging {hangingDistance:F2}, now {distanceAfterWrites:F2}").IsGreater(hangingDistance * 0.5f);
     }
 
-    /// <summary>
-    /// A reload re-applies the joint through <see cref="BaseVerletJoint.ResetJoint"/>, so the rope is laid out again to
-    /// where its attachment point moved to.
-    /// </summary>
+    /// <summary> A reload re-applies the joint, so the rope is laid out again to where its attachment point moved. </summary>
     [TestCase]
     public async Task ScriptReloadOnTheJointLaysTheRopeOutToTheMovedAttachmentPoint()
     {
@@ -226,7 +219,7 @@ public class JointSimulatedTest
         };
     }
 
-    /// <summary> The bodies the rope leaves out of its collision rays, which no public member of the rope exposes. </summary>
+    /// <summary> The bodies the rope leaves out of its collision rays. </summary>
     private static List<Rid> GetCollisionExceptions(VerletRopeSimulated rope)
     {
         var field = typeof(VerletRopeSimulated).GetField("_collisionExceptions", BindingFlags.Instance | BindingFlags.NonPublic);

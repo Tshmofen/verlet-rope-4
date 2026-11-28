@@ -12,8 +12,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// A rigid rope is a chain of pinned <see cref="RigidBody3D"/> segments rather than a solved particle buffer, so its length
-/// and segment count are rebuilt instead of applied.
+/// A rigid rope is a chain of pinned <see cref="RigidBody3D"/> segments, so its length and segment count are rebuilt instead of
+/// applied.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -148,10 +148,7 @@ public class RigidRopeTest
         AssertThat(Mathf.IsEqualApprox(distinctSegmentShapes[0].Radius, 0.19f, 0.001f)).IsTrue();
     }
 
-    /// <summary>
-    /// A write of the length the chain already has must not rebuild it, or a write from an inspector, a tween or a loop
-    /// would tear the rope down and spawn it again frame after frame.
-    /// </summary>
+    /// <summary> A write of the length the chain already has must not rebuild it. </summary>
     [TestCase]
     public async Task WritingTheLengthItAlreadyHasLeavesTheChainAlone()
     {
@@ -172,7 +169,7 @@ public class RigidRopeTest
         AssertThat(bodies.Any(body => body.IsQueuedForDeletion())).IsFalse();
     }
 
-    /// <summary> A rebuild queued before the rope was destroyed has to be dropped, or the rope revives a frame after the user removed it, laid out from the world origin. </summary>
+    /// <summary> A rebuild queued before the rope was destroyed has to be dropped, or the rope revives a frame after the user removed it. </summary>
     [TestCase]
     public async Task QueuedStructureApplyDoesNotReviveADestroyedRope()
     {
@@ -205,6 +202,8 @@ public class RigidRopeTest
 
         await UnitHarness.LoadAsync(rope);
 
+        // TODO: creating the chain should not throw on a mismatched joint: report the type and leave it unbuilt, then assert
+        // the refusal without an exception here.
         var thrown = UnitHarness.CatchException(() => rope.CreateRope());
 
         AssertThat(thrown is ApplicationException).IsTrue();
@@ -252,10 +251,7 @@ public class RigidRopeTest
         AssertThat(bodies[^1].GetChildren().OfType<PinJoint3D>().Any()).IsFalse();
     }
 
-    /// <summary>
-    /// Every segment body is configured from the same rope values: the mass is the total split across the segments, and the
-    /// collision and damping settings are carried over as written.
-    /// </summary>
+    /// <summary> Every segment body is configured from the same rope values. </summary>
     [TestCase]
     public async Task RigidSegmentsShareTheMassAndCarryTheConfiguredBodySettings()
     {

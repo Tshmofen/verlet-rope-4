@@ -10,14 +10,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Integration;
 
-/// <summary>
-/// Runs one scene inside the gdUnit4 host, which is what makes a scene run an ordinary test case instead of a separate
-/// engine invocation with its own exit code.
-/// <para>
-/// A scene is driven by waiting for physics frames instead of counting steps: frames and physics ticks do not pair up one
-/// to one in this host, so a test that counted them would assert on a scene it never really stepped.
-/// </para>
-/// </summary>
+/// <summary> Runs one scene inside the gdUnit4 host, which makes a scene run an ordinary test case. </summary>
 public static class SceneHarness
 {
     /// <summary> Loads the scene, drives it through <paramref name="run"/>, and reports every missed goal as one test failure. </summary>
@@ -46,7 +39,6 @@ public static class SceneHarness
     }
 
     /// <summary> Waits out real physics ticks, which is what the scene's own driver and ropes are stepped by. </summary>
-    /// <remarks> A cancelled run leaves this wait at its next frame instead of running out the frames it was asked for. </remarks>
     public static async Task WaitPhysicsFrames(Node node, int frames)
     {
         for (var i = 0; i < frames; i++)
@@ -64,14 +56,7 @@ public static class SceneHarness
     /// <summary> How long a cancelled scene gets to leave the frame it waits in before the harness stops waiting for it. </summary>
     private const int SceneStopMilliseconds = 5000;
 
-    /// <summary>
-    /// The run in flight, so a body that waits for a frame can be stopped instead of running on after its case has ended.
-    /// </summary>
-    /// <remarks>
-    /// Static because a scene body reaches <see cref="WaitPhysicsFrames"/> without a token - the delegate is the scene, not
-    /// the harness - and this host drives every scene from its main thread, one run at a time, so only the run in flight
-    /// ever reads it.
-    /// </remarks>
+    /// <summary> The run in flight, so a body that waits for a frame can be stopped instead of running on after its case has ended. </summary>
     private static CancellationTokenSource _sceneCancellation;
 
     /// <summary> Drives the scene under a wall clock limit, and stops the body on a timeout instead of abandoning the task it returned. </summary>
@@ -101,10 +86,7 @@ public static class SceneHarness
         }
     }
 
-    /// <summary>
-    /// Cancels a body that overran the timeout and waits for it to leave: it would otherwise await a scene the runner frees
-    /// at case end, where its fault goes into a task nobody observes and takes the reason it hung with it.
-    /// </summary>
+    /// <summary> Cancels a body that overran the timeout and waits for it to leave, so its fault is not left unobserved. </summary>
     private static async Task StopSceneRun(Task sceneRun, SceneChecks checks, CancellationTokenSource cancellation)
     {
         cancellation.Cancel();
@@ -156,9 +138,8 @@ public static class SceneHarness
     }
 
     /// <summary>
-    /// Disables the visibility based skipping of every rope in the scene, before it enters the tree. Headless, a screen
-    /// notifier is never on screen, so a rope that only draws - or only simulates - while visible would stay frozen for
-    /// the whole run and every goal would be measured against a dead rope.
+    /// Disables the visibility based skipping of every rope in the scene before it enters the tree, since headless a notifier is
+    /// never on screen.
     /// </summary>
     private static void ApplyHeadlessRopeSettings(Node root)
     {

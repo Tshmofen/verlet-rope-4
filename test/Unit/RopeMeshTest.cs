@@ -12,10 +12,6 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary> What the presentation child draws and what it is configured with. </summary>
-/// <remarks>
-/// The screen notifier is off on every mesh here, because headless it is never on screen and a mesh that is not visible
-/// draws nothing.
-/// </remarks>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -62,10 +58,7 @@ public class RopeMeshTest
         AutoFree(mesh);
     }
 
-    /// <summary>
-    /// A tube is framed from the direction between two particles, and two particles that sit on the same point have none -
-    /// which is what the builder guards against.
-    /// </summary>
+    /// <summary> A tube is framed from the direction between two particles, so two particles on the same point have none. </summary>
     [TestCase]
     public void TubeMeshDrawsNoExtentForAParticleListWithoutDirection()
     {
@@ -77,14 +70,12 @@ public class RopeMeshTest
 
         AssertThat(thrown == null).OverrideFailureMessage($"the zero tangent threw: {thrown}").IsTrue();
         AssertThat(mesh.Mesh.GetSurfaceCount()).IsEqual(1);
-        // Every ring of a tube that has no direction to be framed by collapses onto the same point, so the committed
-        // surface spans nothing at all: measured 0.000017 m, which is the float error of the interpolation itself.
+        // Every ring of a tube with no direction collapses onto one point: measured 0.000017 m, the float error of the interpolation.
         AssertThat(mesh.GetAabb().Size.Length()).IsLess(0.0001f);
 
         mesh.DrawRopeParticles(CreateParticles());
 
-        // Measured 1.277693 m of extent for the same particle count once a real direction is there, so the collapsed
-        // surface is the one without geometry and not a surface this tool never commits.
+        // Measured 1.277693 m of extent once a real direction is there, so the collapsed surface is the one without geometry.
         AssertThat(mesh.GetAabb().Size.Length()).IsGreater(0.5f);
     }
 
@@ -98,15 +89,11 @@ public class RopeMeshTest
         ISceneRunner.Load(mesh);
         mesh.DrawRopeParticles(CreateParticles());
 
-        // Measured 108 vertices against the 360 a capped tube of the same particles commits, which is 360/3 = 120
-        // triangles with the caps against 108/3 = 36 without them.
+        // Measured 108 vertices against the 360 a capped tube of the same particles commits.
         AssertThat(GetVertexCount(mesh)).IsEqual(108);
     }
 
-    /// <summary>
-    /// The committed tube of a fixed particle list, pinned as counts and as the box it spans, so a change that only keeps
-    /// "a surface exists" fails here.
-    /// </summary>
+    /// <summary> The committed tube of a fixed particle list, pinned as counts and as the box it spans. </summary>
     [TestCase]
     public void TubeMeshCommitsTheRingsAndCapsOfAFixedParticleList()
     {
@@ -128,10 +115,7 @@ public class RopeMeshTest
         AssertThat(bounds.Position.Z).IsEqualApprox(-0.086603f, 0.0001f);
     }
 
-    /// <summary>
-    /// Headless a mesh is never on screen, so one that was readied with a notifier draws nothing, and the notifier is fed the
-    /// box the rope spans so it has something to test against.
-    /// </summary>
+    /// <summary> A mesh readied with a screen notifier draws nothing while headless, and the notifier is fed the box the rope spans. </summary>
     [TestCase]
     public void MeshWithAScreenNotifierDrawsNothingHeadless()
     {
@@ -175,11 +159,7 @@ public class RopeMeshTest
         AssertThat(mesh._GetConfigurationWarnings().Length).IsEqual(0);
     }
 
-    /// <summary>
-    /// <see cref="RopeRenderMode"/> decides which callback draws the mesh, which is the difference between a rope that
-    /// flickers while its node moves and one that redraws every frame. The surface is cleared from the outside so only the
-    /// path under test can put one back.
-    /// </summary>
+    /// <summary> <see cref="RopeRenderMode"/> decides which callback draws the mesh. </summary>
     [TestCase]
     public async Task RenderModeDecidesWhetherTheMeshIsDrawnInProcessOrPhysics()
     {
@@ -207,10 +187,7 @@ public class RopeMeshTest
         AssertThat(processMesh.Mesh.GetSurfaceCount()).IsEqual(1);
     }
 
-    /// <summary>
-    /// The child is created on demand, so a mirror that is skipped while it does not exist yet drops the rope's whole
-    /// visual configuration and the child is then created with its own defaults.
-    /// </summary>
+    /// <summary> The child is created on demand, so a mirror skipped while it does not exist yet drops the rope's visual configuration. </summary>
     [TestCase]
     public async Task RopeMirrorsItsVisualPropertiesOntoItsMesh()
     {
@@ -249,11 +226,7 @@ public class RopeMeshTest
 
     #region Utility
 
-    /// <summary>
-    /// A rope builds its child on demand through a deferred `AddChild`, so the case adds one before the rope enters the tree
-    /// instead of racing that call. The mesh creates its notifier from its own flag in `_Ready`, which runs before the rope
-    /// mirrors its value onto it, so the flag is set here for a mesh that has to draw headless.
-    /// </summary>
+    /// <summary> A mesh added before the rope enters the tree, with its notifier flag set ahead of its own `_Ready`. </summary>
     private static VerletRopeMesh AddMesh(VerletRopeSimulated rope)
     {
         var mesh = new VerletRopeMesh { UseVisibleOnScreenNotifier = false };

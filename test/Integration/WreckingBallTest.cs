@@ -21,11 +21,7 @@ public class WreckingBallTest
 
     #region Utility
 
-    /// <summary>
-    /// Distance the rope end is allowed to be behind the attachment it is written from: the write goes out on every physics
-    /// step, so all that is left is the frame the ball moved in. Measured 0.0087 m while the ball swings, and 0.1 m covers a
-    /// frame of it moving at 6 m/s.
-    /// </summary>
+    /// <summary> How far the rope end may trail the ball it is written from: one frame of the ball moving at 6 m/s. </summary>
     private const float EndLagDistance = 0.1f;
 
     private static async Task RunSceneAsync(Node root, SceneChecks checks)

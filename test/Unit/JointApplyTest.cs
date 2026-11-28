@@ -11,9 +11,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// The attachment snapshot every reactive joint property goes through: a write that changes nothing leaves the chain where
-/// it is, a write that moves an attachment re-lays it, and a joint that leaves the tree releases the rope it was connected
-/// to. A joint is covered by what it does to its rope instead of one case per joint type.
+/// The attachment snapshot every reactive joint property goes through, covered by what a joint does to its rope rather than one
+/// case per joint type.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -61,8 +60,8 @@ public class JointApplyTest
     }
 
     /// <summary>
-    /// While the joint is still there the rope refuses an attachment write, and once it has left the tree the same write
-    /// goes through and the chain it built stays where it was.
+    /// While the joint is connected the rope refuses an attachment write; once it leaves the tree the same write goes through and
+    /// the chain stays where it was.
     /// </summary>
     [TestCase]
     public async Task LeavingTheTreeDetachesTheJointFromTheRope()
@@ -72,6 +71,8 @@ public class JointApplyTest
         await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
+
+        // TODO: the write should be refused without an exception: ignored with a pushed error instead of thrown.
         var thrownWhileConnected = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
 
         rope.RemoveChild(joint);

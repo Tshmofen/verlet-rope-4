@@ -11,8 +11,7 @@ namespace VerletRope4.Tests.Unit;
 
 /// <summary>
 /// What decides whether a simulated rope steps: the frame-delta gate, <see cref="VerletRopeSimulated.SimulationRate"/>,
-/// <see cref="RopeSimulationBehavior"/> and the screen notifier. Every gate is paired with a rope that has to keep moving, so
-/// a rope that never simulated cannot pass as one that was skipped.
+/// <see cref="RopeSimulationBehavior"/> and the screen notifier.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -63,9 +62,7 @@ public class SimulatedRopeSteppingTest
 
         var stepCount = steps.Count - baseline;
 
-        // Measured 20 steps for 60 frames at a configured 30: the loop accumulates the frame delta as a double while the
-        // gate is the float `1f / SimulationRate`, so two frames of 1/60 still fall a hair under 1/30 and every third frame
-        // fires. The bound leaves room for that margin without accepting a gate that fires every second frame, which is 30.
+        // Measured 20 steps for 60 frames at a configured 30: the delta accumulates as a double against a float gate, so every third frame fires.
         AssertThat(stepCount).OverrideFailureMessage($"the rope stepped {stepCount} times over 60 frames at rate 30").IsBetween(19, 21);
     }
 

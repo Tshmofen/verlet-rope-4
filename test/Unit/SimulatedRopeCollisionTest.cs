@@ -18,9 +18,8 @@ namespace VerletRope4.Tests.Unit;
 public class SimulatedRopeCollisionTest
 {
     /// <summary>
-    /// The pass pushes two overlapping particles apart by a smoothing share per step while the constraints pull them back
-    /// together, so the goal is that the folded legs end further apart than they do with the pass off, not that they reach
-    /// the radius.
+    /// The pass pushes overlapping particles apart by a share per step while the constraints pull them back, so the folded legs
+    /// only have to end further apart than with the pass off.
     /// </summary>
     [TestCase]
     public async Task SelfCollisionKeepsTheFoldedLegsFurtherApartThanWithoutIt()
@@ -36,16 +35,13 @@ public class SimulatedRopeCollisionTest
         var crossingDistance = GetSmallestFreeNonNeighborDistance(crossing);
         var radius = folded.SelfCollisionRadius;
 
-        // Measured 0.1096 m with self collision on against 0.0756 m off, for a 0.12 m radius: the pass removes only a
-        // smoothing share of an overlap per step while the constraints pull the legs back together.
+        // Measured 0.1096 m with self collision on against 0.0756 m off, for a 0.12 m radius: the pass only removes a smoothing share of an overlap
+        // per step.
         AssertThat(foldedDistance).OverrideFailureMessage($"the folded legs are {foldedDistance:F4} m apart for a {radius:F4} m radius").IsGreater(radius * 0.85f);
         AssertThat(crossingDistance).OverrideFailureMessage($"the folded legs are {crossingDistance:F4} m apart with self collision off").IsLess(radius * 0.8f);
     }
 
-    /// <summary>
-    /// A slack rope sags below the body under it, and the goal is that no particle goes under the body's top face at any
-    /// frame while the rope does reach the body - so a rope that only stretched part of the way cannot pass.
-    /// </summary>
+    /// <summary> A slack rope sags below the body under it, so no particle may go under the body's top face at any frame. </summary>
     [TestCase]
     public async Task RopeStopsOnAStaticBodyInsteadOfFallingThroughIt()
     {
@@ -56,17 +52,15 @@ public class SimulatedRopeCollisionTest
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
 
-        // Measured -0.4991 m as the lowest any particle got across the 120 frames, which is the gap the raycast leaves
-        // between the particle and the surface it hit: the ray checks 5 mm ahead, so anything further under the face is a
-        // particle that went through it.
+        // Measured -0.4991 m as the lowest any particle got across the 120 frames: the ray checks 5 mm ahead, so anything further under the face went
+        // through it.
         AssertThat(lowest).OverrideFailureMessage($"the rope went to y = {lowest:F4} m under a body whose top is at {BodyTop:F4} m").IsGreater(BodyTop - 0.005f);
         AssertThat(lowest).OverrideFailureMessage($"the rope never got closer than y = {lowest:F4} m to a body whose top is at {BodyTop:F4} m").IsLess(BodyTop + 0.05f);
     }
 
     /// <summary>
     /// <see cref="VerletRopeSimulated.RopeCollisionBehavior"/> is the switch in front of the whole pass, so the same rope and
-    /// body let the rope through at <see cref="RopeCollisionBehavior.None"/>, which is what shows the body is what stopped
-    /// its twin.
+    /// body let the rope through at <see cref="RopeCollisionBehavior.None"/>.
     /// </summary>
     [TestCase]
     public async Task RopeWithCollisionsDisabledFallsThroughTheBody()
@@ -78,14 +72,13 @@ public class SimulatedRopeCollisionTest
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
 
-        // Measured -1.1493 m against the -0.4991 m the same rope reaches with collisions on: the sag carries it more than
-        // half a metre under the top face the body would have stopped it at.
+        // Measured -1.1493 m against the -0.4991 m the same rope reaches with collisions on.
         AssertThat(lowest).OverrideFailureMessage($"the rope without collisions stopped at y = {lowest:F4} m over a body whose top is at {BodyTop:F4} m").IsLess(BodyTop - 0.2f);
     }
 
     /// <summary>
-    /// The raycast is cast against <see cref="VerletRopeSimulated.StaticCollisionMask"/> and nothing else, so a body on a
-    /// layer the mask does not name is invisible to the rope even though it is right under it.
+    /// The raycast is cast against <see cref="VerletRopeSimulated.StaticCollisionMask"/> alone, so a body on a layer the mask
+    /// does not name is invisible to the rope.
     /// </summary>
     [TestCase]
     public async Task StaticCollisionMaskDecidesWhichBodiesTheRopeSees()
@@ -106,8 +99,8 @@ public class SimulatedRopeCollisionTest
     }
 
     /// <summary>
-    /// <see cref="RopeCollisionType.DynamicOnly"/> with no static mask leaves the tracking pass as the only thing that can
-    /// hold the rope, and a frozen <see cref="RigidBody3D"/> is a body it finds.
+    /// <see cref="RopeCollisionType.DynamicOnly"/> with no static mask leaves the tracking pass as the only thing that can hold
+    /// the rope.
     /// </summary>
     [TestCase]
     public async Task RopeRestsOnAFrozenRigidBody()
@@ -122,8 +115,7 @@ public class SimulatedRopeCollisionTest
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
 
-        // Measured -0.4417 m: the dynamic pass checks 10 cm ahead of a particle where the static pass checks 5 mm, so the
-        // rope is held further above the top face - but it is held, and nothing in the scene is on the rope's static mask.
+        // Measured -0.4417 m: the dynamic pass checks 10 cm ahead of a particle where the static pass checks 5 mm.
         AssertThat(lowest).OverrideFailureMessage($"the rope went to y = {lowest:F4} m under a frozen rigid body whose top is at {BodyTop:F4} m").IsGreater(BodyTop - 0.005f);
         AssertThat(lowest).OverrideFailureMessage($"the rope never reached the frozen rigid body at y = {lowest:F4} m").IsLess(BodyTop + 0.1f);
     }
@@ -199,8 +191,8 @@ public class SimulatedRopeCollisionTest
     }
 
     /// <summary>
-    /// Closest two particles that are neither neighbours nor pinned, measured on the free ones alone: a self collision with
-    /// a pinned particle only moves the free one, so a pair it contains would read as a resolved overlap.
+    /// Closest two particles that are neither neighbours nor pinned: a self collision with a pinned particle moves only the free
+    /// one.
     /// </summary>
     private static float GetSmallestFreeNonNeighborDistance(VerletRopeSimulated rope)
     {
