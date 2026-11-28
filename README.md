@@ -14,9 +14,11 @@
 </p>
 
 # Godot 4 Verlet Rope (.NET)
+
 It is an implementation of [Verlet Integration](https://en.wikipedia.org/wiki/Verlet_integration) for physics ropes on Godot 4.4 .NET similar to the ones seen in `Half-Life 2` or generally in `Source` engine.
 
 This addon allows creation of dynamic and physics-based ropes, specifically offering following specialized nodes to fit different needs:
+
 * **`VerletRopeSimulated`**: Customizable and performant node for visual ropes that react to wind, gravity, and collisions with smooth, realistic behavior.
 * **`VerletRopeRigid`**: Node elevating internal rigid bodies for simulation, useful for cases that need ropes to physically interact with and push other objects in the game world.
 * And corresponding utility **`Joint`** nodes allowing you to connect ropes to custom locations or physical objects limiting their movement.
@@ -25,6 +27,7 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
 > Don't forget to check out [GitHub Wiki](https://github.com/Tshmofen/verlet-rope-4/wiki) for additional details about addon, nodes properties, FAQs and guides! 
 
 ## Examples
+
 <p align="center">
  <img height=260 src="/images/example_physics_01.gif"/>
  <img height=260 src="/images/example_physics_02.gif"/>
@@ -33,6 +36,7 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
 </p>
 
 ## Features
+
 1. **Generation of rope meshes** - either 2D ribbons or 3D tube meshes - using tessellation with Catmull-Rom splines.
 2. **Two variants of rope simulation**: fully verlet-based (optionally affected by other bodies) and built-in physics-based (both affects and is affected by other bodies).
 3. **Integrated joint nodes** allowing to connect ropes to other nodes and physical bodies, constraining their movement.
@@ -45,7 +49,9 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
    * Custom editor-collisions for precise rope click-selectors.
 
 ## Installation
+
 Ensure you have **Godot 4.4.1+ .NET** and the **.NET 8 SDK** installed.
+
 1. **Download the addon** using latest link from the `Releases` section.
 2. **Extract archive** by putting `addons/verlet_rope_4` folder into your project's `addons/` directory.
 3. **Build the binaries** by running .NET build in open Godot project.
@@ -55,7 +61,9 @@ Ensure you have **Godot 4.4.1+ .NET** and the **.NET 8 SDK** installed.
 > Checkout full installation guide if you need additional details or demo steps at [this wiki page](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Installation).
 
 ## Quick Start
+
 The following nodes are being added to the `Create Child Node` menu, try them out yourself and see their corresponding wiki pages by the following links, you can find specific properties descriptions and recommendations there:
+
 * **[`VerletRopeSimulated`](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)** -> `Node3D` - First of the two rope nodes, provides access to fully verlet-simulated rope with the most settings available.
   * **[`VerletJointSimulated`](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletJointSimulated)** -> `Node` - Corresponding simulated joint utility node.
 * **[`VerletRopeRigid`](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeRigid)** -> `Node3D` - Second rope node, provides access to rigid-bodies-based rope, that allows it to properly interact with physics. 
@@ -67,9 +75,13 @@ The following nodes are being added to the `Create Child Node` menu, try them ou
 > Unfortunately C# XML documentation is currently not supported by Godot, please refer to the wiki pages until [corresponding issue](https://github.com/godotengine/godot-proposals/issues/8269) gets resolved.
 
 ## Tests
-The repository ships an automated test suite that drives the rope simulation headless - unit suites over the addon code and integration suites over the scenes in `demo/examples/`. It runs through `dotnet test`; the [test/README.md](/test/README.md) covers the prerequisites, the filters and what the suites do and do not check.
+
+The repository ships an automated test suite that drives the rope simulation in a headless mode to test against real physics engine.
+
+It can be run in the full demo project using `dotnet test`, see details at corresponding [test/README.md](/test/README.md).
 
 ## License & Thanks
+
 Code and documentation are released under the [MIT License](/LICENSE).  
 Big thanks to the creator of the [addon base for Godot 3](https://github.com/2nafish117/godot-verlet-rope) - [@2nafish117](https://github.com/2nafish117)!
 

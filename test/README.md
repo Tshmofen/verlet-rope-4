@@ -1,6 +1,6 @@
 # Tests
 
-**The project ships with an automated test suite that runs its rope simulation.** The tests are written with [gdUnit4](https://github.com/godot-gdunit-labs/gdUnit4) and executed the usual .NET way - through `dotnet test` (or the IDE action):
+**The project includes an automated test suite that runs its rope simulation.** The tests are written with [gdUnit4](https://github.com/godot-gdunit-labs/gdUnit4) and executed via `dotnet test` (or the IDE):
 
 ```powershell
 dotnet test VerletRope.csproj                                    # all tests
@@ -16,7 +16,7 @@ dotnet test VerletRope.csproj --filter 'Class=VerletRope4.Tests.Unit.SimulatedRo
 ```
 
 > [!NOTE]
-> The engine prints leaked resource messages while the test host shuts down - they belong to the host, not to a failed test, so judge a run by its test results. An orphan count reported *during* a test (`Detected <N> orphan nodes during test execution!`) is the opposite: a node a test leaked, and a case to fix.
+> The engine prints leaked resource messages while the test host shuts down - they belong to the host, not to a failed test, so judge a run by its test results. An orphan count reported *during* a test (`Detected <N> orphan nodes during test execution!`) is the opposite: a node a test leaked, and should be fixed.
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ The gdUnit4 toolchain is restored for the `Debug` configuration alone, which is 
 
 `test/Unit/` covers the addon code on its own: rope nodes, joints, particle data, mesh generation and the logic behind them.
 
-A test creates the node it needs, writes the properties under test, steps the simulation by hand where the step matters and asserts on the result - the structure, states, configuration warnings, etc..
+A test creates the node it needs, writes the properties under test, steps the simulation by hand where the step matters and asserts on the result - the structure, states, configuration warnings, etc.
 
 ## Scene Integration Tests
 
@@ -50,7 +50,7 @@ Every suite loads its scene headless, applies what that scene needs to simulate 
   the demo cycle casts the line, phase is Casting
 ```
 
-The waits are counted in physics frames and the host advances simulated time as fast as the machine can step it rather than in real time (`--fixed-fps` in `test/test.runsettings.template`), which is why the scene lane finishes in seconds instead of the ~40 s its frame counts add up to.
+The waits are counted in physics frames and the host advances simulated time as fast as the machine can step it (`--fixed-fps` in `test/test.runsettings.template`), which is why the scene lane finishes in seconds instead of the ~40 s its frame counts add up to.
 
 ## Not Covered
 
