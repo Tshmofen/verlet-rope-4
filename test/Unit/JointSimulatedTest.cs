@@ -153,15 +153,16 @@ public class JointSimulatedTest
         }
 
         var hangingDistance = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
-        // A rope that never left its start could not show a re-lay as a distance: measured 1.4076 m of a 1.5 m rope.
-        AssertThat(hangingDistance).OverrideFailureMessage($"the rope hangs {hangingDistance:F2} m from its start").IsGreater(simulatedRope.RopeLength - 0.2f);
+        // The rope unwraps out of the 5 mm clump it starts as at whatever pace the initial jitter decides, so only that it
+        // left the clump is asserted: measured between 1.22 m and 1.52 m of a 1.5 m rope over 60 draws.
+        AssertThat(hangingDistance).OverrideFailureMessage($"the rope still hangs in its start clump, {hangingDistance:F2} m from it").IsGreater(0.1f);
 
         simulatedJoint.JointMaxDistance = 1.0f;
         simulatedJoint.JointMaxForce = 25.0f;
         simulatedJoint.JointForceEasing = 0.5f;
 
         await UnitHarness.AfterDeferredApply(simulatedRope);
-        // A re-laid rope is back in the clump it is created as, within centimetres of its start; this one hangs.
+        // A re-laid rope is back in that clump, within a centimetre of its start; this one still hangs where it did.
         var distanceAfterWrites = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
 
         AssertThat(distanceAfterWrites).OverrideFailureMessage($"the rope was re-laid: hanging {hangingDistance:F2}, now {distanceAfterWrites:F2}").IsGreater(hangingDistance * 0.5f);
