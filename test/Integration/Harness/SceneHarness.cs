@@ -17,12 +17,10 @@ public static class SceneHarness
     public static async Task RunAsync(string scenePath, SceneRun run)
     {
         var packedScene = ResourceLoader.Load<PackedScene>(scenePath);
-
         AssertObject(packedScene).OverrideFailureMessage($"`{scenePath}` could not be loaded").IsNotNull();
 
         var root = packedScene.Instantiate();
         var checks = new SceneChecks();
-
         try
         {
             ApplyHeadlessRopeSettings(root);
@@ -34,7 +32,7 @@ public static class SceneHarness
             checks.Check(false, $"the scene threw: {exception}");
         }
 
-        AssertThat(checks.FailureCount).OverrideFailureMessage(DescribeFailures(scenePath, checks)).IsEqual(0);
+        AssertThat(checks.Failures.Count).OverrideFailureMessage(DescribeFailures(scenePath, checks)).IsEqual(0);
         AssertThat(checks.GoalCount > 0).OverrideFailureMessage(DescribeMissingGoals(scenePath)).IsTrue();
     }
 
@@ -64,9 +62,7 @@ public static class SceneHarness
     {
         var timer = root.GetTree().CreateTimer(SceneTimeoutSeconds, true, false, true);
         using var cancellation = new CancellationTokenSource();
-
         _sceneCancellation = cancellation;
-
         try
         {
             var sceneRun = run(root, checks);
@@ -89,12 +85,9 @@ public static class SceneHarness
     /// <summary> Cancels a body that overran the timeout and waits for it to leave, so its fault is not left unobserved. </summary>
     private static async Task StopSceneRun(Task sceneRun, SceneChecks checks, CancellationTokenSource cancellation)
     {
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
-        // The countdown is a token the race owns, so the delay ends with the method instead of staying a live timer for the
-        // rest of its five seconds after the case it belonged to has finished.
         using var grace = new CancellationTokenSource(TimeSpan.FromMilliseconds(SceneStopMilliseconds));
-
         if (await Task.WhenAny(sceneRun, Task.Delay(Timeout.Infinite, grace.Token)) != sceneRun)
         {
             // Stuck somewhere the token cannot reach: its own failure has nothing left to report to, but it must not stay unobserved.
@@ -112,7 +105,7 @@ public static class SceneHarness
         }
         catch (Exception exception)
         {
-            checks.Check(false, $"the scene threw while it was stopped: {exception}");
+            checks.Check(false, $"the scene failed while it was stopped: {exception}");
         }
     }
 
@@ -125,21 +118,19 @@ public static class SceneHarness
     {
         var sceneName = Path.GetFileNameWithoutExtension(scenePath);
         var failurePrefix = System.Environment.NewLine + "  ";
-
-        return $"`{sceneName}` did not meet {checks.FailureCount} goal(s):{failurePrefix}{string.Join(failurePrefix, checks.Failures)}";
+        return $"`{sceneName}` did not meet {checks.Failures.Count} goal(s):{failurePrefix}{string.Join(failurePrefix, checks.Failures)}";
     }
 
     /// <summary> What a scene reports when it recorded nothing at all, since a body whose checks were skipped would otherwise pass. </summary>
     private static string DescribeMissingGoals(string scenePath)
     {
         var sceneName = Path.GetFileNameWithoutExtension(scenePath);
-
         return $"`{sceneName}` recorded no goal, so it cannot pass: the run never reached a `{nameof(SceneChecks)}` check.";
     }
 
     /// <summary>
-    /// Disables the visibility based skipping of every rope in the scene before it enters the tree, since headless a notifier is
-    /// never on screen.
+    /// Disables the visibility based skipping of every rope in the scene before it enters the tree,
+    /// since headless a notifier is never on screen.
     /// </summary>
     private static void ApplyHeadlessRopeSettings(Node root)
     {

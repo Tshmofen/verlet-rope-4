@@ -38,13 +38,11 @@ public class WreckingBallTest
 
         var ballStart = ball.GlobalPosition;
         await SceneHarness.WaitPhysicsFrames(root, 120);
-
         var ballTravel = ball.GlobalPosition.DistanceTo(ballStart);
         var anchorDistance = ball.GlobalPosition.DistanceTo(rope.GlobalPosition);
 
         // The joint has no start attachment here, so it measures from the rope node itself and not from the rope end.
         var leash = joint.JointMaxDistance + attachment.Position.Length();
-
         checks.Check(ballTravel > 0.2f, $"the ball swings away from the pose it starts in, travelled {ballTravel:F2}");
         // The rope end keeps following the ball it is tied to: measured 0.0087 m behind the attachment once it swings.
         checks.CheckAtMost(rope.GetParticlePosition(-1).DistanceTo(attachment.GlobalPosition), EndLagDistance, "the rope end follows the ball");

@@ -31,7 +31,6 @@ public class SimulatedRopeForceTest
         var downPosition = GetMeanParticlePosition(down);
 
         // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis they sag along.
-
         AssertThat(sidewaysPosition.Z).OverrideFailureMessage($"the rope with gravity along Z sags to {sidewaysPosition}").IsGreater(0.2f);
         AssertThat(Mathf.Abs(sidewaysPosition.Y)).OverrideFailureMessage($"the rope with gravity along Z drifted {sidewaysPosition.Y:F3} m along Y").IsLess(0.2f);
         AssertThat(downPosition.Y).OverrideFailureMessage($"the rope with gravity along -Y sags to {downPosition}").IsLess(-0.2f);
@@ -45,11 +44,9 @@ public class SimulatedRopeForceTest
         var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, new Vector3(0.0f, 0.0f, 2.5f), ropeLength: 2.5f);
         rope.ApplyGravity = false;
         rope.PreprocessIterations = 0;
-
         await UnitHarness.LoadAsync(rope);
 
         var largestMovement = UnitHarness.StepAndMeasureMovement(rope, 30);
-
         // A rope that was never created reports an empty particle list, which this case would read as "nothing moved".
         AssertThat(rope.GetParticleCount()).IsEqual(12);
         // Measured 0 m over the 30 steps: nothing pulls the straight rope off the line between its anchors.
@@ -80,8 +77,7 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// The noise field only decides the wind's strength through the clamp it is held in, so the case compares the offsets a few
-    /// frames in.
+    /// The noise field only decides the wind's strength through the clamp it is held in, so the case compares the offsets a few frames in.
     /// </summary>
     [TestCase]
     public async Task WindNoiseClampScalesTheWindForce()
@@ -122,7 +118,7 @@ public class SimulatedRopeForceTest
         var windMovement = MeasureLargestStepMovement(wind, 5);
         var dampedMovement = MeasureLargestStepMovement(dampedWind, 5);
 
-        // Measured 0.02309 m against 0.00038 m of the largest movement one step makes after those 60 frames.
+        // Measured 0.02309 m against 0.00038 m of the largest movement one-step makes after those 60 frames.
         AssertThat(windMovement).OverrideFailureMessage($"the undamped rope moves {windMovement:F5} m per step").IsGreater(0.005f);
         AssertThat(dampedMovement).OverrideFailureMessage($"the damped rope moves {dampedMovement:F5} m per step against {windMovement:F5}").IsLess(windMovement / 10.0f);
     }
@@ -136,12 +132,10 @@ public class SimulatedRopeForceTest
     {
         var undamped = CreateWindRope(applyWind: true, dampingFactor: 500.0f);
         undamped.ApplyDamping = false;
-
         await UnitHarness.LoadAsync(undamped);
         UnitHarness.StepFrames(undamped, 60);
 
         var movement = MeasureLargestStepMovement(undamped, 5);
-
         // Measured 0.0265 m per step against the 0.00038 m the same 500 factor reaches with ApplyDamping on.
         AssertThat(movement).OverrideFailureMessage($"the rope with damping off moves {movement:F5} m per step").IsGreater(0.005f);
     }
@@ -157,7 +151,6 @@ public class SimulatedRopeForceTest
         var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, new Vector3(2.0f, 0.0f, 0.0f), ropeLength: 2.5f);
         rope.Gravity = gravity;
         rope.PreprocessIterations = 0;
-
         return rope;
     }
 
@@ -174,7 +167,6 @@ public class SimulatedRopeForceTest
         rope.WindNoiseMin = noiseClamp;
         rope.WindNoiseMax = noiseClamp;
         rope.DampingFactor = dampingFactor;
-
         return rope;
     }
 

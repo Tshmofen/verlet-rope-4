@@ -16,7 +16,6 @@ public class SegmentPlaceUtilityTest
     {
         var start = new Vector3(0.0f, 0.0f, 0.0f);
         var end = new Vector3(0.0f, 0.0f, 3.0f);
-
         var points = SegmentPlaceUtility.ConnectPoints(start, end, Vector3.Up, 0.3f, 10);
 
         AssertThat(points.Length).IsEqual(11);
@@ -34,20 +33,17 @@ public class SegmentPlaceUtilityTest
     {
         var start = Vector3.Zero;
         var end = new Vector3(1.0f, 0.0f, 0.0f);
-
         var points = SegmentPlaceUtility.ConnectPoints(start, end, Vector3.Up, 0.3f, 10);
 
         AssertThat(points.Length).IsEqual(11);
         AssertThat(points[0]).IsEqual(start);
         AssertThat(points[^1]).IsEqual(end);
 
-        var previousOffset = 0.0f;
         var offset = 0.0f;
-
         for (var i = 1; i < points.Length; i++)
         {
             var step = points[i] - points[i - 1];
-            previousOffset = offset;
+            var previousOffset = offset;
             offset = step.Z;
 
             AssertThat(step.Length()).IsEqualApprox(0.3f, 0.0001f);
@@ -65,7 +61,6 @@ public class SegmentPlaceUtilityTest
     {
         var start = Vector3.Zero;
         var end = new Vector3(0.0f, 0.0f, 3.0f);
-
         var points = SegmentPlaceUtility.ConnectPoints(start, end, Vector3.Up, 0.5f, 1);
 
         AssertThat(points.Length).IsEqual(2);

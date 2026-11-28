@@ -10,27 +10,20 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// The attachment snapshot every reactive joint property goes through, covered by what a joint does to its rope rather than one
-/// case per joint type.
-/// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
-public class JointApplyTest
+public class JointRigidTest
 {
     [TestCase]
     public async Task UnchangedAttachmentWriteLeavesTheChainAlone()
     {
         var rope = CreateRope(out var anchor, out var joint);
-
         await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         joint.StartCustomLocation = anchor;
-
         await UnitHarness.AfterDeferredApply(rope);
-
         var bodiesAfterWrite = UnitHarness.CollectBodies(rope);
 
         AssertThat(bodies.Count).IsEqual(4);
@@ -44,14 +37,11 @@ public class JointApplyTest
         var rope = CreateRope(out _, out var joint);
         var otherAnchor = new Node3D { Name = "OtherAnchor", Position = new Vector3(0.0f, 0.0f, 2.0f) };
         rope.AddChild(otherAnchor);
-
         await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         joint.StartCustomLocation = otherAnchor;
-
         await UnitHarness.AfterDeferredApply(rope);
-
         var bodiesAfterWrite = UnitHarness.CollectBodies(rope);
 
         AssertThat(bodiesAfterWrite.Count).IsEqual(4);
@@ -67,16 +57,12 @@ public class JointApplyTest
     public async Task LeavingTheTreeDetachesTheJointFromTheRope()
     {
         var rope = CreateRope(out _, out var joint);
-
         await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
-
-        // TODO: the write should be refused without an exception: ignored with a pushed error instead of thrown.
         var thrownWhileConnected = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
 
         rope.RemoveChild(joint);
-
         var thrownAfterLeaving = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
         var bodiesAfterLeaving = UnitHarness.CollectBodies(rope);
 

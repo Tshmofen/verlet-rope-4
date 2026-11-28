@@ -1,5 +1,4 @@
 ﻿using GdUnit4;
-using Godot;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using VerletRope4.Data;
@@ -23,7 +22,6 @@ public class SimulatedRopeSteppingTest
     public async Task FrameLongerThanDeltaSkipDoesNotStepTheRope()
     {
         var rope = UnitHarness.CreateSimulatedRope();
-
         await UnitHarness.LoadAsync(rope);
 
         var before = rope.GetParticlePosition(-1);
@@ -41,7 +39,6 @@ public class SimulatedRopeSteppingTest
     public async Task SimulationRateOfZeroStepsEveryFrame()
     {
         var rope = CreateCountedRope(simulationRate: 0, out var steps);
-
         await UnitHarness.LoadAsync(rope);
 
         var baseline = steps.Count;
@@ -54,12 +51,10 @@ public class SimulatedRopeSteppingTest
     public async Task SimulationRateOfThirtyStepsOnceEveryThirdFrame()
     {
         var rope = CreateCountedRope(simulationRate: 30, out var steps);
-
         await UnitHarness.LoadAsync(rope);
 
         var baseline = steps.Count;
         UnitHarness.StepFrames(rope, 60);
-
         var stepCount = steps.Count - baseline;
 
         // Measured 20 steps for 60 frames at a configured 30: the delta accumulates as a double against a float gate, so every third frame fires.
@@ -75,9 +70,7 @@ public class SimulatedRopeSteppingTest
         var frozen = UnitHarness.CreateSimulatedRope();
         frozen.SimulationBehavior = RopeSimulationBehavior.None;
         frozen.PreprocessIterations = 0;
-
         var stepping = UnitHarness.CreateSimulatedRope();
-
         await UnitHarness.LoadAsync(frozen, stepping);
 
         var frozenMovement = UnitHarness.StepAndMeasureMovement(frozen, 10);
@@ -102,13 +95,12 @@ public class SimulatedRopeSteppingTest
         var notifiedButAlwaysSimulated = UnitHarness.CreateSimulatedRope();
         notifiedButAlwaysSimulated.UseVisibleOnScreenNotifier = true;
         notifiedButAlwaysSimulated.IsDisabledWhenInvisible = false;
-
         await UnitHarness.LoadAsync(notified, notifiedButAlwaysSimulated);
 
         var notifiedMovement = UnitHarness.StepAndMeasureMovement(notified, 10);
         var notifiedButAlwaysSimulatedMovement = UnitHarness.StepAndMeasureMovement(notifiedButAlwaysSimulated, 10);
 
-        // Measured 0 m against 0.3817 m of the rope that is not disabled off screen.
+        // Measured 0 m against 0.3817 m of the rope that is not disabled off-screen.
         AssertThat(UnitHarness.GetMesh(notified).IsRopeVisible).IsFalse();
         AssertThat(notifiedMovement).OverrideFailureMessage($"the rope off screen moved {notifiedMovement:F4} m").IsLess(0.0001f);
         AssertThat(notifiedButAlwaysSimulatedMovement).OverrideFailureMessage($"the rope that is not disabled off screen moved {notifiedButAlwaysSimulatedMovement:F4} m").IsGreater(0.01f);
@@ -122,7 +114,6 @@ public class SimulatedRopeSteppingTest
         rope.SimulationRate = simulationRate;
         steps = [];
         rope.SimulationStep += steps.Add;
-
         return rope;
     }
 

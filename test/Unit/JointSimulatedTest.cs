@@ -12,10 +12,6 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// What a <see cref="VerletJointSimulated"/> reports and what it pushes onto its rope; the shared snapshot is covered by
-/// <see cref="JointApplyTest"/>.
-/// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -25,7 +21,6 @@ public class JointSimulatedTest
     public void UnconfiguredJointWarnsAboutItsMissingConnectionPoints()
     {
         var joint = AutoFree(new VerletJointSimulated());
-
         var warnings = joint._GetConfigurationWarnings();
 
         AssertThat(warnings.Length).IsEqual(2);
@@ -52,7 +47,6 @@ public class JointSimulatedTest
     {
         var rope = AutoFree(new VerletRopeSimulated { IsDisabledWhenInvisible = true });
         var joint = AutoFree(new VerletJointSimulated { VerletRope = rope, JointMaxDistance = 2.0f });
-
         var warnings = joint._GetConfigurationWarnings();
 
         AssertThat(warnings.Any(warning => warning.Contains(nameof(VerletJointSimulated.JointMaxDistance)))).IsTrue();
@@ -65,7 +59,6 @@ public class JointSimulatedTest
         var rope = AutoFree(new VerletRopeSimulated());
         var joint = AutoFree(new VerletJointSimulated());
         rope.AddChild(joint);
-
         joint.ResetJoint(false);
 
         AssertThat(joint.VerletRope).IsSame(rope);
@@ -126,20 +119,17 @@ public class JointSimulatedTest
         var simulatedJoint = new VerletJointSimulated { Name = "JointSimulated", StartBody = startBody };
         simulatedRope.AddChild(startBody);
         simulatedRope.AddChild(simulatedJoint);
-
         ISceneRunner.Load(simulatedRope);
         await UnitHarness.AfterDeferredApply(simulatedRope);
 
         simulatedJoint.JointMaxDistance = 1.0f;
         simulatedJoint.JointMaxForce = 25.0f;
         simulatedJoint.JointForceEasing = 0.5f;
-
         await UnitHarness.AfterDeferredApply(simulatedRope);
-
         var distanceJoint = simulatedJoint.GetChildren().OfType<DistanceForceJoint>().FirstOrDefault();
 
         AssertThat(distanceJoint == null).OverrideFailureMessage("the distance joint values were written but no distance joint was configured for them").IsFalse();
-        AssertThat(distanceJoint.MaxDistance).IsEqualApprox(1.0f, 0.0001f);
+        AssertThat(distanceJoint!.MaxDistance).IsEqualApprox(1.0f, 0.0001f);
         AssertThat(distanceJoint.MaxForce).IsEqualApprox(25.0f, 0.0001f);
         AssertThat(distanceJoint.ForceEasing).IsEqualApprox(0.5f, 0.0001f);
     }
@@ -153,7 +143,6 @@ public class JointSimulatedTest
         var simulatedJoint = new VerletJointSimulated { Name = "JointSimulated", StartBody = startBody };
         simulatedRope.AddChild(startBody);
         simulatedRope.AddChild(simulatedJoint);
-
         ISceneRunner.Load(simulatedRope);
         await UnitHarness.AfterDeferredApply(simulatedRope);
 
@@ -163,7 +152,6 @@ public class JointSimulatedTest
         }
 
         var hangingDistance = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
-
         // A rope that never left its start could not show a re-lay as a distance: measured 1.4076 m of a 1.5 m rope.
         AssertThat(hangingDistance).OverrideFailureMessage($"the rope hangs {hangingDistance:F2} m from its start").IsGreater(simulatedRope.RopeLength - 0.2f);
 
@@ -172,7 +160,6 @@ public class JointSimulatedTest
         simulatedJoint.JointForceEasing = 0.5f;
 
         await UnitHarness.AfterDeferredApply(simulatedRope);
-
         // A re-laid rope is back in the clump it is created as, within centimetres of its start; this one hangs.
         var distanceAfterWrites = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
 
@@ -188,15 +175,12 @@ public class JointSimulatedTest
         var joint = new VerletJointSimulated { Name = "JointSimulated", EndCustomLocation = endAnchor };
         rope.AddChild(endAnchor);
         rope.AddChild(joint);
-
         ISceneRunner.Load(rope);
         await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(rope.GetParticlePosition(-1).DistanceTo(endAnchor.GlobalPosition)).IsLess(0.05f);
-
         endAnchor.Position = new Vector3(0.0f, 0.0f, 2.0f);
         joint.OnAfterDeserialize();
-
         await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(rope.GetParticle(-1)!.Value.IsAttached).IsTrue();

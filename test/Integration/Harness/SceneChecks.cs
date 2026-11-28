@@ -5,8 +5,7 @@ using VerletRope4.Physics;
 namespace VerletRope4.Tests.Integration.Harness;
 
 /// <summary>
-/// Collects the goals of one scenario run instead of throwing on the first miss, so a failing scene reports everything that went
-/// wrong.
+/// Collects the goals of one scenario run instead of throwing on the first miss, so a failing scene reports everything that went wrong.
 /// </summary>
 public sealed class SceneChecks
 {
@@ -14,18 +13,14 @@ public sealed class SceneChecks
     private const float IntegrityLimit = 5.0f;
 
     private readonly List<string> _failures = [];
-    private int _goalCount;
-
-    public int FailureCount => _failures.Count;
-
-    /// <summary> Amount of goals the run evaluated, met or not, so a body that recorded none at all cannot pass. </summary>
-    public int GoalCount => _goalCount;
-
     public IReadOnlyList<string> Failures => _failures;
+
+    /// <summary> Amount of goals the run evaluated, met or not. </summary>
+    public int GoalCount { get; private set; }
 
     public void Check(bool condition, string description)
     {
-        _goalCount++;
+        GoalCount++;
 
         if (!condition)
         {
@@ -55,12 +50,13 @@ public sealed class SceneChecks
         for (var i = 0; i < rope.GetParticleCount(); i++)
         {
             var position = rope.GetParticlePosition(i);
-
-            if (!position.IsFinite())
+            if (position.IsFinite())
             {
-                Check(false, $"{description} (particle {i} is {position})");
-                return;
+                continue;
             }
+
+            Check(false, $"{description} (particle {i} is {position})");
+            return;
         }
 
         Check(true, description);
@@ -70,7 +66,6 @@ public sealed class SceneChecks
     public void CheckRopeIntegrity(BaseVerletRopePhysical rope, string description)
     {
         var particleCount = rope.GetParticleCount();
-
         if (particleCount < 2)
         {
             Check(false, $"{description} (the rope has {particleCount} particle(s))");

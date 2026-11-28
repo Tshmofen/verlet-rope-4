@@ -11,10 +11,6 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// A rigid rope is a chain of pinned <see cref="RigidBody3D"/> segments, so its length and segment count are rebuilt instead of
-/// applied.
-/// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -201,9 +197,6 @@ public class RigidRopeTest
         rope.SetJoint(joint, false);
 
         await UnitHarness.LoadAsync(rope);
-
-        // TODO: creating the chain should not throw on a mismatched joint: report the type and leave it unbuilt, then assert
-        // the refusal without an exception here.
         var thrown = UnitHarness.CatchException(() => rope.CreateRope());
 
         AssertThat(thrown is ApplicationException).IsTrue();

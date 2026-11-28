@@ -18,7 +18,6 @@ public class SimulatedRopeStiffnessTest
     {
         var soft = CreateTautRope(stiffness: 0.2f, stiffnessIterations: 1);
         var stiff = CreateTautRope(stiffness: 1.0f, stiffnessIterations: 1);
-
         await UnitHarness.LoadAsync(soft, stiff);
         UnitHarness.StepFrames(soft, 240);
         UnitHarness.StepFrames(stiff, 240);
@@ -35,7 +34,6 @@ public class SimulatedRopeStiffnessTest
     {
         var once = CreateTautRope(stiffness: 0.5f, stiffnessIterations: 1);
         var repeated = CreateTautRope(stiffness: 0.5f, stiffnessIterations: 10);
-
         await UnitHarness.LoadAsync(once, repeated);
         UnitHarness.StepFrames(once, 240);
         UnitHarness.StepFrames(repeated, 240);
@@ -59,7 +57,6 @@ public class SimulatedRopeStiffnessTest
         rope.DampingFactor = 500.0f;
         rope.Stiffness = stiffness;
         rope.StiffnessIterations = stiffnessIterations;
-
         return rope;
     }
 

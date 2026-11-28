@@ -21,7 +21,6 @@ public class SimulatedRopeAttachmentTest
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
         rope.Position = new Vector3(0.0f, 5.0f, 0.0f);
-
         await UnitHarness.LoadAsync(rope);
         UnitHarness.StepFrames(rope, 10);
 
@@ -46,7 +45,6 @@ public class SimulatedRopeAttachmentTest
         rope.AddChild(startMarker);
         rope.AddChild(endMarker);
         rope.AddChild(otherEndMarker);
-
         await UnitHarness.LoadAsync(rope);
 
         rope.SetAttachmentPoints(null, startMarker, null, endMarker);
@@ -71,8 +69,6 @@ public class SimulatedRopeAttachmentTest
         var joint = AutoFree(new VerletJointSimulated());
         rope.SetJoint(joint, false);
 
-        // TODO: the write should be refused without an exception: ignored with a pushed error instead of thrown, so a scene
-        // that sets an attachment next to a joint cannot crash on it.
         var thrown = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
         var thrownWithoutJoint = UnitHarness.CatchException(() => AutoFree(new VerletRopeSimulated()).SetAttachmentPoints(null, null, null, null));
 
@@ -90,7 +86,6 @@ public class SimulatedRopeAttachmentTest
         var joint = new VerletJointSimulated { Name = "JointSimulated", EndBody = endBody };
         rope.AddChild(endBody);
         rope.AddChild(joint);
-
         await UnitHarness.LoadAsync(rope);
 
         AssertThat(rope.GetParticle(-1)!.Value.IsAttached).IsTrue();
@@ -98,7 +93,6 @@ public class SimulatedRopeAttachmentTest
 
         endBody.Position = new Vector3(0.0f, 1.0f, 1.5f);
         rope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
-
         AssertThat(rope.GetParticlePosition(-1).DistanceTo(endBody.GlobalPosition)).IsLess(0.001f);
     }
 }

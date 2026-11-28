@@ -19,9 +19,7 @@ public class SimulatedRopeTest
     public async Task RopeIsCreatedOnReadyWithTheConfiguredParticles()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
-
         AssertThat(rope.IsRopeCreated).IsFalse();
-
         await UnitHarness.LoadAsync(rope);
 
         AssertThat(rope.IsRopeCreated).IsTrue();
@@ -59,7 +57,6 @@ public class SimulatedRopeTest
     public async Task ParticleLookupHandlesNegativeAndOutOfRangeIndexes()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 6, ropeLength: 1.5f);
-
         await UnitHarness.LoadAsync(rope);
 
         AssertThat(rope.GetParticle(-1)!.Value.PositionCurrent).IsEqual(rope.GetParticle(5)!.Value.PositionCurrent);
@@ -74,7 +71,6 @@ public class SimulatedRopeTest
     public async Task RopeLengthWriteReelsTheRopeIn()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 12, ropeLength: 3.0f);
-
         await UnitHarness.LoadAsync(rope);
 
         UnitHarness.StepFrames(rope, 30);
@@ -94,7 +90,6 @@ public class SimulatedRopeTest
     public async Task DestroyRopeRemovesTheParticleData()
     {
         var rope = UnitHarness.CreateSimulatedRope();
-
         await UnitHarness.LoadAsync(rope);
         rope.DestroyRope();
 
@@ -107,11 +102,8 @@ public class SimulatedRopeTest
     public async Task SimulationParticlesWriteLaysTheRopeOutAgainOnTheNextFrame()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 10, ropeLength: 3.0f);
-
         await UnitHarness.LoadAsync(rope);
-
         rope.SimulationParticles = 20;
-
         await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(rope.GetParticleCount()).IsEqual(20);
@@ -123,13 +115,11 @@ public class SimulatedRopeTest
     public async Task ScriptReloadCreatesTheRopeAgainOnADeferredCall()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
-
         await UnitHarness.LoadAsync(rope);
         rope.DestroyRope();
         rope.OnAfterDeserialize();
 
         AssertThat(rope.IsRopeCreated).IsFalse();
-
         await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(rope.IsRopeCreated).IsTrue();
@@ -142,12 +132,10 @@ public class SimulatedRopeTest
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
         // Without preprocessed frames the rope is judged as it was laid out, before the solver starts spreading the jitter.
         rope.PreprocessIterations = 0;
-
         await UnitHarness.LoadAsync(rope);
         UnitHarness.StepFrames(rope, 90);
 
         var unwrappedDistance = UnitHarness.GetFarthestParticleDistance(rope, rope.GlobalPosition);
-
         rope.CreateRope();
         var relayedDistance = UnitHarness.GetFarthestParticleDistance(rope, rope.GlobalPosition);
 
@@ -164,10 +152,7 @@ public class SimulatedRopeTest
         var joint = AutoFree(new VerletJointRigid());
         rope.SetJoint(joint, false);
 
-        // TODO: creating the rope from the ready path should not throw on a mismatched joint: report the type and leave the
-        // rope uncreated, then assert the refusal without an exception here.
         var thrown = UnitHarness.CatchException(() => rope.CreateRope());
-
         AssertThat(thrown is ApplicationException).IsTrue();
         AssertThat(thrown!.Message.Contains(nameof(VerletRopeSimulated))).IsTrue();
         AssertThat(thrown.Message.Contains(nameof(VerletJointSimulated))).IsTrue();
@@ -179,18 +164,15 @@ public class SimulatedRopeTest
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 5, ropeLength: 1.0f);
         rope.Position = new Vector3(2.0f, 1.0f, 0.0f);
-
         await UnitHarness.LoadAsync(rope);
         UnitHarness.StepFrames(rope, 5);
 
         var segments = rope.GetEditorSegments();
-
         AssertThat(segments.Length).IsEqual((rope.GetParticleCount() * 2) - 2);
 
         for (var i = 0; i < segments.Length; i++)
         {
             var particle = rope.ToLocal(rope.GetParticlePosition((i + 1) / 2));
-
             AssertThat(segments[i].DistanceTo(particle)).OverrideFailureMessage($"segment point {i} is {segments[i]}, the particle it draws is {particle}").IsLess(0.0001f);
         }
     }

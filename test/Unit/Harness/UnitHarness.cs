@@ -11,8 +11,7 @@ using VerletRope4.Rendering;
 namespace VerletRope4.Tests.Unit.Harness;
 
 /// <summary>
-/// The waits, lookups and rope factories every unit suite needs, with cases stepping the rope by hand instead of waiting for
-/// ticks.
+/// The waits, lookups and rope factories every unit suite needs, with cases stepping the rope by hand instead of waiting for ticks.
 /// </summary>
 public static class UnitHarness
 {
@@ -108,10 +107,7 @@ public static class UnitHarness
         return rope.GetChildren().OfType<VerletRopeMesh>().First();
     }
 
-    /// <summary>
-    /// Loads the nodes under one root and waits a frame for the ropes to build their children; a second `ISceneRunner.Load`
-    /// replaces the scene instead of adding to it.
-    /// </summary>
+    /// <summary> Loads the nodes under one root and waits a frame for the ropes to build their children. </summary>
     public static async Task LoadAsync(params Node3D[] nodes)
     {
         var rig = new Node3D { Name = "Rig" };

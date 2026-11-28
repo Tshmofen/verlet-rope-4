@@ -18,7 +18,6 @@ public class RopeParticleDataTest
         var start = new Vector3(0.0f, 0.0f, 0.0f);
         var end = new Vector3(0.0f, 0.0f, 1.0f);
         var acceleration = new Vector3(0.0f, -9.8f, 0.0f);
-
         var data = RopeParticleData.GenerateParticleData(start, end, acceleration, 5, 0.25f);
 
         AssertThat(data.Count).IsEqual(5);
@@ -38,7 +37,6 @@ public class RopeParticleDataTest
     public void GenerateParticleDataJittersParticlesThatStartAtTheSamePoint()
     {
         var location = new Vector3(1.0f, 2.0f, 3.0f);
-
         var data = RopeParticleData.GenerateParticleData(location, location, Vector3.Zero, 4, 0.5f);
         var distinctPositions = new HashSet<Vector3>();
 
@@ -56,9 +54,7 @@ public class RopeParticleDataTest
     public void GenerateParticleDataKeepsGivenParticlePositions()
     {
         var positions = new List<Vector3> { new(0.0f, 0.0f, 0.0f), new(0.0f, 1.0f, 0.0f), new(0.0f, 2.0f, 0.0f) };
-
         var data = RopeParticleData.GenerateParticleData(positions);
-
         AssertThat(data.Count).IsEqual(3);
 
         for (var i = 0; i < positions.Count; i++)
