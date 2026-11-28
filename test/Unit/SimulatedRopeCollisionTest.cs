@@ -111,6 +111,66 @@ public class SimulatedRopeCollisionTest
         AssertThat(lowest).OverrideFailureMessage($"the rope never reached the frozen rigid body at y = {lowest:F4} m").IsLess(BodyTop + 0.1f);
     }
 
+    /// <summary>
+    /// <see cref="RopeCollisionType.All"/> keeps the dynamic pass on where the static mask misses the body, so the same body
+    /// stops the rope at <see cref="RopeCollisionType.All"/> and is invisible to it at <see cref="RopeCollisionType.StaticOnly"/>.
+    /// </summary>
+    [TestCase]
+    public async Task CollisionTypeAllTracksBodiesAStaticMaskMisses()
+    {
+        var all = CreateSaggingRope(RopeCollisionBehavior.SlideStretch, zOffset: 0.0f);
+        var staticOnly = CreateSaggingRope(RopeCollisionBehavior.SlideStretch, zOffset: 3.0f);
+
+        foreach (var rope in new[] { all, staticOnly })
+        {
+            // The static pass masks layer 1, the body sits on layer 2, so only the dynamic pass can see it.
+            rope.DynamicCollisionMask = 2;
+        }
+
+        all.RopeCollisionType = RopeCollisionType.All;
+        staticOnly.RopeCollisionType = RopeCollisionType.StaticOnly;
+        var body = CreateBody<RigidBody3D>(layer: 2, centerZ: 2.5f, depth: 8.0f);
+        body.Freeze = true;
+        await UnitHarness.LoadAsync(body, all, staticOnly);
+
+        var allLowest = StepAndGetLowestParticleY(all, 120);
+        var staticOnlyLowest = StepAndGetLowestParticleY(staticOnly, 120);
+
+        // Measured -0.4417 m for the rope with both passes on, against -1.1493 m for the one the dynamic pass let through:
+        // the dynamic pass checks 10 cm ahead of a particle, the static one 5 mm.
+        AssertThat(allLowest).OverrideFailureMessage($"the rope with both passes stopped at y = {allLowest:F4} m").IsGreater(BodyTop - 0.005f);
+        AssertThat(staticOnlyLowest).OverrideFailureMessage($"the rope with the static pass alone went to y = {staticOnlyLowest:F4} m").IsLess(BodyTop - 0.2f);
+    }
+
+    /// <summary>
+    /// The dynamic pass tracks the bodies <see cref="VerletRopeSimulated.DynamicCollisionMask"/> names alone, so a frozen body
+    /// on a layer the mask leaves out is invisible to it.
+    /// </summary>
+    [TestCase]
+    public async Task DynamicCollisionMaskDecidesWhichBodiesTheDynamicPassTracks()
+    {
+        var blind = CreateSaggingRope(RopeCollisionBehavior.SlideStretch, zOffset: 0.0f);
+        var seeing = CreateSaggingRope(RopeCollisionBehavior.SlideStretch, zOffset: 3.0f);
+
+        foreach (var rope in new[] { blind, seeing })
+        {
+            rope.RopeCollisionType = RopeCollisionType.DynamicOnly;
+            rope.StaticCollisionMask = 0;
+        }
+
+        seeing.DynamicCollisionMask = 2;
+        var body = CreateBody<RigidBody3D>(layer: 2, centerZ: 2.5f, depth: 8.0f);
+        body.Freeze = true;
+        await UnitHarness.LoadAsync(body, blind, seeing);
+
+        var blindLowest = StepAndGetLowestParticleY(blind, 120);
+        var seeingLowest = StepAndGetLowestParticleY(seeing, 120);
+
+        // Measured -1.1493 m for the rope whose mask leaves the layer out, against -0.4417 m for the one that names it.
+        AssertThat(blindLowest).OverrideFailureMessage($"the rope whose dynamic mask leaves the layer out stopped at y = {blindLowest:F4} m").IsLess(BodyTop - 0.2f);
+        AssertThat(seeingLowest).OverrideFailureMessage($"the rope whose dynamic mask names the layer went to y = {seeingLowest:F4} m").IsGreater(BodyTop - 0.005f);
+    }
+
     #region Utility
 
     /// <summary> Top face of the box every body in this suite carries, above the anchors so only a sagging rope reaches it. </summary>
@@ -148,6 +208,9 @@ public class SimulatedRopeCollisionTest
         var rope = UnitHarness.CreateAnchoredRope(new Vector3(0.0f, 0.0f, zOffset), new Vector3(0.0f, 0.0f, zOffset + 2.0f), ropeLength: 3.0f);
         rope.PreprocessIterations = 0;
         rope.RopeCollisionBehavior = behavior;
+        // Pinned so a default change cannot turn a pass off silently: `1` and `StaticOnly` are the node's own defaults.
+        rope.RopeCollisionType = RopeCollisionType.StaticOnly;
+        rope.StaticCollisionMask = 1;
         return rope;
     }
 

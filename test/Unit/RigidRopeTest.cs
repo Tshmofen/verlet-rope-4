@@ -11,6 +11,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
+/// <summary> Structure, rebuilds and segment configuration of a rigid rope. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -259,6 +260,8 @@ public class RigidRopeTest
             GravityScale = 0.5f,
             LinearDamp = 3.0f,
             LinearDampMode = RigidBody3D.DampMode.Replace,
+            AngularDamp = 2.0f,
+            AngularDampMode = RigidBody3D.DampMode.Replace,
             UseVisibleOnScreenNotifier = false
         };
 
@@ -275,6 +278,8 @@ public class RigidRopeTest
         AssertThat(bodies.All(body => body.ContinuousCd)).IsTrue();
         AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.LinearDamp, 3.0f))).IsTrue();
         AssertThat(bodies.All(body => body.LinearDampMode == RigidBody3D.DampMode.Replace)).IsTrue();
+        AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.AngularDamp, 2.0f))).IsTrue();
+        AssertThat(bodies.All(body => body.AngularDampMode == RigidBody3D.DampMode.Replace)).IsTrue();
         AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.GravityScale, 0.5f))).IsTrue();
     }
 

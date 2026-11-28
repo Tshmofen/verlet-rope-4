@@ -11,6 +11,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
+/// <summary> The surface a rope mesh commits for a particle list, and what decides whether it draws one. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -157,6 +158,28 @@ public class RopeMeshTest
         AssertThat(processMesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the process mode drew in the physics frame").IsEqual(0);
         processRope._Process(UnitHarness.PhysicsFrameDelta);
         AssertThat(processMesh.Mesh.GetSurfaceCount()).IsEqual(1);
+    }
+
+    /// <summary> The default mode redraws between physics ticks only when the rope node moved, which is the one-frame misalignment it exists to avoid. </summary>
+    [TestCase]
+    public async Task MovementModeRedrawsTheMeshOnlyWhenTheRopeMoved()
+    {
+        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
+        rope.RenderMode = RopeRenderMode.PhysicsAndMovement;
+        await UnitHarness.LoadAsync(rope);
+        var mesh = UnitHarness.GetMesh(rope);
+
+        ClearSurface(mesh);
+        rope._Process(UnitHarness.PhysicsFrameDelta);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh was redrawn although the rope had not moved").IsEqual(0);
+
+        rope.Position = new Vector3(1.0f, 0.0f, 0.0f);
+        rope._Process(UnitHarness.PhysicsFrameDelta);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh stayed empty after the rope node moved").IsEqual(1);
+
+        ClearSurface(mesh);
+        rope._Process(UnitHarness.PhysicsFrameDelta);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh was redrawn again although the rope has not moved since").IsEqual(0);
     }
 
     /// <summary> The child is created on demand, so a mirror skipped while it does not exist yet drops the rope's visual configuration. </summary>

@@ -53,6 +53,26 @@ public class SimulatedRopeForceTest
         AssertThat(largestMovement).OverrideFailureMessage($"the rope without gravity moved {largestMovement:F4} m").IsLess(0.0001f);
     }
 
+    /// <summary> <see cref="VerletRopeSimulated.GravityScale"/> scales the gravity the rope is laid out and stepped with, so zero holds it where it was laid. </summary>
+    [TestCase]
+    public async Task GravityScaleOfZeroLeavesTheRopeWhereItWasLaid()
+    {
+        var unscaled = CreateSaggingRope(new Vector3(0.0f, -30.0f, 0.0f));
+        var scaledOff = CreateSaggingRope(new Vector3(0.0f, -30.0f, 0.0f));
+        scaledOff.GravityScale = 0.0f;
+
+        await UnitHarness.LoadAsync(unscaled, scaledOff);
+        UnitHarness.StepFrames(unscaled, 120);
+        UnitHarness.StepFrames(scaledOff, 120);
+
+        var unscaledY = GetMeanParticlePosition(unscaled).Y;
+        var scaledOffY = GetMeanParticlePosition(scaledOff).Y;
+
+        // Measured -0.5470 m against 0.0000 m after 120 steps, on the rope the gravity case above measures.
+        AssertThat(unscaledY).OverrideFailureMessage($"the rope at a gravity scale of 1 sagged to {unscaledY:F4} m").IsLess(-0.2f);
+        AssertThat(Mathf.Abs(scaledOffY)).OverrideFailureMessage($"the rope at a gravity scale of 0 sagged to {scaledOffY:F4} m").IsLess(0.01f);
+    }
+
     /// <summary>
     /// Wind is applied along <see cref="VerletRopeSimulated.WindDirection"/> on every particle, and the rope with no wind is the
     /// control.

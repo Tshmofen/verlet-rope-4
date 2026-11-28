@@ -69,8 +69,10 @@ public class SimulatedRopeAttachmentTest
         var joint = AutoFree(new VerletJointSimulated());
         rope.SetJoint(joint, false);
 
+        var jointlessRope = AutoFree(new VerletRopeSimulated());
+
         var thrown = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
-        var thrownWithoutJoint = UnitHarness.CatchException(() => AutoFree(new VerletRopeSimulated()).SetAttachmentPoints(null, null, null, null));
+        var thrownWithoutJoint = UnitHarness.CatchException(() => jointlessRope.SetAttachmentPoints(null, null, null, null));
 
         AssertThat(thrown is ApplicationException).IsTrue();
         AssertThat(thrown!.Message.Contains("while joint is connected")).IsTrue();

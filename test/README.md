@@ -16,7 +16,7 @@ dotnet test VerletRope.csproj --filter 'Class=VerletRope4.Tests.Unit.SimulatedRo
 ```
 
 > [!NOTE]
-> The engine also prints leaked resource and orphan node messages while the test host shuts down - they belong to the host, not to a failed test. Judge a run by its test results.
+> The engine prints leaked resource messages while the test host shuts down - they belong to the host, not to a failed test, so judge a run by its test results. An orphan count reported *during* a test (`Detected <N> orphan nodes during test execution!`) is the opposite: a node a test leaked, and a case to fix.
 
 ## Prerequisites
 

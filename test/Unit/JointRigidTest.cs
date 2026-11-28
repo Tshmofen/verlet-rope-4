@@ -10,6 +10,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
+/// <summary> What <see cref="VerletJointRigid"/> makes a rigid rope rebuild, and when it stops owning it. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

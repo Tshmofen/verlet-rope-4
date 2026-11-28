@@ -12,6 +12,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
+/// <summary> Configuration, collision exceptions and deferred applies of <see cref="VerletJointSimulated"/>. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
