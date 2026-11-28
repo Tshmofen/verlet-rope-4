@@ -17,7 +17,7 @@ public static class SceneHarness
     public static async Task RunAsync(string scenePath, SceneRun run)
     {
         var packedScene = ResourceLoader.Load<PackedScene>(scenePath);
-        AssertObject(packedScene).OverrideFailureMessage($"`{scenePath}` could not be loaded").IsNotNull();
+        AssertObject(packedScene).AppendFailureMessage($"`{scenePath}` could not be loaded").IsNotNull();
 
         var root = packedScene.Instantiate();
         var checks = new SceneChecks();
@@ -32,8 +32,8 @@ public static class SceneHarness
             checks.Check(false, $"the scene threw: {exception}");
         }
 
-        AssertThat(checks.Failures.Count).OverrideFailureMessage(DescribeFailures(scenePath, checks)).IsEqual(0);
-        AssertThat(checks.GoalCount > 0).OverrideFailureMessage(DescribeMissingGoals(scenePath)).IsTrue();
+        AssertThat(checks.Failures.Count).AppendFailureMessage(DescribeFailures(scenePath, checks)).IsEqual(0);
+        AssertThat(checks.GoalCount > 0).AppendFailureMessage(DescribeMissingGoals(scenePath)).IsTrue();
     }
 
     /// <summary> Waits out real physics ticks, which is what the scene's own driver and ropes are stepped by. </summary>

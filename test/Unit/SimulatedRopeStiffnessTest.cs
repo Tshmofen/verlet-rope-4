@@ -26,7 +26,7 @@ public class SimulatedRopeStiffnessTest
         var stiffLength = stiff.GetCurrentRopeLength();
 
         // Measured 4.2051 m against 2.4132 m for a 2 m rest length after 240 steps: the rope solved with a 0.2 share stays stretched.
-        AssertThat(stiffLength).OverrideFailureMessage($"the stiff rope stretched to {stiffLength:F4} m for a {soft.RopeLength:F4} m rest length against the soft rope's {softLength:F4} m").IsLess(softLength * 0.9f);
+        AssertThat(stiffLength).AppendFailureMessage($"the stiff rope stretches less than the soft one over a {soft.RopeLength:F2} m rest length").IsLess(softLength * 0.9f);
     }
 
     [TestCase]
@@ -42,7 +42,7 @@ public class SimulatedRopeStiffnessTest
         var repeatedLength = repeated.GetCurrentRopeLength();
 
         // Measured 2.9147 m against 2.1798 m for a 2 m rest length after 240 steps: ten passes hold it closer to rest than one.
-        AssertThat(repeatedLength).OverrideFailureMessage($"the rope solved ten times stretched to {repeatedLength:F4} m against {onceLength:F4} m for one pass").IsLess(onceLength * 0.9f);
+        AssertThat(repeatedLength).AppendFailureMessage($"the rope solved ten times holds its length closer than one pass over a {once.RopeLength:F2} m rest length").IsLess(onceLength * 0.9f);
     }
 
     #region Utility

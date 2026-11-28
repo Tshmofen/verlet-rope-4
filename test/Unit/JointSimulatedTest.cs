@@ -129,7 +129,7 @@ public class JointSimulatedTest
         await UnitHarness.AfterDeferredApply(simulatedRope);
         var distanceJoint = simulatedJoint.GetChildren().OfType<DistanceForceJoint>().FirstOrDefault();
 
-        AssertThat(distanceJoint == null).OverrideFailureMessage("the distance joint values were written but no distance joint was configured for them").IsFalse();
+        AssertThat(distanceJoint == null).AppendFailureMessage("the distance joint values were written but no distance joint was configured for them").IsFalse();
         AssertThat(distanceJoint!.MaxDistance).IsEqualApprox(1.0f, 0.0001f);
         AssertThat(distanceJoint.MaxForce).IsEqualApprox(25.0f, 0.0001f);
         AssertThat(distanceJoint.ForceEasing).IsEqualApprox(0.5f, 0.0001f);
@@ -155,7 +155,7 @@ public class JointSimulatedTest
         var hangingDistance = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
         // The rope unwraps out of the 5 mm clump it starts as at whatever pace the initial jitter decides, so only that it
         // left the clump is asserted: measured between 1.22 m and 1.52 m of a 1.5 m rope over 60 draws.
-        AssertThat(hangingDistance).OverrideFailureMessage($"the rope still hangs in its start clump, {hangingDistance:F2} m from it").IsGreater(0.1f);
+        AssertThat(hangingDistance).AppendFailureMessage("the rope never left the clump it starts as").IsGreater(0.1f);
 
         simulatedJoint.JointMaxDistance = 1.0f;
         simulatedJoint.JointMaxForce = 25.0f;
@@ -165,7 +165,7 @@ public class JointSimulatedTest
         // A re-laid rope is back in that clump, within a centimetre of its start; this one still hangs where it did.
         var distanceAfterWrites = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
 
-        AssertThat(distanceAfterWrites).OverrideFailureMessage($"the rope was re-laid: hanging {hangingDistance:F2}, now {distanceAfterWrites:F2}").IsGreater(hangingDistance * 0.5f);
+        AssertThat(distanceAfterWrites).AppendFailureMessage($"the rope was re-laid: it hung {hangingDistance:F2} m out before the configuration writes").IsGreater(hangingDistance * 0.5f);
     }
 
     /// <summary> A reload re-applies the joint, so the rope is laid out again to where its attachment point moved. </summary>
@@ -212,7 +212,7 @@ public class JointSimulatedTest
         var exceptions = field?.GetValue(rope) as List<Rid>;
 
         AssertThat(exceptions == null)
-            .OverrideFailureMessage($"`{nameof(VerletRopeSimulated)}` no longer keeps its collision exceptions in `_collisionExceptions`.")
+            .AppendFailureMessage($"`{nameof(VerletRopeSimulated)}` no longer keeps its collision exceptions in `_collisionExceptions`.")
             .IsFalse();
 
         return exceptions;

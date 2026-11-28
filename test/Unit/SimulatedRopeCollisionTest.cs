@@ -36,8 +36,8 @@ public class SimulatedRopeCollisionTest
 
         // Measured 0.1096 m with self collision on against 0.0756 m off, for a 0.12 m radius:
         // the pass only removes a smoothing share of an overlap per step.
-        AssertThat(foldedDistance).OverrideFailureMessage($"the folded legs are {foldedDistance:F4} m apart for a {radius:F4} m radius").IsGreater(radius * 0.85f);
-        AssertThat(crossingDistance).OverrideFailureMessage($"the folded legs are {crossingDistance:F4} m apart with self collision off").IsLess(radius * 0.8f);
+        AssertThat(foldedDistance).AppendFailureMessage($"the folded legs stay apart under self collision, at a {radius:F3} m radius").IsGreater(radius * 0.85f);
+        AssertThat(crossingDistance).AppendFailureMessage("the folded legs pass through each other with self collision off").IsLess(radius * 0.8f);
     }
 
     /// <summary> A slack rope sags below the body under it, so no particle may go under the body's top face at any frame. </summary>
@@ -51,8 +51,8 @@ public class SimulatedRopeCollisionTest
         var lowest = StepAndGetLowestParticleY(rope, 120);
         // Measured -0.4991 m as the lowest any particle got across the 120 frames:
         // the ray checks 5 mm ahead, so anything further under the face went through it.
-        AssertThat(lowest).OverrideFailureMessage($"the rope went to y = {lowest:F4} m under a body whose top is at {BodyTop:F4} m").IsGreater(BodyTop - 0.005f);
-        AssertThat(lowest).OverrideFailureMessage($"the rope never got closer than y = {lowest:F4} m to a body whose top is at {BodyTop:F4} m").IsLess(BodyTop + 0.05f);
+        AssertThat(lowest).AppendFailureMessage("the static pass keeps the rope on the body's top face").IsGreater(BodyTop - 0.005f);
+        AssertThat(lowest).AppendFailureMessage("the rope sags down onto the body").IsLess(BodyTop + 0.05f);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ public class SimulatedRopeCollisionTest
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
         // Measured -1.1493 m against the -0.4991m the same rope reaches with collisions on.
-        AssertThat(lowest).OverrideFailureMessage($"the rope without collisions stopped at y = {lowest:F4} m over a body whose top is at {BodyTop:F4} m").IsLess(BodyTop - 0.2f);
+        AssertThat(lowest).AppendFailureMessage("the rope falls through the body with collisions off").IsLess(BodyTop - 0.2f);
     }
 
     /// <summary>
@@ -88,8 +88,8 @@ public class SimulatedRopeCollisionTest
         var seeingLowest = StepAndGetLowestParticleY(seeing, 120);
 
         // Measured -1.1493 m for the rope whose mask leaves the layer out, against -0.4991 m for the one that names it.
-        AssertThat(blindLowest).OverrideFailureMessage($"the rope with a mask that does not name the body's layer stopped at y = {blindLowest:F4} m").IsLess(BodyTop - 0.2f);
-        AssertThat(seeingLowest).OverrideFailureMessage($"the rope with a mask that names the body's layer went to y = {seeingLowest:F4} m").IsGreater(BodyTop - 0.005f);
+        AssertThat(blindLowest).AppendFailureMessage("the rope falls through a body whose layer the mask leaves out").IsLess(BodyTop - 0.2f);
+        AssertThat(seeingLowest).AppendFailureMessage("the rope stops on a body whose layer the mask names").IsGreater(BodyTop - 0.005f);
     }
 
     /// <summary>
@@ -107,8 +107,8 @@ public class SimulatedRopeCollisionTest
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
         // Measured -0.4417 m: the dynamic pass checks 10 cm ahead of a particle where the static pass checks 5 mm.
-        AssertThat(lowest).OverrideFailureMessage($"the rope went to y = {lowest:F4} m under a frozen rigid body whose top is at {BodyTop:F4} m").IsGreater(BodyTop - 0.005f);
-        AssertThat(lowest).OverrideFailureMessage($"the rope never reached the frozen rigid body at y = {lowest:F4} m").IsLess(BodyTop + 0.1f);
+        AssertThat(lowest).AppendFailureMessage("the dynamic pass keeps the rope on the frozen rigid body's top face").IsGreater(BodyTop - 0.005f);
+        AssertThat(lowest).AppendFailureMessage("the rope sags down to the frozen rigid body").IsLess(BodyTop + 0.1f);
     }
 
     /// <summary>
@@ -138,8 +138,8 @@ public class SimulatedRopeCollisionTest
 
         // Measured -0.4417 m for the rope with both passes on, against -1.1493 m for the one the dynamic pass let through:
         // the dynamic pass checks 10 cm ahead of a particle, the static one 5 mm.
-        AssertThat(allLowest).OverrideFailureMessage($"the rope with both passes stopped at y = {allLowest:F4} m").IsGreater(BodyTop - 0.005f);
-        AssertThat(staticOnlyLowest).OverrideFailureMessage($"the rope with the static pass alone went to y = {staticOnlyLowest:F4} m").IsLess(BodyTop - 0.2f);
+        AssertThat(allLowest).AppendFailureMessage("the dynamic pass holds the rope on a body the static mask misses").IsGreater(BodyTop - 0.005f);
+        AssertThat(staticOnlyLowest).AppendFailureMessage("the static pass alone lets the rope through").IsLess(BodyTop - 0.2f);
     }
 
     /// <summary>
@@ -167,8 +167,8 @@ public class SimulatedRopeCollisionTest
         var seeingLowest = StepAndGetLowestParticleY(seeing, 120);
 
         // Measured -1.1493 m for the rope whose mask leaves the layer out, against -0.4417 m for the one that names it.
-        AssertThat(blindLowest).OverrideFailureMessage($"the rope whose dynamic mask leaves the layer out stopped at y = {blindLowest:F4} m").IsLess(BodyTop - 0.2f);
-        AssertThat(seeingLowest).OverrideFailureMessage($"the rope whose dynamic mask names the layer went to y = {seeingLowest:F4} m").IsGreater(BodyTop - 0.005f);
+        AssertThat(blindLowest).AppendFailureMessage("the dynamic pass lets the rope through a layer the mask leaves out").IsLess(BodyTop - 0.2f);
+        AssertThat(seeingLowest).AppendFailureMessage("the dynamic pass holds the rope on a layer the mask names").IsGreater(BodyTop - 0.005f);
     }
 
     #region Utility

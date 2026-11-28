@@ -51,7 +51,7 @@ public class SegmentPlaceUtilityTest
 
             if (i > 1)
             {
-                AssertThat(offset * previousOffset).OverrideFailureMessage($"segments {i - 1} and {i} both deviate to Z = {offset:F3}").IsLess(0.0f);
+                AssertThat(offset * previousOffset).AppendFailureMessage($"segments {i - 1} and {i} deviate to the same side, the later one by {offset:F3} m").IsLess(0.0f);
             }
         }
     }

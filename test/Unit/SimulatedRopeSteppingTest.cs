@@ -44,7 +44,7 @@ public class SimulatedRopeSteppingTest
         var baseline = steps.Count;
         UnitHarness.StepFrames(rope, 60);
 
-        AssertThat(steps.Count - baseline).OverrideFailureMessage($"the rope stepped {steps.Count - baseline} times over 60 frames at rate 0").IsEqual(60);
+        AssertThat(steps.Count - baseline).AppendFailureMessage("the rope stepped once per frame over 60 frames at rate 0").IsEqual(60);
     }
 
     [TestCase]
@@ -58,7 +58,7 @@ public class SimulatedRopeSteppingTest
         var stepCount = steps.Count - baseline;
 
         // Measured 20 steps for 60 frames at a configured 30: the delta accumulates as a double against a float gate, so every third frame fires.
-        AssertThat(stepCount).OverrideFailureMessage($"the rope stepped {stepCount} times over 60 frames at rate 30").IsBetween(19, 21);
+        AssertThat(stepCount).AppendFailureMessage("the rope steps once every third frame at rate 30 over 60 frames").IsBetween(19, 21);
     }
 
     /// <summary>
@@ -78,8 +78,8 @@ public class SimulatedRopeSteppingTest
 
         // Measured 0 m against 0.2427 m of the control rope over the same 10 steps.
         AssertThat(frozen.GetParticleCount()).IsEqual(10);
-        AssertThat(frozenMovement).OverrideFailureMessage($"the frozen rope moved {frozenMovement:F4} m").IsLess(0.0001f);
-        AssertThat(steppingMovement).OverrideFailureMessage($"the control rope moved {steppingMovement:F4} m").IsGreater(0.01f);
+        AssertThat(frozenMovement).AppendFailureMessage("the frozen rope stays where it was laid").IsLess(0.0001f);
+        AssertThat(steppingMovement).AppendFailureMessage("the control rope keeps moving").IsGreater(0.01f);
     }
 
     /// <summary>
@@ -102,8 +102,8 @@ public class SimulatedRopeSteppingTest
 
         // Measured 0 m against 0.3817 m of the rope that is not disabled off-screen.
         AssertThat(UnitHarness.GetMesh(notified).IsRopeVisible).IsFalse();
-        AssertThat(notifiedMovement).OverrideFailureMessage($"the rope off screen moved {notifiedMovement:F4} m").IsLess(0.0001f);
-        AssertThat(notifiedButAlwaysSimulatedMovement).OverrideFailureMessage($"the rope that is not disabled off screen moved {notifiedButAlwaysSimulatedMovement:F4} m").IsGreater(0.01f);
+        AssertThat(notifiedMovement).AppendFailureMessage("the rope off screen stays where it was laid").IsLess(0.0001f);
+        AssertThat(notifiedButAlwaysSimulatedMovement).AppendFailureMessage("the rope that is not disabled off screen keeps moving").IsGreater(0.01f);
     }
 
     #region Utility

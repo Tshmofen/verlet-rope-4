@@ -136,10 +136,10 @@ public class RigidRopeTest
         // to match the body count, which is what a segment of another shape type breaks.
         AssertThat(bodies.Count).IsEqual(4);
         AssertThat(segmentShapes.Count)
-            .OverrideFailureMessage($"every segment carries a capsule shape, got {segmentShapes.Count} capsule shapes for {bodies.Count} bodies")
+            .AppendFailureMessage($"every segment carries a capsule shape, for {bodies.Count} bodies")
             .IsEqual(bodies.Count);
         AssertThat(distinctSegmentShapes.Count)
-            .OverrideFailureMessage($"the segments share one capsule shape, got {distinctSegmentShapes.Count} capsule shapes")
+            .AppendFailureMessage("the segments share one capsule shape")
             .IsEqual(1);
         // The default collision margin is -0.01, so the collision width of the segment is 0.19.
         AssertThat(Mathf.IsEqualApprox(distinctSegmentShapes[0].Radius, 0.19f, 0.001f)).IsTrue();
@@ -272,7 +272,7 @@ public class RigidRopeTest
 
         AssertThat(bodies.Count).IsEqual(4);
         AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.Mass, 2.5f)))
-            .OverrideFailureMessage($"every segment carries 10/4 = 2.5 of the total mass, got {masses}")
+            .AppendFailureMessage($"every segment carries 10/4 = 2.5 of the total mass, got {masses}")
             .IsTrue();
         AssertThat(bodies.All(body => body.CollisionLayer == 2 && body.CollisionMask == 4)).IsTrue();
         AssertThat(bodies.All(body => body.ContinuousCd)).IsTrue();

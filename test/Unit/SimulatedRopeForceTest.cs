@@ -31,10 +31,10 @@ public class SimulatedRopeForceTest
         var downPosition = GetMeanParticlePosition(down);
 
         // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis they sag along.
-        AssertThat(sidewaysPosition.Z).OverrideFailureMessage($"the rope with gravity along Z sags to {sidewaysPosition}").IsGreater(0.2f);
-        AssertThat(Mathf.Abs(sidewaysPosition.Y)).OverrideFailureMessage($"the rope with gravity along Z drifted {sidewaysPosition.Y:F3} m along Y").IsLess(0.2f);
-        AssertThat(downPosition.Y).OverrideFailureMessage($"the rope with gravity along -Y sags to {downPosition}").IsLess(-0.2f);
-        AssertThat(Mathf.Abs(downPosition.Z)).OverrideFailureMessage($"the rope with gravity along -Y drifted {downPosition.Z:F3} m along Z").IsLess(0.2f);
+        AssertThat(sidewaysPosition.Z).AppendFailureMessage("the rope with gravity along Z sags along Z").IsGreater(0.2f);
+        AssertThat(Mathf.Abs(sidewaysPosition.Y)).AppendFailureMessage("the rope with gravity along Z stays on its line in Y").IsLess(0.2f);
+        AssertThat(downPosition.Y).AppendFailureMessage("the rope with gravity along -Y sags along -Y").IsLess(-0.2f);
+        AssertThat(Mathf.Abs(downPosition.Z)).AppendFailureMessage("the rope with gravity along -Y stays on its line in Z").IsLess(0.2f);
     }
 
     /// <summary> With no gravity nothing is left to pull a straight rope off the line between its anchors. </summary>
@@ -50,7 +50,7 @@ public class SimulatedRopeForceTest
         // A rope that was never created reports an empty particle list, which this case would read as "nothing moved".
         AssertThat(rope.GetParticleCount()).IsEqual(12);
         // Measured 0 m over the 30 steps: nothing pulls the straight rope off the line between its anchors.
-        AssertThat(largestMovement).OverrideFailureMessage($"the rope without gravity moved {largestMovement:F4} m").IsLess(0.0001f);
+        AssertThat(largestMovement).AppendFailureMessage("the rope without gravity stays where it was laid").IsLess(0.0001f);
     }
 
     /// <summary> <see cref="VerletRopeSimulated.GravityScale"/> scales the gravity the rope is laid out and stepped with, so zero holds it where it was laid. </summary>
@@ -69,8 +69,8 @@ public class SimulatedRopeForceTest
         var scaledOffY = GetMeanParticlePosition(scaledOff).Y;
 
         // Measured -0.5470 m against 0.0000 m after 120 steps, on the rope the gravity case above measures.
-        AssertThat(unscaledY).OverrideFailureMessage($"the rope at a gravity scale of 1 sagged to {unscaledY:F4} m").IsLess(-0.2f);
-        AssertThat(Mathf.Abs(scaledOffY)).OverrideFailureMessage($"the rope at a gravity scale of 0 sagged to {scaledOffY:F4} m").IsLess(0.01f);
+        AssertThat(unscaledY).AppendFailureMessage("the rope at a gravity scale of 1 sags under the gravity it is laid with").IsLess(-0.2f);
+        AssertThat(Mathf.Abs(scaledOffY)).AppendFailureMessage("the rope at a gravity scale of 0 stays where it was laid").IsLess(0.01f);
     }
 
     /// <summary>
@@ -92,8 +92,8 @@ public class SimulatedRopeForceTest
 
         // Measured 0.0000 m against 0.5353 m of mean offset after 60 steps: the rope with no wind never leaves X = 0, and
         // it still sags under gravity, which is what shows it simulated at all.
-        AssertThat(calmPosition.Y).OverrideFailureMessage($"the rope with no wind sagged to {calmPosition.Y:F4} m").IsLess(-0.01f);
-        AssertThat(windPosition.X).OverrideFailureMessage($"the wind pushed the rope to {windPosition.X:F4} m").IsGreater(0.02f);
+        AssertThat(calmPosition.Y).AppendFailureMessage("the rope with no wind still sags under gravity").IsLess(-0.01f);
+        AssertThat(windPosition.X).AppendFailureMessage("the wind pushes the rope along X").IsGreater(0.02f);
     }
 
     /// <summary>
@@ -116,9 +116,9 @@ public class SimulatedRopeForceTest
         var strongX = GetMeanParticlePosition(strong).X;
 
         // Measured 0.0000 m with the clamp at zero, 0.1645 m at 0.25 and 0.3176 m at 0.5 after 10 steps.
-        AssertThat(Mathf.Abs(stillX)).OverrideFailureMessage($"the rope with the noise clamped to zero drifted to {stillX:F4} m").IsLess(0.01f);
-        AssertThat(gentleX).OverrideFailureMessage($"the rope with the clamp at 0.25 reached {gentleX:F4} m").IsGreater(0.02f);
-        AssertThat(strongX).OverrideFailureMessage($"the rope with the clamp at 0.5 reached {strongX:F4} m against the {gentleX:F4} m of 0.25").IsGreater(gentleX * 1.7f);
+        AssertThat(Mathf.Abs(stillX)).AppendFailureMessage("the rope with the noise clamped to zero stays at X = 0").IsLess(0.01f);
+        AssertThat(gentleX).AppendFailureMessage("the rope with the clamp at 0.25 is pushed along X").IsGreater(0.02f);
+        AssertThat(strongX).AppendFailureMessage("the rope with the clamp at 0.5 is pushed further than the one at 0.25").IsGreater(gentleX * 1.7f);
     }
 
     /// <summary>
@@ -139,8 +139,8 @@ public class SimulatedRopeForceTest
         var dampedMovement = MeasureLargestStepMovement(dampedWind, 5);
 
         // Measured 0.02309 m against 0.00038 m of the largest movement one-step makes after those 60 frames.
-        AssertThat(windMovement).OverrideFailureMessage($"the undamped rope moves {windMovement:F5} m per step").IsGreater(0.005f);
-        AssertThat(dampedMovement).OverrideFailureMessage($"the damped rope moves {dampedMovement:F5} m per step against {windMovement:F5}").IsLess(windMovement / 10.0f);
+        AssertThat(windMovement).AppendFailureMessage("the undamped rope keeps moving per step").IsGreater(0.005f);
+        AssertThat(dampedMovement).AppendFailureMessage("the damped rope slows to a tenth of the undamped movement per step").IsLess(windMovement / 10.0f);
     }
 
     /// <summary>
@@ -157,7 +157,7 @@ public class SimulatedRopeForceTest
 
         var movement = MeasureLargestStepMovement(undamped, 5);
         // Measured 0.0265 m per step against the 0.00038 m the same 500 factor reaches with ApplyDamping on.
-        AssertThat(movement).OverrideFailureMessage($"the rope with damping off moves {movement:F5} m per step").IsGreater(0.005f);
+        AssertThat(movement).AppendFailureMessage("the rope with damping off keeps moving per step").IsGreater(0.005f);
     }
 
     #region Utility

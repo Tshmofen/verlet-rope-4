@@ -71,7 +71,7 @@ public class JointRigidTest
         AssertThat(bodies.Count).IsEqual(4);
         AssertThat(thrownWhileConnected is ApplicationException).IsTrue();
         AssertThat(thrownWhileConnected!.Message.Contains("while joint is connected")).IsTrue();
-        AssertThat(thrownAfterLeaving == null).OverrideFailureMessage($"the rope still holds the joint it left: {thrownAfterLeaving}").IsTrue();
+        AssertThat(thrownAfterLeaving == null).AppendFailureMessage($"the rope still holds the joint it left: {thrownAfterLeaving}").IsTrue();
         AssertThat(bodiesAfterLeaving.Count).IsEqual(4);
         AssertThat(bodiesAfterLeaving.All(body => bodies.Contains(body))).IsTrue();
     }

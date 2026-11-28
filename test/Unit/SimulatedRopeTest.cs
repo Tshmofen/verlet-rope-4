@@ -173,7 +173,7 @@ public class SimulatedRopeTest
         for (var i = 0; i < segments.Length; i++)
         {
             var particle = rope.ToLocal(rope.GetParticlePosition((i + 1) / 2));
-            AssertThat(segments[i].DistanceTo(particle)).OverrideFailureMessage($"segment point {i} is {segments[i]}, the particle it draws is {particle}").IsLess(0.0001f);
+            AssertThat(segments[i].DistanceTo(particle)).AppendFailureMessage($"segment point {i} draws the particle at {particle}").IsLess(0.0001f);
         }
     }
 }

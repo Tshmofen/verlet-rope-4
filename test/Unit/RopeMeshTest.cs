@@ -63,7 +63,7 @@ public class RopeMeshTest
         ISceneRunner.Load(mesh);
 
         var thrown = UnitHarness.CatchException(() => mesh.DrawRopeParticles(CreateParticlesAtSamePoint(6)));
-        AssertThat(thrown == null).OverrideFailureMessage($"the zero tangent threw: {thrown}").IsTrue();
+        AssertThat(thrown == null).AppendFailureMessage($"the zero tangent threw: {thrown}").IsTrue();
         AssertThat(mesh.Mesh.GetSurfaceCount()).IsEqual(1);
         // Every ring of a tube with no direction collapses onto one point.
         AssertThat(mesh.GetAabb().Size.Length()).IsLess(0.0001f);
@@ -149,13 +149,13 @@ public class RopeMeshTest
 
         ClearSurface(physicsMesh);
         physicsRope._Process(UnitHarness.PhysicsFrameDelta);
-        AssertThat(physicsMesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the physics mode drew in the process frame").IsEqual(0);
+        AssertThat(physicsMesh.Mesh.GetSurfaceCount()).AppendFailureMessage("the physics mode drew in the process frame").IsEqual(0);
         physicsRope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
         AssertThat(physicsMesh.Mesh.GetSurfaceCount()).IsEqual(1);
 
         ClearSurface(processMesh);
         processRope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
-        AssertThat(processMesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the process mode drew in the physics frame").IsEqual(0);
+        AssertThat(processMesh.Mesh.GetSurfaceCount()).AppendFailureMessage("the process mode drew in the physics frame").IsEqual(0);
         processRope._Process(UnitHarness.PhysicsFrameDelta);
         AssertThat(processMesh.Mesh.GetSurfaceCount()).IsEqual(1);
     }
@@ -171,15 +171,15 @@ public class RopeMeshTest
 
         ClearSurface(mesh);
         rope._Process(UnitHarness.PhysicsFrameDelta);
-        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh was redrawn although the rope had not moved").IsEqual(0);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).AppendFailureMessage("the mesh was redrawn although the rope had not moved").IsEqual(0);
 
         rope.Position = new Vector3(1.0f, 0.0f, 0.0f);
         rope._Process(UnitHarness.PhysicsFrameDelta);
-        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh stayed empty after the rope node moved").IsEqual(1);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).AppendFailureMessage("the mesh stayed empty after the rope node moved").IsEqual(1);
 
         ClearSurface(mesh);
         rope._Process(UnitHarness.PhysicsFrameDelta);
-        AssertThat(mesh.Mesh.GetSurfaceCount()).OverrideFailureMessage("the mesh was redrawn again although the rope has not moved since").IsEqual(0);
+        AssertThat(mesh.Mesh.GetSurfaceCount()).AppendFailureMessage("the mesh was redrawn again although the rope has not moved since").IsEqual(0);
     }
 
     /// <summary> The child is created on demand, so a mirror skipped while it does not exist yet drops the rope's visual configuration. </summary>
