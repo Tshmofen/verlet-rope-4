@@ -1,0 +1,154 @@
+﻿using GdUnit4;
+using Godot;
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using VerletRope4.Physics;
+using VerletRope4.Tests.Integration.Harness;
+using static GdUnit4.Assertions;
+
+namespace VerletRope4.Tests.Integration;
+
+/// <summary> Runs one scene inside the gdUnit4 host, which makes a scene run an ordinary test case. </summary>
+public static class SceneHarness
+{
+    /// <summary> Loads the scene, drives it through <paramref name="run"/>, and reports every missed goal as one test failure. </summary>
+    public static async Task RunAsync(string scenePath, SceneRun run)
+    {
+        var packedScene = ResourceLoader.Load<PackedScene>(scenePath);
+        AssertObject(packedScene).AppendFailureMessage($"`{scenePath}` could not be loaded").IsNotNull();
+
+        var root = packedScene.Instantiate();
+        var checks = new SceneChecks();
+        try
+        {
+            ApplyHeadlessRopeSettings(root);
+            ISceneRunner.Load(root);
+            await RunScene(root, checks, run);
+        }
+        catch (Exception exception)
+        {
+            checks.Check(false, $"the scene threw: {exception}");
+        }
+
+        AssertThat(checks.Failures.Count).AppendFailureMessage(DescribeFailures(scenePath, checks)).IsEqual(0);
+        AssertThat(checks.GoalCount > 0).AppendFailureMessage(DescribeMissingGoals(scenePath)).IsTrue();
+    }
+
+    /// <summary> Waits out real physics ticks, which is what the scene's own driver and ropes are stepped by. </summary>
+    public static async Task WaitPhysicsFrames(Node node, int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            _sceneCancellation?.Token.ThrowIfCancellationRequested();
+            await node.ToSignal(node.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        }
+    }
+
+    #region Utility
+
+    /// <summary> Wall clock limit for one scene, so a goal that waits on a frame that never comes fails instead of stalling the session. </summary>
+    private const double SceneTimeoutSeconds = 60.0;
+
+    /// <summary> How long a cancelled scene gets to leave the frame it waits in before the harness stops waiting for it. </summary>
+    private const int SceneStopMilliseconds = 5000;
+
+    /// <summary> The run in flight, so a body that waits for a frame can be stopped instead of running on after its case has ended. </summary>
+    private static CancellationTokenSource _sceneCancellation;
+
+    /// <summary> Drives the scene under a wall clock limit, and stops the body on a timeout instead of abandoning the task it returned. </summary>
+    private static async Task RunScene(Node root, SceneChecks checks, SceneRun run)
+    {
+        var timer = root.GetTree().CreateTimer(SceneTimeoutSeconds, true, false, true);
+        using var cancellation = new CancellationTokenSource();
+        _sceneCancellation = cancellation;
+        try
+        {
+            var sceneRun = run(root, checks);
+
+            if (await Task.WhenAny(sceneRun, WaitTimeout(root, timer)) == sceneRun)
+            {
+                await sceneRun;
+                return;
+            }
+
+            checks.Check(false, $"the scene did not finish within {SceneTimeoutSeconds} s");
+            await StopSceneRun(sceneRun, checks, cancellation);
+        }
+        finally
+        {
+            _sceneCancellation = null;
+        }
+    }
+
+    /// <summary> Cancels a body that overran the timeout and waits for it to leave, so its fault is not left unobserved. </summary>
+    private static async Task StopSceneRun(Task sceneRun, SceneChecks checks, CancellationTokenSource cancellation)
+    {
+        await cancellation.CancelAsync();
+
+        using var grace = new CancellationTokenSource(TimeSpan.FromMilliseconds(SceneStopMilliseconds));
+        if (await Task.WhenAny(sceneRun, Task.Delay(Timeout.Infinite, grace.Token)) != sceneRun)
+        {
+            // Stuck somewhere the token cannot reach: its own failure has nothing left to report to, but it must not stay unobserved.
+            _ = sceneRun.ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
+            return;
+        }
+
+        try
+        {
+            await sceneRun;
+        }
+        catch (OperationCanceledException)
+        {
+            // The stop this method asked for, so it is not a second failure.
+        }
+        catch (Exception exception)
+        {
+            checks.Check(false, $"the scene failed while it was stopped: {exception}");
+        }
+    }
+
+    private static async Task WaitTimeout(Node root, SceneTreeTimer timer)
+    {
+        await root.ToSignal(timer, SceneTreeTimer.SignalName.Timeout);
+    }
+
+    private static string DescribeFailures(string scenePath, SceneChecks checks)
+    {
+        var sceneName = Path.GetFileNameWithoutExtension(scenePath);
+        var failurePrefix = System.Environment.NewLine + "  ";
+        return $"`{sceneName}` did not meet {checks.Failures.Count} goal(s):{failurePrefix}{string.Join(failurePrefix, checks.Failures)}";
+    }
+
+    /// <summary> What a scene reports when it recorded nothing at all, since a body whose checks were skipped would otherwise pass. </summary>
+    private static string DescribeMissingGoals(string scenePath)
+    {
+        var sceneName = Path.GetFileNameWithoutExtension(scenePath);
+        return $"`{sceneName}` recorded no goal, so it cannot pass: the run never reached a `{nameof(SceneChecks)}` check.";
+    }
+
+    /// <summary>
+    /// Disables the visibility based skipping of every rope in the scene before it enters the tree,
+    /// since headless a notifier is never on screen.
+    /// </summary>
+    private static void ApplyHeadlessRopeSettings(Node root)
+    {
+        foreach (var node in root.FindChildren("*", "", true, false))
+        {
+            if (node is not BaseVerletRopePhysical rope)
+            {
+                continue;
+            }
+
+            rope.UseVisibleOnScreenNotifier = false;
+
+            if (rope is VerletRopeSimulated simulatedRope)
+            {
+                simulatedRope.IsDisabledWhenInvisible = false;
+            }
+        }
+    }
+
+    #endregion
+}

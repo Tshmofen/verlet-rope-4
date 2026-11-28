@@ -1,0 +1,121 @@
+﻿using GdUnit4;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using VerletRope4.Data;
+using VerletRope4.Physics;
+using VerletRope4.Tests.Unit.Harness;
+using static GdUnit4.Assertions;
+
+namespace VerletRope4.Tests.Unit;
+
+/// <summary>
+/// What decides whether a simulated rope steps: the frame-delta gate, <see cref="VerletRopeSimulated.SimulationRate"/>,
+/// <see cref="RopeSimulationBehavior"/> and the screen notifier.
+/// </summary>
+[TestSuite]
+[RequireGodotRuntime]
+[Trait("lane", "unit")]
+public class SimulatedRopeSteppingTest
+{
+    /// <summary> A frame that took longer than <see cref="VerletRopeSimulated.DeltaSkipMs"/> is a freeze or a stall, so the rope is not stepped with it: 0.5 s against the 300 ms default. </summary>
+    [TestCase]
+    public async Task FrameLongerThanDeltaSkipDoesNotStepTheRope()
+    {
+        var rope = UnitHarness.CreateSimulatedRope();
+        await UnitHarness.LoadAsync(rope);
+
+        var before = rope.GetParticlePosition(-1);
+        rope._PhysicsProcess(0.5);
+        var afterSkipped = rope.GetParticlePosition(-1);
+
+        rope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
+        var afterStep = rope.GetParticlePosition(-1);
+
+        AssertThat(afterSkipped.DistanceTo(before)).IsLess(0.0001f);
+        AssertThat(afterStep.DistanceTo(afterSkipped)).IsGreater(0.0001f);
+    }
+
+    [TestCase]
+    public async Task SimulationRateOfZeroStepsEveryFrame()
+    {
+        var rope = CreateCountedRope(simulationRate: 0, out var steps);
+        await UnitHarness.LoadAsync(rope);
+
+        var baseline = steps.Count;
+        UnitHarness.StepFrames(rope, 60);
+
+        AssertThat(steps.Count - baseline).AppendFailureMessage("the rope stepped once per frame over 60 frames at rate 0").IsEqual(60);
+    }
+
+    [TestCase]
+    public async Task SimulationRateOfThirtyStepsOnceEveryThirdFrame()
+    {
+        var rope = CreateCountedRope(simulationRate: 30, out var steps);
+        await UnitHarness.LoadAsync(rope);
+
+        var baseline = steps.Count;
+        UnitHarness.StepFrames(rope, 60);
+        var stepCount = steps.Count - baseline;
+
+        // Measured 20 steps for 60 frames at a configured 30: the delta accumulates as a double against a float gate, so every third frame fires.
+        AssertThat(stepCount).AppendFailureMessage("the rope steps once every third frame at rate 30 over 60 frames").IsBetween(19, 21);
+    }
+
+    /// <summary>
+    /// The preprocess frames are off here: they outrank the behavior and step the rope once more after it was created.
+    /// </summary>
+    [TestCase]
+    public async Task SimulationBehaviorNoneFreezesTheRope()
+    {
+        var frozen = UnitHarness.CreateSimulatedRope();
+        frozen.SimulationBehavior = RopeSimulationBehavior.None;
+        frozen.PreprocessIterations = 0;
+        var stepping = UnitHarness.CreateSimulatedRope();
+        await UnitHarness.LoadAsync(frozen, stepping);
+
+        var frozenMovement = UnitHarness.StepAndMeasureMovement(frozen, 10);
+        var steppingMovement = UnitHarness.StepAndMeasureMovement(stepping, 10);
+
+        // Measured 0 m against 0.2427 m of the control rope over the same 10 steps.
+        AssertThat(frozen.GetParticleCount()).IsEqual(10);
+        AssertThat(frozenMovement).AppendFailureMessage("the frozen rope stays where it was laid").IsLess(0.0001f);
+        AssertThat(steppingMovement).AppendFailureMessage("the control rope keeps moving").IsGreater(0.01f);
+    }
+
+    /// <summary>
+    /// Headless a mesh is never on screen, so <see cref="VerletRopeSimulated.IsDisabledWhenInvisible"/> - on by default -
+    /// skips the step even for a rope that is stepped by hand.
+    /// </summary>
+    [TestCase]
+    public async Task RopeWithAnInvisibleMeshDoesNotSimulate()
+    {
+        var notified = UnitHarness.CreateSimulatedRope();
+        notified.UseVisibleOnScreenNotifier = true;
+
+        var notifiedButAlwaysSimulated = UnitHarness.CreateSimulatedRope();
+        notifiedButAlwaysSimulated.UseVisibleOnScreenNotifier = true;
+        notifiedButAlwaysSimulated.IsDisabledWhenInvisible = false;
+        await UnitHarness.LoadAsync(notified, notifiedButAlwaysSimulated);
+
+        var notifiedMovement = UnitHarness.StepAndMeasureMovement(notified, 10);
+        var notifiedButAlwaysSimulatedMovement = UnitHarness.StepAndMeasureMovement(notifiedButAlwaysSimulated, 10);
+
+        // Measured 0 m against 0.3817 m of the rope that is not disabled off-screen.
+        AssertThat(UnitHarness.GetMesh(notified).IsRopeVisible).IsFalse();
+        AssertThat(notifiedMovement).AppendFailureMessage("the rope off screen stays where it was laid").IsLess(0.0001f);
+        AssertThat(notifiedButAlwaysSimulatedMovement).AppendFailureMessage("the rope that is not disabled off screen keeps moving").IsGreater(0.01f);
+    }
+
+    #region Utility
+
+    private static VerletRopeSimulated CreateCountedRope(int simulationRate, out List<double> steps)
+    {
+        var rope = UnitHarness.CreateSimulatedRope();
+        rope.SimulationRate = simulationRate;
+        steps = [];
+        rope.SimulationStep += steps.Add;
+        return rope;
+    }
+
+    #endregion
+}
