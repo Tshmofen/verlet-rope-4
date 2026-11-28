@@ -29,6 +29,8 @@ E:\Apps\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_cons
 
 The path is read during the build, which stays silent when the file is missing, while the test run fails and names the file it expects.
 
+The gdUnit4 toolchain is restored for the `Debug` configuration alone, which is the one `dotnet test` picks by default. Otherwise the run fails with a message naming the configuration issue.
+
 ## Unit Tests
 
 `test/Unit/` covers the addon code on its own: rope nodes, joints, particle data, mesh generation and the logic behind them.

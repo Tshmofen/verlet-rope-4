@@ -31,8 +31,8 @@ public partial class VerletRopePlugin : EditorPlugin
         AddVerletType(DistanceForceJoint.ExportedType, DistanceForceJoint.ExportedBase, DistanceForceJoint.ScriptPath, DistanceForceJoint.IconPath);
         AddVerletType(VerletRopeMesh.ExportedType, VerletRopeMesh.ExportedBase, VerletRopeMesh.ScriptPath, VerletRopeMesh.IconPath);
 
-        // A C# gizmo plugin sometimes crashes the engine when it is disposed at shutdown. Headless editor as well which is used for unit testing,
-        // so we skip it there since gizmo is not needed, and we want all test runs to be deterministically successful.
+        // A C# gizmo plugin can crash the engine when it is disposed at shutdown, a headless editor included - which is
+        // what the test host runs as - so it is registered only when a display backend is present, where the gizmo is used.
         // See: https://github.com/godotengine/godot/issues/110790.
         if (!NodeUtility.IsHeadless)
         {

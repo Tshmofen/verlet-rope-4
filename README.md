@@ -66,6 +66,9 @@ The following nodes are being added to the `Create Child Node` menu, try them ou
 > [!WARNING]  
 > Unfortunately C# XML documentation is currently not supported by Godot, please refer to the wiki pages until [corresponding issue](https://github.com/godotengine/godot-proposals/issues/8269) gets resolved.
 
+## Tests
+The repository ships an automated test suite that drives the rope simulation headless - unit suites over the addon code and integration suites over the scenes in `demo/examples/`. It runs through `dotnet test`; the [test/README.md](/test/README.md) covers the prerequisites, the filters and what the suites do and do not check.
+
 ## License & Thanks
 Code and documentation are released under the [MIT License](/LICENSE).  
 Big thanks to the creator of the [addon base for Godot 3](https://github.com/2nafish117/godot-verlet-rope) - [@2nafish117](https://github.com/2nafish117)!
