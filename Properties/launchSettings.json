@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "VerletRope": {
+      "commandName": "Project",
+      "nativeDebugging": true
+    }
+  }
+}
