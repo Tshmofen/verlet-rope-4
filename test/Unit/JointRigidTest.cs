@@ -63,11 +63,13 @@ public class JointRigidTest
         var thrownWhileConnected = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
 
         rope.RemoveChild(joint);
+        AutoFree(joint);
         var thrownAfterLeaving = UnitHarness.CatchException(() => rope.SetAttachmentPoints(null, null, null, null));
         var bodiesAfterLeaving = UnitHarness.CollectBodies(rope);
 
         AssertThat(bodies.Count).IsEqual(4);
         AssertThat(thrownWhileConnected is ApplicationException).IsTrue();
+        AssertThat(thrownWhileConnected!.Message.Contains("while joint is connected")).IsTrue();
         AssertThat(thrownAfterLeaving == null).OverrideFailureMessage($"the rope still holds the joint it left: {thrownAfterLeaving}").IsTrue();
         AssertThat(bodiesAfterLeaving.Count).IsEqual(4);
         AssertThat(bodiesAfterLeaving.All(body => bodies.Contains(body))).IsTrue();
