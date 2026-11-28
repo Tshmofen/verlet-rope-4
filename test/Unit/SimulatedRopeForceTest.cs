@@ -33,7 +33,8 @@ public class SimulatedRopeForceTest
         var sidewaysPosition = GetMeanParticlePosition(sideways);
         var downPosition = GetMeanParticlePosition(down);
 
-        // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis their own vector`n        // sags along, and the midpoint is the same for both because the anchors are.
+        // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis their own vector
+        // sags along, and the midpoint is the same for both because the anchors are.
 
         AssertThat(sidewaysPosition.Z).OverrideFailureMessage($"the rope with gravity along Z sags to {sidewaysPosition}").IsGreater(0.2f);
         AssertThat(Mathf.Abs(sidewaysPosition.Y)).OverrideFailureMessage($"the rope with gravity along Z drifted {sidewaysPosition.Y:F3} m along Y").IsLess(0.2f);
@@ -95,6 +96,36 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
+    /// The noise field only decides the strength of the wind through the clamp it is held in: a ceiling at zero leaves
+    /// nothing to push with, while a ceiling twice as high pushes the same rope about twice as far. The case measures a
+    /// slack rope after a few frames, while the bow still fits in the slack, so it reads the force and not the length the
+    /// rope is allowed to stretch to.
+    /// </summary>
+    [TestCase]
+    public async Task WindNoiseClampScalesTheWindForce()
+    {
+        var still = CreateWindRope(applyWind: true, dampingFactor: 1.0f, noiseClamp: 0.0f, ropeLength: 3.0f);
+        var gentle = CreateWindRope(applyWind: true, dampingFactor: 1.0f, noiseClamp: 0.25f, ropeLength: 3.0f);
+        var strong = CreateWindRope(applyWind: true, dampingFactor: 1.0f, noiseClamp: 0.5f, ropeLength: 3.0f);
+
+        await UnitHarness.LoadAsync(still, gentle, strong);
+        UnitHarness.StepFrames(still, 10);
+        UnitHarness.StepFrames(gentle, 10);
+        UnitHarness.StepFrames(strong, 10);
+
+        var stillX = GetMeanParticlePosition(still).X;
+        var gentleX = GetMeanParticlePosition(gentle).X;
+        var strongX = GetMeanParticlePosition(strong).X;
+
+        // Measured 0.0000 m with the clamp at zero, 0.1645 m at 0.25 and 0.3176 m at 0.5 after 10 steps - a ratio of 1.93
+        // for the doubled clamp: the ceiling scales the force the particles are pushed with, and a ceiling at zero leaves
+        // nothing to push with at all.
+        AssertThat(Mathf.Abs(stillX)).OverrideFailureMessage($"the rope with the noise clamped to zero drifted to {stillX:F4} m").IsLess(0.01f);
+        AssertThat(gentleX).OverrideFailureMessage($"the rope with the clamp at 0.25 reached {gentleX:F4} m").IsGreater(0.02f);
+        AssertThat(strongX).OverrideFailureMessage($"the rope with the clamp at 0.5 reached {strongX:F4} m against the {gentleX:F4} m of 0.25").IsGreater(gentleX * 1.7f);
+    }
+
+    /// <summary>
     /// <see cref="VerletRopeSimulated.DampingFactor"/> is applied against the velocity of the particle it damps, so a high
     /// enough factor brings the movement the wind keeps feeding to rest.
     /// </summary>
@@ -148,6 +179,9 @@ public class SimulatedRopeForceTest
 
     #region Utility
 
+    /// <summary> Distance between the anchors of a wind rope, which is also the rest length of one that should start taut. </summary>
+    private const float WindSpan = 2.5f;
+
     /// <summary> A slack rope between two anchors, so a force can bow it either way instead of only stretching it. </summary>
     private static VerletRopeSimulated CreateSaggingRope(Vector3 gravity)
     {
@@ -159,17 +193,17 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary> Laid between two anchors, so every particle starts on the same line and only the forces move it off. </summary>
-    private static VerletRopeSimulated CreateWindRope(bool applyWind, float dampingFactor)
+    private static VerletRopeSimulated CreateWindRope(bool applyWind, float dampingFactor, float noiseClamp = 1.0f, float ropeLength = WindSpan)
     {
-        var span = new Vector3(0.0f, 0.0f, 2.5f);
-        var rope = CreateAnchoredRope(startAnchor: Vector3.Zero, endAnchor: span, ropeLength: span.Length());
+        var span = new Vector3(0.0f, 0.0f, WindSpan);
+        var rope = CreateAnchoredRope(startAnchor: Vector3.Zero, endAnchor: span, ropeLength: ropeLength);
         rope.ApplyWind = applyWind;
         rope.WindDirection = new Vector3(40.0f, 0.0f, 0.0f);
-        // A noise floor at its ceiling makes the wind the constant force of WindDirection, so the case measures the
-        // direction the wind is applied in instead of the noise field it is scaled by.
+        // A noise floor at its ceiling makes the wind the constant force of WindDirection, so a case measures the
+        // direction or the clamp the wind is applied with instead of the noise field it is scaled by.
         rope.WindNoise = new FastNoiseLite();
-        rope.WindNoiseMin = 1.0f;
-        rope.WindNoiseMax = 1.0f;
+        rope.WindNoiseMin = noiseClamp;
+        rope.WindNoiseMax = noiseClamp;
         rope.DampingFactor = dampingFactor;
 
         return rope;
