@@ -6,6 +6,11 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
+/// <summary>
+/// The layout <see cref="RopeParticleData.GenerateParticleData"/> produces for a new rope: the spacing along the direction
+/// it is laid in, the jitter a rope whose ends sit on one point gets instead of a zero-length direction, and the positions
+/// a caller hands in itself.
+/// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

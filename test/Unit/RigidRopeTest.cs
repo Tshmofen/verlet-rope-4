@@ -25,8 +25,7 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 6, ropeLength: 1.2f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
 
@@ -45,8 +44,7 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         var pinCount = bodies.Sum(body => body.GetChildren().OfType<PinJoint3D>().Count());
@@ -63,11 +61,10 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
+        await UnitHarness.LoadAsync(rope);
         rope.RopeLength = 2.0f;
 
-        await UnitHarness.NextFrame(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.AfterDeferredApply(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         var shapes = bodies
@@ -87,11 +84,10 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
+        await UnitHarness.LoadAsync(rope);
         rope.SimulationSegments = 8;
 
-        await UnitHarness.NextFrame(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(UnitHarness.CollectBodies(rope).Count).IsEqual(8);
         AssertThat(rope.GetParticleCount()).IsEqual(9);
@@ -103,8 +99,7 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         AssertThat(rope.GetParticleCount()).IsEqual(6);
 
@@ -123,8 +118,7 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         rope.DestroyRope();
         rope.CreateRope();
@@ -141,12 +135,10 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         rope.RopeWidth = 0.2f;
-        await UnitHarness.NextFrame(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.AfterDeferredApply(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         var segmentShapes = CollectCapsuleShapes(rope);
@@ -174,21 +166,19 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
         rope.RopeLength = 1.0f;
 
-        await UnitHarness.NextFrame(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.AfterDeferredApply(rope);
 
         var bodiesAfterWrite = UnitHarness.CollectBodies(rope);
 
         AssertThat(bodiesAfterWrite.Count).IsEqual(5);
         AssertThat(bodiesAfterWrite.All(body => bodies.Contains(body))).IsTrue();
-        // A chain that was rebuilt under the same count would have freed the bodies collected before the write.
-        AssertThat(bodies.All(body => body != null && body.GetParent() == rope)).IsTrue();
+        // A rebuild under the same count would have queued the bodies collected before the write for free.
+        AssertThat(bodies.Any(body => body.IsQueuedForDeletion())).IsFalse();
     }
 
     /// <summary> A rebuild queued before the rope was destroyed has to be dropped, or the rope revives a frame after the user removed it, laid out from the world origin. </summary>
@@ -197,14 +187,12 @@ public class RigidRopeTest
     {
         var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         rope.SimulationSegments = 8;
         rope.DestroyRope();
 
-        await UnitHarness.NextFrame(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.AfterDeferredApply(rope);
 
         AssertThat(rope.IsRopeCreated).IsFalse();
         AssertThat(rope.GetParticleCount()).IsEqual(0);
@@ -225,8 +213,7 @@ public class RigidRopeTest
         var joint = AutoFree(new VerletJointSimulated());
         rope.SetJoint(joint, false);
 
-        ISceneRunner.Load(rope);
-        await UnitHarness.NextFrame(rope);
+        await UnitHarness.LoadAsync(rope);
 
         var thrown = UnitHarness.CatchException(() => rope.CreateRope());
 
@@ -237,45 +224,81 @@ public class RigidRopeTest
         AssertThat(UnitHarness.CollectBodies(rope).Count).IsEqual(0);
     }
 
-    /// <summary>
-    /// An end attachment is what pins the last segment, while a rope with no start pin keeps only the joints between its
-    /// segments.
-    /// </summary>
+    /// <summary> An end attachment is what pins the last segment, which is a second pin next to the one joining it to its neighbour. </summary>
     [TestCase]
-    public async Task TheEndAttachmentPinsTheLastSegmentAndAnUnpinnedStartLeavesTheFirstOneFree()
+    public async Task EndAttachmentPinsTheLastSegment()
     {
-        var pinnedRope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
         var endAnchor = new Node3D { Name = "EndAnchor", Position = new Vector3(0.0f, -1.0f, 0.0f) };
-        pinnedRope.AddChild(endAnchor);
-        pinnedRope.SetAttachmentPoints(null, null, null, endAnchor);
+        rope.AddChild(endAnchor);
+        rope.SetAttachmentPoints(null, null, null, endAnchor);
 
-        var freeRope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
-        freeRope.IsStartPinned = false;
-        freeRope.Position = new Vector3(6.0f, 0.0f, 0.0f);
+        await UnitHarness.LoadAsync(rope);
 
-        var rig = new Node3D { Name = "RigidRig" };
-        rig.AddChild(pinnedRope);
-        rig.AddChild(freeRope);
-
-        ISceneRunner.Load(rig);
-        await UnitHarness.NextFrame(rig);
-
-        var pinnedBodies = UnitHarness.CollectBodies(pinnedRope);
-        var freeBodies = UnitHarness.CollectBodies(freeRope);
-        var pinnedJoints = pinnedBodies.Sum(body => body.GetChildren().OfType<PinJoint3D>().Count());
-        var freeJoints = freeBodies.Sum(body => body.GetChildren().OfType<PinJoint3D>().Count());
+        var bodies = UnitHarness.CollectBodies(rope);
+        var pinCount = bodies.Sum(body => body.GetChildren().OfType<PinJoint3D>().Count());
 
         // The joints between the four segments, plus the start anchor and the end attachment.
-        AssertThat(pinnedBodies.Count).IsEqual(4);
-        AssertThat(pinnedJoints).IsEqual(5);
-        AssertThat(pinnedBodies[0].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(2);
-        AssertThat(pinnedBodies[^1].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(1);
-        // Only the three joints between the segments are left when neither end of the chain is held.
-        AssertThat(freeBodies.Count).IsEqual(4);
-        AssertThat(freeJoints).IsEqual(3);
-        AssertThat(freeBodies[0].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(1);
-        AssertThat(freeBodies[^1].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(0);
-        AssertThat(pinnedRope.GetParticleCount()).IsEqual(5);
+        AssertThat(bodies.Count).IsEqual(4);
+        AssertThat(pinCount).IsEqual(5);
+        AssertThat(bodies[0].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(2);
+        AssertThat(bodies[^1].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(1);
+        AssertThat(rope.GetParticleCount()).IsEqual(5);
+    }
+
+    /// <summary> With neither end held, only the joints between the segments are left and the chain is free to fall. </summary>
+    [TestCase]
+    public async Task UnpinnedStartLeavesTheFirstSegmentFree()
+    {
+        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        rope.IsStartPinned = false;
+
+        await UnitHarness.LoadAsync(rope);
+
+        var bodies = UnitHarness.CollectBodies(rope);
+        var pinCount = bodies.Sum(body => body.GetChildren().OfType<PinJoint3D>().Count());
+
+        AssertThat(bodies.Count).IsEqual(4);
+        AssertThat(pinCount).IsEqual(3);
+        AssertThat(bodies[0].GetChildren().OfType<PinJoint3D>().Count()).IsEqual(1);
+        AssertThat(bodies[^1].GetChildren().OfType<PinJoint3D>().Any()).IsFalse();
+    }
+
+    /// <summary>
+    /// Every segment body is configured from the same rope values: the mass is the total split across the segments, and the
+    /// collision and damping settings are carried over as they are written.
+    /// </summary>
+    [TestCase]
+    public async Task RigidSegmentsShareTheMassAndCarryTheConfiguredBodySettings()
+    {
+        var rope = new VerletRopeRigid
+        {
+            SimulationSegments = 4,
+            RopeLength = 1.0f,
+            TotalRopeMass = 10.0f,
+            CollisionLayer = 2,
+            CollisionMask = 4,
+            IsContinuousCollision = true,
+            GravityScale = 0.5f,
+            LinearDamp = 3.0f,
+            LinearDampMode = RigidBody3D.DampMode.Replace,
+            UseVisibleOnScreenNotifier = false
+        };
+
+        await UnitHarness.LoadAsync(rope);
+
+        var bodies = UnitHarness.CollectBodies(rope);
+        var masses = string.Join(", ", bodies.Select(body => body.Mass.ToString("F2")));
+
+        AssertThat(bodies.Count).IsEqual(4);
+        AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.Mass, 2.5f)))
+            .OverrideFailureMessage($"every segment carries 10/4 = 2.5 of the total mass, got {masses}")
+            .IsTrue();
+        AssertThat(bodies.All(body => body.CollisionLayer == 2 && body.CollisionMask == 4)).IsTrue();
+        AssertThat(bodies.All(body => body.ContinuousCd)).IsTrue();
+        AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.LinearDamp, 3.0f))).IsTrue();
+        AssertThat(bodies.All(body => body.LinearDampMode == RigidBody3D.DampMode.Replace)).IsTrue();
+        AssertThat(bodies.All(body => Mathf.IsEqualApprox(body.GravityScale, 0.5f))).IsTrue();
     }
 
     #region Utility
