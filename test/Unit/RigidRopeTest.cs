@@ -12,8 +12,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// A rigid rope is a chain of <see cref="RigidBody3D"/> segments pinned together rather than a solved particle buffer, which
-/// is why its length and segment count are rebuilt instead of applied.
+/// A rigid rope is a chain of pinned <see cref="RigidBody3D"/> segments rather than a solved particle buffer, so its length
+/// and segment count are rebuilt instead of applied.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -23,7 +23,7 @@ public class RigidRopeTest
     [TestCase]
     public async Task RopeIsCreatedAsAChainOfSegmentBodies()
     {
-        var rope = CreateRope(simulationSegments: 6, ropeLength: 1.2f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 6, ropeLength: 1.2f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -42,7 +42,7 @@ public class RigidRopeTest
     [TestCase]
     public async Task SegmentBodiesArePinnedTogetherAndToTheStart()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -55,11 +55,10 @@ public class RigidRopeTest
         AssertThat(bodies[^1].GetChildren().OfType<PinJoint3D>().Any()).IsFalse();
     }
 
-    /// <summary> The length is stored in the segment bodies, so writing it rebuilds the chain on the next frame. </summary>
     [TestCase]
     public async Task RopeLengthWriteRebuildsTheChainOnTheNextFrame()
     {
-        var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 5, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
         rope.RopeLength = 2.0f;
@@ -67,22 +66,17 @@ public class RigidRopeTest
         await UnitHarness.AfterDeferredApply(rope);
 
         var bodies = UnitHarness.CollectBodies(rope);
-        var shapes = bodies
-            .SelectMany(body => body.GetChildren().OfType<CollisionShape3D>())
-            .Select(shape => shape.Shape)
-            .OfType<CapsuleShape3D>()
-            .ToList();
+        var shapes = CollectCapsuleShapes(rope);
 
         AssertThat(bodies.Count).IsEqual(5);
         AssertThat(shapes.Count).IsEqual(5);
         AssertThat(shapes[0].Height).IsEqualApprox(0.4f, 0.001f);
     }
 
-    /// <summary> The segment count is structural the same way, so the chain is rebuilt with the new amount of bodies. </summary>
     [TestCase]
     public async Task SimulationSegmentsWriteRebuildsTheChainOnTheNextFrame()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
         rope.SimulationSegments = 8;
@@ -97,7 +91,7 @@ public class RigidRopeTest
     [TestCase]
     public async Task DestroyRopeRemovesTheParticleData()
     {
-        var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 5, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -110,13 +104,10 @@ public class RigidRopeTest
         AssertThat(rope.GetParticle(0) == null).IsTrue();
     }
 
-    /// <summary>
-    /// The particle positions are dropped with the old chain, so a rebuild after a teardown has to lay out both again.
-    /// </summary>
     [TestCase]
     public async Task RopeIsRebuiltAfterBeingDestroyed()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -133,7 +124,7 @@ public class RigidRopeTest
     [TestCase]
     public async Task RopeWidthWriteRebuildsTheRigidChain()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -158,13 +149,13 @@ public class RigidRopeTest
     }
 
     /// <summary>
-    /// A write of the length the chain already has must not rebuild it, or every repeated write from an inspector, a tween
-    /// or a loop would tear the rope down and spawn it again frame after frame.
+    /// A write of the length the chain already has must not rebuild it, or a write from an inspector, a tween or a loop
+    /// would tear the rope down and spawn it again frame after frame.
     /// </summary>
     [TestCase]
     public async Task WritingTheLengthItAlreadyHasLeavesTheChainAlone()
     {
-        var rope = CreateRope(simulationSegments: 5, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 5, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -183,9 +174,9 @@ public class RigidRopeTest
 
     /// <summary> A rebuild queued before the rope was destroyed has to be dropped, or the rope revives a frame after the user removed it, laid out from the world origin. </summary>
     [TestCase]
-    public async Task AQueuedStructureApplyDoesNotReviveADestroyedRope()
+    public async Task QueuedStructureApplyDoesNotReviveADestroyedRope()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         await UnitHarness.LoadAsync(rope);
 
@@ -199,7 +190,6 @@ public class RigidRopeTest
         AssertThat(UnitHarness.CollectBodies(rope).Count).IsEqual(0);
     }
 
-    /// <summary> A rigid rope only understands a rigid joint, and the refusal happens before anything is built. </summary>
     [TestCase]
     public async Task RigidRopeRejectsASimulatedJointBeforeBuildingAnything()
     {
@@ -224,11 +214,10 @@ public class RigidRopeTest
         AssertThat(UnitHarness.CollectBodies(rope).Count).IsEqual(0);
     }
 
-    /// <summary> An end attachment is what pins the last segment, which is a second pin next to the one joining it to its neighbour. </summary>
     [TestCase]
     public async Task EndAttachmentPinsTheLastSegment()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
         var endAnchor = new Node3D { Name = "EndAnchor", Position = new Vector3(0.0f, -1.0f, 0.0f) };
         rope.AddChild(endAnchor);
         rope.SetAttachmentPoints(null, null, null, endAnchor);
@@ -246,11 +235,10 @@ public class RigidRopeTest
         AssertThat(rope.GetParticleCount()).IsEqual(5);
     }
 
-    /// <summary> With neither end held, only the joints between the segments are left and the chain is free to fall. </summary>
     [TestCase]
     public async Task UnpinnedStartLeavesTheFirstSegmentFree()
     {
-        var rope = CreateRope(simulationSegments: 4, ropeLength: 1.0f);
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
         rope.IsStartPinned = false;
 
         await UnitHarness.LoadAsync(rope);
@@ -266,7 +254,7 @@ public class RigidRopeTest
 
     /// <summary>
     /// Every segment body is configured from the same rope values: the mass is the total split across the segments, and the
-    /// collision and damping settings are carried over as they are written.
+    /// collision and damping settings are carried over as written.
     /// </summary>
     [TestCase]
     public async Task RigidSegmentsShareTheMassAndCarryTheConfiguredBodySettings()
@@ -310,16 +298,6 @@ public class RigidRopeTest
             .Select(shape => shape.Shape)
             .OfType<CapsuleShape3D>()
             .ToList();
-    }
-
-    private static VerletRopeRigid CreateRope(int simulationSegments, float ropeLength)
-    {
-        return new VerletRopeRigid
-        {
-            SimulationSegments = simulationSegments,
-            RopeLength = ropeLength,
-            UseVisibleOnScreenNotifier = false
-        };
     }
 
     #endregion

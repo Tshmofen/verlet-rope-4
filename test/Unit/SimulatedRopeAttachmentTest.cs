@@ -9,10 +9,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// What a simulated rope is tied to: the pin that holds its start at the rope node, the attachment points it can be given
-/// by hand or through a joint, and the refusal that keeps a manual assignment from fighting the joint that owns them.
-/// </summary>
+/// <summary> What a simulated rope is tied to. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -66,7 +63,7 @@ public class SimulatedRopeAttachmentTest
         AssertThat(rope.GetParticlePosition(-1).DistanceTo(otherEndMarker.GlobalPosition)).IsLess(0.05f);
     }
 
-    /// <summary> A joint owns the attachment points of its rope, so a manual assignment next to it would leave the two fighting over where the rope ends. </summary>
+    /// <summary> A joint owns its rope's attachment points, so a manual assignment next to it would leave the two fighting over where the rope ends. </summary>
     [TestCase]
     public void SetAttachmentPointsIsRefusedWhileAJointIsConnected()
     {
@@ -83,8 +80,8 @@ public class SimulatedRopeAttachmentTest
     }
 
     /// <summary>
-    /// A body handed to a joint is the node the rope end is written from on every step, so a body that moves takes the end
-    /// particle with it - a static body never moves on its own, which leaves the attachment as the only thing that can.
+    /// A body handed to a joint is written from on every step, so a body that moves takes the end particle with it - and a
+    /// static body never moves on its own, which leaves the attachment as the only thing that can.
     /// </summary>
     [TestCase]
     public async Task RopeEndFollowsTheAttachmentBody()

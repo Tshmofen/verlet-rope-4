@@ -8,8 +8,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// The forces a simulated rope steps under: gravity, wind and damping. A case lays its rope between anchors, so what it
-/// measures is the sag or the bow the force is responsible for rather than the clump the particles start in.
+/// The forces a simulated rope steps under. A case lays its rope between anchors, so what it measures is the sag or the bow
+/// the force is responsible for rather than the clump the particles start in.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -17,8 +17,8 @@ namespace VerletRope4.Tests.Unit;
 public class SimulatedRopeForceTest
 {
     /// <summary>
-    /// <see cref="VerletRopeSimulated.Gravity"/> is applied to every particle on every step, and a slack rope between two
-    /// anchors sags along it - so the vector decides which way the sag points, not the world's down.
+    /// <see cref="VerletRopeSimulated.Gravity"/> is applied to every particle on every step, so the vector decides which way
+    /// the sag points and not the world's down.
     /// </summary>
     [TestCase]
     public async Task GravityPullsTheParticlesAlongTheConfiguredVector()
@@ -34,7 +34,7 @@ public class SimulatedRopeForceTest
         var downPosition = GetMeanParticlePosition(down);
 
         // Measured (1.0176, 0, 0.5470) against (1.0176, -0.5470, 0): the ropes differ only in the axis their own vector
-        // sags along, and the midpoint is the same for both because the anchors are.
+        // sags along.
 
         AssertThat(sidewaysPosition.Z).OverrideFailureMessage($"the rope with gravity along Z sags to {sidewaysPosition}").IsGreater(0.2f);
         AssertThat(Mathf.Abs(sidewaysPosition.Y)).OverrideFailureMessage($"the rope with gravity along Z drifted {sidewaysPosition.Y:F3} m along Y").IsLess(0.2f);
@@ -42,29 +42,17 @@ public class SimulatedRopeForceTest
         AssertThat(Mathf.Abs(downPosition.Z)).OverrideFailureMessage($"the rope with gravity along -Y drifted {downPosition.Z:F3} m along Z").IsLess(0.2f);
     }
 
-    /// <summary>
-    /// With no gravity there is no force left to move a rope that was laid out straight between its anchors, so it stays
-    /// exactly where it was created instead of sagging.
-    /// </summary>
+    /// <summary> With no gravity nothing is left to pull a straight rope off the line between its anchors. </summary>
     [TestCase]
     public async Task ApplyGravityOffLeavesTheRopeInPlace()
     {
-        var rope = CreateAnchoredRope(startAnchor: Vector3.Zero, endAnchor: new Vector3(0.0f, 0.0f, 2.5f), ropeLength: 2.5f);
+        var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, new Vector3(0.0f, 0.0f, 2.5f), ropeLength: 2.5f);
         rope.ApplyGravity = false;
         rope.PreprocessIterations = 0;
 
         await UnitHarness.LoadAsync(rope);
 
-        var before = GetParticlePositions(rope);
-
-        UnitHarness.StepFrames(rope, 30);
-
-        var largestMovement = 0.0f;
-
-        for (var i = 0; i < rope.GetParticleCount(); i++)
-        {
-            largestMovement = Mathf.Max(largestMovement, before[i].DistanceTo(rope.GetParticlePosition(i)));
-        }
+        var largestMovement = UnitHarness.StepAndMeasureMovement(rope, 30);
 
         // A rope that was never created reports an empty particle list, which this case would read as "nothing moved".
         AssertThat(rope.GetParticleCount()).IsEqual(12);
@@ -73,8 +61,8 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// Wind is applied along <see cref="VerletRopeSimulated.WindDirection"/> on every particle, so a taut rope bows the way
-    /// the wind pushes it - the rope with no wind is the control that shows the measured bow is not the layout's own sag.
+    /// Wind is applied along <see cref="VerletRopeSimulated.WindDirection"/> on every particle, and the rope with no wind is
+    /// the control that shows the measured bow is not the layout's own sag.
     /// </summary>
     [TestCase]
     public async Task WindPushesAPinnedRopeAlongItsDirection()
@@ -96,10 +84,9 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// The noise field only decides the strength of the wind through the clamp it is held in: a ceiling at zero leaves
-    /// nothing to push with, while a ceiling twice as high pushes the same rope about twice as far. The case measures a
-    /// slack rope after a few frames, while the bow still fits in the slack, so it reads the force and not the length the
-    /// rope is allowed to stretch to.
+    /// The noise field only decides the wind's strength through the clamp it is held in: a ceiling at zero leaves nothing to
+    /// push with, while a ceiling twice as high pushes about twice as far. The case measures a slack rope after a few frames,
+    /// while the bow still fits in the slack, so it reads the force and not the length the rope is allowed to stretch to.
     /// </summary>
     [TestCase]
     public async Task WindNoiseClampScalesTheWindForce()
@@ -126,11 +113,11 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// <see cref="VerletRopeSimulated.DampingFactor"/> is applied against the velocity of the particle it damps, so a high
-    /// enough factor brings the movement the wind keeps feeding to rest.
+    /// <see cref="VerletRopeSimulated.DampingFactor"/> is applied against the velocity it damps, so a high enough factor slows
+    /// the movement the wind keeps feeding.
     /// </summary>
     [TestCase]
-    public async Task DampingBringsTheWindMovementToRest()
+    public async Task DampingFactorSlowsTheWindBlownRope()
     {
         var wind = CreateWindRope(applyWind: true, dampingFactor: 1.0f);
         var dampedWind = CreateWindRope(applyWind: true, dampingFactor: 500.0f);
@@ -139,14 +126,8 @@ public class SimulatedRopeForceTest
         UnitHarness.StepFrames(wind, 60);
         UnitHarness.StepFrames(dampedWind, 60);
 
-        var windMovement = 0.0f;
-        var dampedMovement = 0.0f;
-
-        for (var frame = 0; frame < 5; frame++)
-        {
-            windMovement = Mathf.Max(windMovement, UnitHarness.StepAndMeasureMovement(wind, 1));
-            dampedMovement = Mathf.Max(dampedMovement, UnitHarness.StepAndMeasureMovement(dampedWind, 1));
-        }
+        var windMovement = MeasureLargestStepMovement(wind, 5);
+        var dampedMovement = MeasureLargestStepMovement(dampedWind, 5);
 
         // Measured 0.02309 m against 0.00038 m of the largest movement one step makes after those 60 frames.
         AssertThat(windMovement).OverrideFailureMessage($"the undamped rope moves {windMovement:F5} m per step").IsGreater(0.005f);
@@ -154,8 +135,8 @@ public class SimulatedRopeForceTest
     }
 
     /// <summary>
-    /// <see cref="VerletRopeSimulated.ApplyDamping"/> is the switch in front of the damping term: turned off, the wind-blown
-    /// rope is never slowed down, whatever <see cref="VerletRopeSimulated.DampingFactor"/> is set to.
+    /// <see cref="VerletRopeSimulated.ApplyDamping"/> is the switch in front of the damping term, so the same factor does
+    /// nothing while it is off.
     /// </summary>
     [TestCase]
     public async Task ApplyDampingOffKeepsTheRopeMoving()
@@ -166,12 +147,7 @@ public class SimulatedRopeForceTest
         await UnitHarness.LoadAsync(undamped);
         UnitHarness.StepFrames(undamped, 60);
 
-        var movement = 0.0f;
-
-        for (var frame = 0; frame < 5; frame++)
-        {
-            movement = Mathf.Max(movement, UnitHarness.StepAndMeasureMovement(undamped, 1));
-        }
+        var movement = MeasureLargestStepMovement(undamped, 5);
 
         // Measured 0.0265 m per step against the 0.00038 m the same 500 factor reaches with ApplyDamping on.
         AssertThat(movement).OverrideFailureMessage($"the rope with damping off moves {movement:F5} m per step").IsGreater(0.005f);
@@ -185,7 +161,7 @@ public class SimulatedRopeForceTest
     /// <summary> A slack rope between two anchors, so a force can bow it either way instead of only stretching it. </summary>
     private static VerletRopeSimulated CreateSaggingRope(Vector3 gravity)
     {
-        var rope = CreateAnchoredRope(startAnchor: Vector3.Zero, endAnchor: new Vector3(2.0f, 0.0f, 0.0f), ropeLength: 2.5f);
+        var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, new Vector3(2.0f, 0.0f, 0.0f), ropeLength: 2.5f);
         rope.Gravity = gravity;
         rope.PreprocessIterations = 0;
 
@@ -196,7 +172,7 @@ public class SimulatedRopeForceTest
     private static VerletRopeSimulated CreateWindRope(bool applyWind, float dampingFactor, float noiseClamp = 1.0f, float ropeLength = WindSpan)
     {
         var span = new Vector3(0.0f, 0.0f, WindSpan);
-        var rope = CreateAnchoredRope(startAnchor: Vector3.Zero, endAnchor: span, ropeLength: ropeLength);
+        var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, span, ropeLength);
         rope.ApplyWind = applyWind;
         rope.WindDirection = new Vector3(40.0f, 0.0f, 0.0f);
         // A noise floor at its ceiling makes the wind the constant force of WindDirection, so a case measures the
@@ -207,32 +183,6 @@ public class SimulatedRopeForceTest
         rope.DampingFactor = dampingFactor;
 
         return rope;
-    }
-
-    /// <summary> A rope spanning <paramref name="endAnchor"/>, laid straight between the two markers it is tied to. </summary>
-    private static VerletRopeSimulated CreateAnchoredRope(Vector3 startAnchor, Vector3 endAnchor, float ropeLength)
-    {
-        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 12, ropeLength: ropeLength);
-        rope.IsDisabledWhenInvisible = false;
-        var startMarker = new Node3D { Name = "StartAnchor", Position = startAnchor };
-        var endMarker = new Node3D { Name = "EndAnchor", Position = endAnchor };
-        rope.AddChild(startMarker);
-        rope.AddChild(endMarker);
-        rope.SetAttachmentPoints(null, startMarker, null, endMarker);
-
-        return rope;
-    }
-
-    private static Vector3[] GetParticlePositions(VerletRopeSimulated rope)
-    {
-        var positions = new Vector3[rope.GetParticleCount()];
-
-        for (var i = 0; i < positions.Length; i++)
-        {
-            positions[i] = rope.GetParticlePosition(i);
-        }
-
-        return positions;
     }
 
     /// <summary> Mean position of the particles between the two pinned ends, which is what a force shows up in. </summary>
@@ -246,6 +196,19 @@ public class SimulatedRopeForceTest
         }
 
         return total / (rope.GetParticleCount() - 2);
+    }
+
+    /// <summary> The largest movement one step makes, taken over the steps after the rope has settled. </summary>
+    private static float MeasureLargestStepMovement(VerletRopeSimulated rope, int steps)
+    {
+        var largestMovement = 0.0f;
+
+        for (var i = 0; i < steps; i++)
+        {
+            largestMovement = Mathf.Max(largestMovement, UnitHarness.StepAndMeasureMovement(rope, 1));
+        }
+
+        return largestMovement;
     }
 
     #endregion

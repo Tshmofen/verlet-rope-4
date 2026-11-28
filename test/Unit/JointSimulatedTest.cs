@@ -13,9 +13,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// What a <see cref="VerletJointSimulated"/> reports and what it pushes onto its rope: the configuration warnings, the rope
-/// it finds for itself, the bodies its rope has to ignore, the distance values the child joint reads every frame, and the
-/// re-apply behind a script reload. The attachment snapshot every joint shares is covered by <see cref="JointApplyTest"/>.
+/// What a <see cref="VerletJointSimulated"/> reports and what it pushes onto its rope. The attachment snapshot every joint
+/// shares is covered by <see cref="JointApplyTest"/>.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -44,9 +43,12 @@ public class JointSimulatedTest
         AssertThat(joint._GetConfigurationWarnings().Length).IsEqual(0);
     }
 
-    /// <summary> A distance joint without bodies cannot pull anything, and a joint on an invisible-disabled rope can stop tracking it off-screen. </summary>
+    /// <summary>
+    /// A distance joint without bodies cannot pull anything, and a joint on a rope that stops while invisible can lose the
+    /// rope off screen.
+    /// </summary>
     [TestCase]
-    public void DistanceJointWarnsAboutMissingBodiesAndAnInvisibilityDisabledRope()
+    public void DistanceJointWarnsAboutMissingBodiesAndAVisibilityGatedRope()
     {
         var rope = AutoFree(new VerletRopeSimulated { IsDisabledWhenInvisible = true });
         var joint = AutoFree(new VerletJointSimulated { VerletRope = rope, JointMaxDistance = 2.0f });
@@ -70,15 +72,15 @@ public class JointSimulatedTest
     }
 
     /// <summary>
-    /// The ignore flags are not a value the rope reads back: a joint pushes the bodies its rope has to leave out into the
-    /// rope's collision exceptions, which is where the case reads them.
+    /// The ignore flags are not a value the rope reads back: a joint pushes them into the rope's collision exceptions, which
+    /// is where the case reads them.
     /// </summary>
     [TestCase]
     public async Task CollisionIgnoreFlagsReachTheRopeAsBodyRids()
     {
         var startBody = new RigidBody3D { Name = "StartBody" };
         var endBody = new RigidBody3D { Name = "EndBody" };
-        var rope = CreateAnchoredRope();
+        var rope = CreateHeadlessRope();
         var joint = new VerletJointSimulated { Name = "JointSimulated", VerletRope = rope, StartBody = startBody, EndBody = endBody };
         rope.AddChild(startBody);
         rope.AddChild(endBody);
@@ -117,14 +119,40 @@ public class JointSimulatedTest
     }
 
     /// <summary>
-    /// The distance joint values are read on every frame, so a write of one has to reach the child joint that reads them and
-    /// leave the rope where it is - only an attachment or a rope change may re-lay it.
+    /// The distance joint values are read on every frame, so a write of one has to reach the child joint that reads them.
     /// </summary>
     [TestCase]
-    public async Task ConfigurationWritesReachTheDistanceJointAndLeaveTheRopeWhereItIs()
+    public async Task ConfigurationWritesReachTheDistanceJoint()
     {
         var startBody = new RigidBody3D { Name = "StartBody" };
-        var simulatedRope = CreateAnchoredRope();
+        var simulatedRope = CreateHeadlessRope();
+        var simulatedJoint = new VerletJointSimulated { Name = "JointSimulated", StartBody = startBody };
+        simulatedRope.AddChild(startBody);
+        simulatedRope.AddChild(simulatedJoint);
+
+        ISceneRunner.Load(simulatedRope);
+        await UnitHarness.AfterDeferredApply(simulatedRope);
+
+        simulatedJoint.JointMaxDistance = 1.0f;
+        simulatedJoint.JointMaxForce = 25.0f;
+        simulatedJoint.JointForceEasing = 0.5f;
+
+        await UnitHarness.AfterDeferredApply(simulatedRope);
+
+        var distanceJoint = simulatedJoint.GetChildren().OfType<DistanceForceJoint>().FirstOrDefault();
+
+        AssertThat(distanceJoint == null).OverrideFailureMessage("the distance joint values were written but no distance joint was configured for them").IsFalse();
+        AssertThat(distanceJoint.MaxDistance).IsEqualApprox(1.0f, 0.0001f);
+        AssertThat(distanceJoint.MaxForce).IsEqualApprox(25.0f, 0.0001f);
+        AssertThat(distanceJoint.ForceEasing).IsEqualApprox(0.5f, 0.0001f);
+    }
+
+    /// <summary> Only an attachment or a rope change may re-lay the rope, so a configuration write has to leave it where it hangs. </summary>
+    [TestCase]
+    public async Task ConfigurationWritesLeaveTheRopeWhereItIs()
+    {
+        var startBody = new RigidBody3D { Name = "StartBody" };
+        var simulatedRope = CreateHeadlessRope();
         var simulatedJoint = new VerletJointSimulated { Name = "JointSimulated", StartBody = startBody };
         simulatedRope.AddChild(startBody);
         simulatedRope.AddChild(simulatedJoint);
@@ -137,7 +165,10 @@ public class JointSimulatedTest
             simulatedRope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
         }
 
-        var hangingDistance = GetFarthestParticleDistance(simulatedRope);
+        var hangingDistance = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
+
+        // A rope that never left its start could not show a re-lay as a distance: measured 1.4076 m of a 1.5 m rope.
+        AssertThat(hangingDistance).OverrideFailureMessage($"the rope hangs {hangingDistance:F2} m from its start").IsGreater(simulatedRope.RopeLength - 0.2f);
 
         simulatedJoint.JointMaxDistance = 1.0f;
         simulatedJoint.JointMaxForce = 25.0f;
@@ -145,29 +176,21 @@ public class JointSimulatedTest
 
         await UnitHarness.AfterDeferredApply(simulatedRope);
 
-        // The write has to reach the node the joint type reads its distance values from.
-        var distanceJoint = simulatedJoint.GetChildren().OfType<DistanceForceJoint>().FirstOrDefault();
-
-        AssertThat(distanceJoint == null).OverrideFailureMessage("the distance joint values were written but no distance joint was configured for them").IsFalse();
-        AssertThat(distanceJoint.MaxDistance).IsEqualApprox(1.0f, 0.0001f);
-        AssertThat(distanceJoint.MaxForce).IsEqualApprox(25.0f, 0.0001f);
-        AssertThat(distanceJoint.ForceEasing).IsEqualApprox(0.5f, 0.0001f);
-
         // A re-laid rope is back in the clump it is created as, within centimetres of its start, while the hanging one it
         // was is measured in metres.
-        var distanceAfterWrites = GetFarthestParticleDistance(simulatedRope);
+        var distanceAfterWrites = UnitHarness.GetFarthestParticleDistance(simulatedRope, simulatedRope.GlobalPosition);
 
         AssertThat(distanceAfterWrites).OverrideFailureMessage($"the rope was re-laid: hanging {hangingDistance:F2}, now {distanceAfterWrites:F2}").IsGreater(hangingDistance * 0.5f);
     }
 
     /// <summary>
-    /// A reload re-applies the joint through <see cref="BaseVerletJoint.ResetJoint"/>, so the rope has to be laid out to
-    /// where an attachment point of the joint points a frame later.
+    /// A reload re-applies the joint through <see cref="BaseVerletJoint.ResetJoint"/>, so the rope is laid out again to
+    /// where its attachment point moved to.
     /// </summary>
     [TestCase]
-    public async Task ScriptReloadOnTheJointReLaysTheRopeBetweenItsAttachmentPoints()
+    public async Task ScriptReloadOnTheJointLaysTheRopeOutToTheMovedAttachmentPoint()
     {
-        var rope = CreateAnchoredRope();
+        var rope = CreateHeadlessRope();
         var endAnchor = new Node3D { Name = "EndAnchor", Position = new Vector3(0.0f, 0.0f, 1.0f) };
         var joint = new VerletJointSimulated { Name = "JointSimulated", EndCustomLocation = endAnchor };
         rope.AddChild(endAnchor);
@@ -190,8 +213,8 @@ public class JointSimulatedTest
 
     #region Utility
 
-    /// <summary> Laid out on ready and not gated by a screen notifier, which never reports on screen headless. </summary>
-    private static VerletRopeSimulated CreateAnchoredRope()
+    /// <summary> Created on ready and not gated by a screen notifier, which never reports on screen headless. </summary>
+    private static VerletRopeSimulated CreateHeadlessRope()
     {
         return new VerletRopeSimulated
         {
@@ -201,18 +224,6 @@ public class JointSimulatedTest
             IsDisabledWhenInvisible = false,
             SimulationBehavior = RopeSimulationBehavior.Editor
         };
-    }
-
-    private static float GetFarthestParticleDistance(VerletRopeSimulated rope)
-    {
-        var farthestDistance = 0.0f;
-
-        for (var i = 0; i < rope.GetParticleCount(); i++)
-        {
-            farthestDistance = Mathf.Max(farthestDistance, rope.GetParticlePosition(i).DistanceTo(rope.GlobalPosition));
-        }
-
-        return farthestDistance;
     }
 
     /// <summary> The bodies the rope leaves out of its collision rays, which no public member of the rope exposes. </summary>

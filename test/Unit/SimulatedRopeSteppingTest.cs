@@ -10,17 +10,16 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// When a simulated rope steps at all: a frame long enough to be a freeze, the gate
-/// <see cref="VerletRopeSimulated.SimulationRate"/> puts in front of the step, the <see cref="RopeSimulationBehavior"/> the
-/// node is configured with, and the screen notifier that disables an invisible rope. Every gate is paired with a rope that
-/// has to keep moving, so a rope that never simulated cannot pass as one that was skipped.
+/// What decides whether a simulated rope steps: the frame-delta gate, <see cref="VerletRopeSimulated.SimulationRate"/>,
+/// <see cref="RopeSimulationBehavior"/> and the screen notifier. Every gate is paired with a rope that has to keep moving, so
+/// a rope that never simulated cannot pass as one that was skipped.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
 public class SimulatedRopeSteppingTest
 {
-    /// <summary> A frame that took longer than <see cref="VerletRopeSimulated.DeltaSkipMs"/> is a freeze or a stall, so the rope is not stepped with it. </summary>
+    /// <summary> A frame that took longer than <see cref="VerletRopeSimulated.DeltaSkipMs"/> is a freeze or a stall, so the rope is not stepped with it: 0.5 s against the 300 ms default. </summary>
     [TestCase]
     public async Task FrameLongerThanDeltaSkipDoesNotStepTheRope()
     {
@@ -39,11 +38,8 @@ public class SimulatedRopeSteppingTest
         AssertThat(afterStep.DistanceTo(afterSkipped)).IsGreater(0.0001f);
     }
 
-    /// <summary>
-    /// At the default rate of 0 the rope steps once per frame, which is the control the gated rope is measured against.
-    /// </summary>
     [TestCase]
-    public async Task SimulationRateAtZeroStepsEveryFrame()
+    public async Task SimulationRateOfZeroStepsEveryFrame()
     {
         var rope = CreateCountedRope(simulationRate: 0, out var steps);
 
@@ -55,12 +51,8 @@ public class SimulatedRopeSteppingTest
         AssertThat(steps.Count - baseline).OverrideFailureMessage($"the rope stepped {steps.Count - baseline} times over 60 frames at rate 0").IsEqual(60);
     }
 
-    /// <summary>
-    /// <see cref="VerletRopeSimulated.SimulationRate"/> gates the step on the delta a rope has accumulated and never runs
-    /// more than once in a physics frame.
-    /// </summary>
     [TestCase]
-    public async Task SimulationRateAtThirtyStepsOncePerThreeFrames()
+    public async Task SimulationRateOfThirtyStepsOnceEveryThirdFrame()
     {
         var rope = CreateCountedRope(simulationRate: 30, out var steps);
 
@@ -78,8 +70,7 @@ public class SimulatedRopeSteppingTest
     }
 
     /// <summary>
-    /// <see cref="RopeSimulationBehavior.None"/> turns the step off even for a rope that is stepped by hand. The preprocess
-    /// frames have to be off, because they outrank the behavior and step the rope once more after it was created.
+    /// The preprocess frames are off here: they outrank the behavior and step the rope once more after it was created.
     /// </summary>
     [TestCase]
     public async Task SimulationBehaviorNoneFreezesTheRope()
@@ -103,7 +94,7 @@ public class SimulatedRopeSteppingTest
 
     /// <summary>
     /// Headless a mesh is never on screen, so <see cref="VerletRopeSimulated.IsDisabledWhenInvisible"/> - on by default -
-    /// skips the step entirely until the flag is turned off.
+    /// skips the step even for a rope that is stepped by hand.
     /// </summary>
     [TestCase]
     public async Task RopeWithAnInvisibleMeshDoesNotSimulate()

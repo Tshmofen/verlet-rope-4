@@ -11,20 +11,19 @@ using VerletRope4.Rendering;
 namespace VerletRope4.Tests.Unit.Harness;
 
 /// <summary>
-/// The waits, lookups and the rope factory every unit suite needs, so the frame contract and the headless rope
-/// configuration are declared once instead of once per suite. A suite steps <see cref="VerletRopeSimulated._PhysicsProcess"/>
+/// The waits, lookups and rope factories every unit suite needs. A suite steps <see cref="VerletRopeSimulated._PhysicsProcess"/>
 /// by hand rather than waiting for ticks: physics does tick in the gdUnit4 host with every await, but by an uncontrolled
-/// amount (measured on 4.7.2: 20 idle-frame awaits advanced the counter by 9), so only the hand-stepped callback gives a
-/// case the exact amount of steps it asserts on.
+/// amount (measured on 4.7.2: 20 idle-frame awaits advanced it by 9), so only the hand-stepped callback gives a case the
+/// exact number of steps it asserts on.
 /// </summary>
 public static class UnitHarness
 {
-    /// <summary> The 60 Hz the host steps the engine with, so a hand-stepped frame is a physics frame and not an approximation. </summary>
+    /// <summary> Delta of one physics frame at the 60 Hz the host steps the engine with. </summary>
     public const double PhysicsFrameDelta = 1.0 / 60.0;
 
     /// <summary>
     /// Waits out a deferred apply: `CallDeferred` flushes after the process signal of the frame it was queued in, so the
-    /// write is only visible from the frame after that one - two frame waits are the contract here, never a spare.
+    /// write is only visible from the frame after that one - two waits, never a spare.
     /// </summary>
     public static async Task AfterDeferredApply(Node node)
     {
@@ -58,7 +57,35 @@ public static class UnitHarness
             .ToList();
     }
 
-    /// <summary> A simulated rope configured for a headless run: created on ready and simulated regardless of the host's editor hint. </summary>
+    /// <summary>
+    /// A rope tied to two markers, so it is laid out on the line between them instead of the jittered clump a rope without an
+    /// end attachment starts as.
+    /// </summary>
+    public static VerletRopeSimulated CreateAnchoredRope(Vector3 start, Vector3 end, float ropeLength, int simulationParticles = 12)
+    {
+        var rope = CreateSimulatedRope(simulationParticles, ropeLength);
+        rope.IsDisabledWhenInvisible = false;
+        var startMarker = new Node3D { Name = "StartAnchor", Position = start };
+        var endMarker = new Node3D { Name = "EndAnchor", Position = end };
+        rope.AddChild(startMarker);
+        rope.AddChild(endMarker);
+        rope.SetAttachmentPoints(null, startMarker, null, endMarker);
+
+        return rope;
+    }
+
+    /// <summary> A rigid rope that builds on ready with no screen notifier, which never reports on screen headless. </summary>
+    public static VerletRopeRigid CreateRigidRope(int simulationSegments, float ropeLength)
+    {
+        return new VerletRopeRigid
+        {
+            SimulationSegments = simulationSegments,
+            RopeLength = ropeLength,
+            UseVisibleOnScreenNotifier = false
+        };
+    }
+
+    /// <summary> A rope for a headless run: created on ready and simulated regardless of the host's editor hint. </summary>
     public static VerletRopeSimulated CreateSimulatedRope(int simulationParticles = 10, float ropeLength = 3.0f)
     {
         return new VerletRopeSimulated
@@ -70,6 +97,19 @@ public static class UnitHarness
         };
     }
 
+    /// <summary> How far the farthest particle is from <paramref name="point"/>. </summary>
+    public static float GetFarthestParticleDistance(VerletRopeSimulated rope, Vector3 point)
+    {
+        var farthestDistance = 0.0f;
+
+        for (var i = 0; i < rope.GetParticleCount(); i++)
+        {
+            farthestDistance = Mathf.Max(farthestDistance, rope.GetParticlePosition(i).DistanceTo(point));
+        }
+
+        return farthestDistance;
+    }
+
     /// <summary> The mesh child the rope creates on demand. </summary>
     public static VerletRopeMesh GetMesh(VerletRopeSimulated rope)
     {
@@ -77,8 +117,8 @@ public static class UnitHarness
     }
 
     /// <summary>
-    /// Loads the nodes under one root and waits one frame for the rope to build its children. A runner holds the scene it
-    /// was given, so a second <c>ISceneRunner.Load</c> call would replace the first instead of adding to it.
+    /// Loads the nodes under one root and waits one frame for the rope to build its children. A second
+    /// <c>ISceneRunner.Load</c> call would replace the scene the runner holds instead of adding to it.
     /// </summary>
     public static async Task LoadAsync(params Node3D[] nodes)
     {
@@ -98,7 +138,9 @@ public static class UnitHarness
         await node.ToSignal(node.GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    /// <summary> How far the fastest particle travelled over the frames stepped, which one frame reads as how fast it still moves. </summary>
+    /// <summary>
+    /// The largest distance any particle travelled over the frames stepped, which one frame reads as how fast it still moves.
+    /// </summary>
     public static float StepAndMeasureMovement(VerletRopeSimulated rope, int frames)
     {
         var positions = new Vector3[rope.GetParticleCount()];
@@ -120,7 +162,7 @@ public static class UnitHarness
         return largestMovement;
     }
 
-    /// <summary> Steps the rope by hand, which is the only way a case knows exactly how many steps it took. </summary>
+    /// <summary> Steps the rope by hand at <see cref="PhysicsFrameDelta"/>, so <paramref name="frames"/> is exactly the number of steps taken. </summary>
     public static void StepFrames(VerletRopeSimulated rope, int frames)
     {
         for (var i = 0; i < frames; i++)

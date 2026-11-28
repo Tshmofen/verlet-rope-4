@@ -5,11 +5,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// Where <see cref="SegmentPlaceUtility"/> lays the particles of a rope: a rope whose straight segments would overrun both
-/// ends is spaced at the target length, one with slack alternates either side of the line between its ends, and a single
-/// segment is one step of the target length that need not reach the end.
-/// </summary>
+/// <summary> Where <see cref="SegmentPlaceUtility"/> lays the particles of a rope. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -64,7 +60,6 @@ public class SegmentPlaceUtilityTest
         }
     }
 
-    /// <summary> A single segment is laid as a straight step of the target length, so it does not reach an end point further away. </summary>
     [TestCase]
     public void ConnectPointsTreatsASingleSegmentAsOneStraightStep()
     {

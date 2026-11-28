@@ -20,16 +20,13 @@ public sealed class SceneChecks
     private readonly List<string> _failures = [];
     private int _goalCount;
 
-    /// <summary> Amount of goals the run did not meet. </summary>
     public int FailureCount => _failures.Count;
 
     /// <summary> Amount of goals the run evaluated, met or not, so a body that recorded none at all cannot pass. </summary>
     public int GoalCount => _goalCount;
 
-    /// <summary> What every goal that was not met reported, in the order they were checked. </summary>
     public IReadOnlyList<string> Failures => _failures;
 
-    /// <summary> Records a goal, met or not, and keeps the run going so one scene reports every miss at once. </summary>
     public void Check(bool condition, string description)
     {
         _goalCount++;
@@ -40,13 +37,11 @@ public sealed class SceneChecks
         }
     }
 
-    /// <summary> Records a goal whose measured value has to stay inside a range, quoting both in the report. </summary>
     public void CheckRange(float value, float min, float max, string description)
     {
         Check(value >= min && value <= max, $"{description} (got {value:F2}, expected {min:F2}..{max:F2})");
     }
 
-    /// <summary> Records a goal whose measured value has to stay at or below a limit, quoting both in the report. </summary>
     public void CheckAtMost(float value, float max, string description)
     {
         Check(value <= max, $"{description} (got {value:F2}, expected at most {max:F2})");

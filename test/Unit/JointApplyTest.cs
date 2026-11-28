@@ -91,12 +91,7 @@ public class JointApplyTest
     /// <summary> A rigid rope with a rigid joint whose start attachment is a marker node. </summary>
     private static VerletRopeRigid CreateRope(out Node3D anchor, out VerletJointRigid joint)
     {
-        var rope = new VerletRopeRigid
-        {
-            SimulationSegments = 4,
-            RopeLength = 1.0f,
-            UseVisibleOnScreenNotifier = false
-        };
+        var rope = UnitHarness.CreateRigidRope(simulationSegments: 4, ropeLength: 1.0f);
 
         anchor = new Node3D { Name = "Anchor" };
         joint = new VerletJointRigid { Name = "JointRigid", StartCustomLocation = anchor };

@@ -9,11 +9,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// Structure and lifecycle of a simulated rope: the shape it is created with, the documented defaults it starts from, the
-/// writes that tear it down or lay it out again, and the segment polyline it hands the editor. What moves it, when it steps,
-/// what it collides with and what it is attached to are covered by the sibling suites.
-/// </summary>
+/// <summary> Structure and lifecycle of a simulated rope. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -42,7 +38,7 @@ public class SimulatedRopeTest
         AssertThat(rope.RopeLength).IsEqualApprox(3.0f, 0.0001f);
         AssertThat(rope.RopeWidth).IsEqualApprox(0.07f, 0.0001f);
         AssertThat(rope.ApplyGravity).IsTrue();
-        // Both are read by the step itself, so a changed default would move the bounds every hand-stepped case uses.
+        // Both of these drive the step itself, so a changed default moves what every hand-stepped case measures.
         AssertThat(rope.DeltaSkipMs).IsEqual(300);
         AssertThat(rope.PreprocessIterations).IsEqual(3);
     }
@@ -73,7 +69,7 @@ public class SimulatedRopeTest
         AssertThat(rope.GetParticlePosition(42)).IsEqual(Vector3.Zero);
     }
 
-    /// <summary> A simulated rope solves towards its new length, so the constraint pull reels it in without any particle being re-laid. </summary>
+    /// <summary> A simulated rope solves towards its new length, so no particle is re-laid to reel it in. </summary>
     [TestCase]
     public async Task RopeLengthWriteReelsTheRopeIn()
     {
@@ -108,7 +104,7 @@ public class SimulatedRopeTest
     }
 
     [TestCase]
-    public async Task SimulationParticlesWriteRelaysTheRopeOnTheNextFrame()
+    public async Task SimulationParticlesWriteLaysTheRopeOutAgainOnTheNextFrame()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 10, ropeLength: 3.0f);
 
@@ -143,12 +139,8 @@ public class SimulatedRopeTest
         AssertThat(rope.GetParticleCount()).IsEqual(8);
     }
 
-    /// <summary>
-    /// `Reset Rope` is the shape reset behind the quick button, and re-laying from the start point is the only way back to
-    /// the shape the scene starts with.
-    /// </summary>
     [TestCase]
-    public async Task CreateRopeLaysALiveRopeOutFromItsStartPoint()
+    public async Task CreateRopeLaysTheParticlesOutFromTheStartPoint()
     {
         var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
         // Without preprocessed frames the rope is judged as it was laid out, before the solver starts spreading the jitter.
@@ -157,10 +149,10 @@ public class SimulatedRopeTest
         await UnitHarness.LoadAsync(rope);
         UnitHarness.StepFrames(rope, 90);
 
-        var unwrappedDistance = GetFarthestParticleDistance(rope, rope.GlobalPosition);
+        var unwrappedDistance = UnitHarness.GetFarthestParticleDistance(rope, rope.GlobalPosition);
 
         rope.CreateRope();
-        var relayedDistance = GetFarthestParticleDistance(rope, rope.GlobalPosition);
+        var relayedDistance = UnitHarness.GetFarthestParticleDistance(rope, rope.GlobalPosition);
 
         AssertThat(unwrappedDistance).IsGreater(1.0f);
         AssertThat(relayedDistance).IsLess(0.02f);
@@ -183,8 +175,8 @@ public class SimulatedRopeTest
     }
 
     /// <summary>
-    /// The gizmo draws the rope from this array, which is the editor's only view of where the particles are: every segment
-    /// is written as a pair of points in the rope's own space.
+    /// The gizmo's only view of where the particles are, written as a pair of points in the rope's own space while the
+    /// particles themselves are global.
     /// </summary>
     [TestCase]
     public async Task EditorSegmentsMirrorTheParticlePolyline()
@@ -206,20 +198,4 @@ public class SimulatedRopeTest
             AssertThat(segments[i].DistanceTo(particle)).OverrideFailureMessage($"segment point {i} is {segments[i]}, the particle it draws is {particle}").IsLess(0.0001f);
         }
     }
-
-    #region Utility
-
-    private static float GetFarthestParticleDistance(VerletRopeSimulated rope, Vector3 point)
-    {
-        var farthestDistance = 0f;
-
-        for (var i = 0; i < rope.GetParticleCount(); i++)
-        {
-            farthestDistance = Mathf.Max(farthestDistance, rope.GetParticlePosition(i).DistanceTo(point));
-        }
-
-        return farthestDistance;
-    }
-
-    #endregion
 }

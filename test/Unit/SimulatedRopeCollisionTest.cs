@@ -9,9 +9,8 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// Collision in a simulated rope: the self collision pass that keeps a folded rope from passing through itself, and the
-/// raycast pass that stops a falling rope on the bodies around it. The body cases sample the lowest particle on every
-/// frame, so a rope that only ends up on top of a body after having passed through it cannot pass the goal.
+/// Collision in a simulated rope: the self collision pass, and the raycast pass that stops a falling rope on the bodies
+/// around it.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -19,9 +18,9 @@ namespace VerletRope4.Tests.Unit;
 public class SimulatedRopeCollisionTest
 {
     /// <summary>
-    /// A rope whose end anchor sits behind its start has to fold back through itself to reach it, and the pass only pushes
-    /// the legs apart by a smoothing share per step while the constraints pull them back together - so the goal is that the
-    /// legs end further apart than they do with the pass off, not that they reach the radius.
+    /// The pass pushes two overlapping particles apart by a smoothing share per step while the constraints pull them back
+    /// together, so the goal is that the folded legs end further apart than they do with the pass off, not that they reach
+    /// the radius.
     /// </summary>
     [TestCase]
     public async Task SelfCollisionKeepsTheFoldedLegsFurtherApartThanWithoutIt()
@@ -44,9 +43,8 @@ public class SimulatedRopeCollisionTest
     }
 
     /// <summary>
-    /// A slack rope between two anchors sags below the body under it, and the raycast pass stops it: the goal is that no
-    /// particle goes under the body's top face at any frame, and that the rope does reach the body - so a rope that only
-    /// stretched part of the way cannot pass the goal.
+    /// A slack rope sags below the body under it, and the goal is that no particle goes under the body's top face at any
+    /// frame while the rope does reach the body - so a rope that only stretched part of the way cannot pass.
     /// </summary>
     [TestCase]
     public async Task RopeStopsOnAStaticBodyInsteadOfFallingThroughIt()
@@ -66,9 +64,9 @@ public class SimulatedRopeCollisionTest
     }
 
     /// <summary>
-    /// <see cref="VerletRopeSimulated.RopeCollisionBehavior"/> is the switch in front of the whole collision pass: with it at
-    /// <see cref="RopeCollisionBehavior.None"/> the same rope and the same body let the rope through, which is what shows
-    /// the body above is what stopped it.
+    /// <see cref="VerletRopeSimulated.RopeCollisionBehavior"/> is the switch in front of the whole pass, so the same rope and
+    /// body let the rope through at <see cref="RopeCollisionBehavior.None"/>, which is what shows the body is what stopped
+    /// its twin.
     /// </summary>
     [TestCase]
     public async Task RopeWithCollisionsDisabledFallsThroughTheBody()
@@ -87,8 +85,7 @@ public class SimulatedRopeCollisionTest
 
     /// <summary>
     /// The raycast is cast against <see cref="VerletRopeSimulated.StaticCollisionMask"/> and nothing else, so a body on a
-    /// layer the mask does not name is invisible to the rope even though it is right under it - the rope that does name the
-    /// body's layer is the control for the body's placement.
+    /// layer the mask does not name is invisible to the rope even though it is right under it.
     /// </summary>
     [TestCase]
     public async Task StaticCollisionMaskDecidesWhichBodiesTheRopeSees()
@@ -109,9 +106,8 @@ public class SimulatedRopeCollisionTest
     }
 
     /// <summary>
-    /// With <see cref="RopeCollisionType.DynamicOnly"/> and no static mask the only body the rope can collide with is one
-    /// the tracking pass found through <see cref="PhysicsDirectSpaceState3D"/>: a frozen <see cref="RigidBody3D"/> is such
-    /// a body, standing still, so the rope has to be held above it the way the static body holds it.
+    /// <see cref="RopeCollisionType.DynamicOnly"/> with no static mask leaves the tracking pass as the only thing that can
+    /// hold the rope, and a frozen <see cref="RigidBody3D"/> is a body it finds.
     /// </summary>
     [TestCase]
     public async Task RopeRestsOnAFrozenRigidBody()
@@ -137,7 +133,7 @@ public class SimulatedRopeCollisionTest
     /// <summary> Top face of the box every body in this suite carries, above the anchors so only a sagging rope reaches it. </summary>
     private const float BodyTop = -0.5f;
 
-    /// <summary> Thickness of that box, which is what places its centre a half thickness under the top face. </summary>
+    /// <summary> Thickness of that box, so its centre sits half a thickness under the top face. </summary>
     private const float BodyThickness = 0.2f;
 
     /// <summary> The body every case here is stopped by: a box whose top face is <see cref="BodyTop"/>. </summary>
@@ -156,13 +152,7 @@ public class SimulatedRopeCollisionTest
 
     private static VerletRopeSimulated CreateFoldedRope(bool isSelfColliding)
     {
-        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 12, ropeLength: 2.0f);
-        rope.IsDisabledWhenInvisible = false;
-        var startAnchor = new Node3D { Name = "StartAnchor" };
-        var endAnchor = new Node3D { Name = "EndAnchor", Position = new Vector3(0.0f, 0.0f, -0.05f) };
-        rope.AddChild(startAnchor);
-        rope.AddChild(endAnchor);
-        rope.SetAttachmentPoints(null, startAnchor, null, endAnchor);
+        var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, new Vector3(0.0f, 0.0f, -0.05f), ropeLength: 2.0f);
         rope.IsSelfColliding = isSelfColliding;
         // Pinned here so a default change cannot move the goal silently: 0.12 m and 0.4 are the node's own defaults.
         rope.SelfCollisionRadius = 0.12f;
@@ -174,15 +164,9 @@ public class SimulatedRopeCollisionTest
     /// <summary> A slack rope between two anchors two metres apart, so it sags well below the top face of a body under it. </summary>
     private static VerletRopeSimulated CreateSaggingRope(RopeCollisionBehavior behavior, float zOffset = 0.0f)
     {
-        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 12, ropeLength: 3.0f);
-        rope.IsDisabledWhenInvisible = false;
+        var rope = UnitHarness.CreateAnchoredRope(new Vector3(0.0f, 0.0f, zOffset), new Vector3(0.0f, 0.0f, zOffset + 2.0f), ropeLength: 3.0f);
         rope.PreprocessIterations = 0;
         rope.RopeCollisionBehavior = behavior;
-        var startAnchor = new Node3D { Name = "StartAnchor", Position = new Vector3(0.0f, 0.0f, zOffset) };
-        var endAnchor = new Node3D { Name = "EndAnchor", Position = new Vector3(0.0f, 0.0f, zOffset + 2.0f) };
-        rope.AddChild(startAnchor);
-        rope.AddChild(endAnchor);
-        rope.SetAttachmentPoints(null, startAnchor, null, endAnchor);
 
         return rope;
     }

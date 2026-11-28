@@ -8,19 +8,14 @@ using static GdUnit4.Assertions;
 namespace VerletRope4.Tests.Unit;
 
 /// <summary>
-/// The stiffness constraints that hold a simulated rope together: how much of a segment's stretch each pass removes, and
-/// how many passes are run. A case hangs a rope whose rest length is the distance between its anchors, so every metre it
-/// sags by has to be paid for with polyline length, and measures how much of that stretch is left.
+/// The stiffness constraints that hold a simulated rope together. A case hangs a rope whose rest length is the distance
+/// between its anchors, so every metre it sags by has to be paid for with polyline length, and measures the stretch left.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
 public class SimulatedRopeStiffnessTest
 {
-    /// <summary>
-    /// <see cref="VerletRopeSimulated.Stiffness"/> is the share of a segment's stretch the constraint removes per pass, so
-    /// the soft rope pays for its sag with a longer polyline than the stiff one, which can only sag as far as it stretches.
-    /// </summary>
     [TestCase]
     public async Task StiffnessDecidesHowFarTheRopeStretches()
     {
@@ -39,10 +34,6 @@ public class SimulatedRopeStiffnessTest
         AssertThat(stiffLength).OverrideFailureMessage($"the stiff rope stretched to {stiffLength:F4} m for a {soft.RopeLength:F4} m rest length against the soft rope's {softLength:F4} m").IsLess(softLength * 0.9f);
     }
 
-    /// <summary>
-    /// <see cref="VerletRopeSimulated.StiffnessIterations"/> is how many passes that share is taken over, so a rope that is
-    /// solved more often holds its rest length more closely than the same rope solved once.
-    /// </summary>
     [TestCase]
     public async Task StiffnessIterationsDecideHowCloselyTheRopeHoldsItsLength()
     {
@@ -63,26 +54,16 @@ public class SimulatedRopeStiffnessTest
 
     #region Utility
 
-    /// <summary>
-    /// A rope whose rest length is exactly the distance between its anchors, so it can only sag by stretching: a rope that
-    /// held its length perfectly would stay straight and hang with no sag at all.
-    /// </summary>
     private static VerletRopeSimulated CreateTautRope(float stiffness, int stiffnessIterations)
     {
         var span = new Vector3(2.0f, 0.0f, 0.0f);
-        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 12, ropeLength: span.Length());
-        rope.IsDisabledWhenInvisible = false;
+        var rope = UnitHarness.CreateAnchoredRope(Vector3.Zero, span, ropeLength: span.Length());
         rope.PreprocessIterations = 0;
         // A heavy rope over a steep gravity vector, so the stretch the constraints are measured on is worth measuring.
         rope.Gravity = new Vector3(0.0f, -30.0f, 0.0f);
         rope.DampingFactor = 500.0f;
         rope.Stiffness = stiffness;
         rope.StiffnessIterations = stiffnessIterations;
-        var startAnchor = new Node3D { Name = "StartAnchor" };
-        var endAnchor = new Node3D { Name = "EndAnchor", Position = span };
-        rope.AddChild(startAnchor);
-        rope.AddChild(endAnchor);
-        rope.SetAttachmentPoints(null, startAnchor, null, endAnchor);
 
         return rope;
     }

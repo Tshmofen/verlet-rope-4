@@ -11,11 +11,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// What the presentation child draws and what it is configured with: the surfaces both mesh types commit, the geometry a
-/// degenerate particle list produces, the screen notifier that decides whether the mesh draws at all, the render mode that
-/// decides which callback draws it, and the rope that mirrors its visual properties onto it.
-/// </summary>
+/// <summary> What the presentation child draws and what it is configured with. </summary>
 /// <remarks>
 /// The screen notifier is off on every mesh here, because headless it is never on screen and a mesh that is not visible
 /// draws nothing.
@@ -112,7 +108,7 @@ public class RopeMeshTest
     /// "a surface exists" fails here.
     /// </summary>
     [TestCase]
-    public void TubeMeshCommitsTheRingsAndCapsOfAConfiguredParticleList()
+    public void TubeMeshCommitsTheRingsAndCapsOfAFixedParticleList()
     {
         var mesh = CreateMesh(RopeMeshType.Tube);
 
@@ -254,9 +250,9 @@ public class RopeMeshTest
     #region Utility
 
     /// <summary>
-    /// A rope builds its own child on demand through a deferred `AddChild`, so the case adds one before the rope enters the
-    /// tree instead of racing that call. The mesh creates its notifier from its own flag in `_Ready`, which runs before the
-    /// rope mirrors its value onto it, so the flag is set here for a mesh that has to draw headless.
+    /// A rope builds its child on demand through a deferred `AddChild`, so the case adds one before the rope enters the tree
+    /// instead of racing that call. The mesh creates its notifier from its own flag in `_Ready`, which runs before the rope
+    /// mirrors its value onto it, so the flag is set here for a mesh that has to draw headless.
     /// </summary>
     private static VerletRopeMesh AddMesh(VerletRopeSimulated rope)
     {
