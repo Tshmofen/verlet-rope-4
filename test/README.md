@@ -37,7 +37,7 @@ A test creates the node it needs, writes the properties under test, steps the si
 
 ## Scene Integration Tests
 
-`test/Integration/` drives the real scenes of `demo/examples/` plus the purpose-built collision scenes under `demo/test/`, and asserts on the physics invariants of each one.
+`test/Integration/` drives the real scenes of `demo/examples/` and asserts on the physics invariants of each one.
 
 For example, if the rope stays connected, keeps its length, its segments hold together, the body it pulls travels where it should and collisions stop it where they should.
 
