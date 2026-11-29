@@ -49,7 +49,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Amount of frames one report averages over. </summary>
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
 
-    /// <summary> Windows discarded before the first report, which is what the field being built and the runtime warming up cost. </summary>
+    /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
 
     /// <summary> Whether a rope step is measured in phases. Turning it off while the scene runs shows what the profiler itself costs. </summary>

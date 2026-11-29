@@ -95,20 +95,20 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. </summary>
     [Export(PropertyHint.Range, "0,40")] public int DynamicBodyCount { get => _dynamicBodyCount; set => SetSetting(ref _dynamicBodyCount, value); }
 
-    /// <summary> Edge length of one of those boxes. </summary>
+    /// <summary> Edge length of a box dropped for the ropes to track. </summary>
     [Export(PropertyHint.Range, "0.1,3,0.1")] public float DynamicBodySize { get => _dynamicBodySize; set => SetSetting(ref _dynamicBodySize, value); }
 
     /// <summary> Amount of ropes the field currently holds, which is what a reported measurement is about. </summary>
     public int BuiltRopeCount => _ropes.Count;
 
-    /// <summary> Returns the field layout the ropes were built in, in the words a report quotes it in. </summary>
+    /// <summary> Returns the layout the field was built in, phrased as a report quotes it. </summary>
     public string DescribeField()
     {
         return $"{BuiltRopeCount} ropes x {SimulationParticles} particles | anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | " +
                $"{DynamicBodyCount} dynamic bodies";
     }
 
-    /// <summary> Returns the rope and collision settings the field was built from, in the words a report quotes them in. </summary>
+    /// <summary> Returns the rope and collision settings the field was built from, phrased as a report quotes them. </summary>
     public string DescribeSimulation()
     {
         return $"{MeshType} mesh | {RenderMode} | {CollisionBehavior}/{CollisionType} | self {(IsSelfColliding ? "on" : "off")} | " +
