@@ -102,7 +102,7 @@ public partial class RopeBenchmarkRig : Node3D
 
     public string DescribeField()
     {
-        return $"{BuiltRopeCount} ropes x {SimulationParticles} particles | anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | " +
+        return $"{BuiltRopeCount} x {SimulationParticles} particles | anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | " +
                $"{DynamicBodyCount} dynamic bodies";
     }
 

@@ -16,10 +16,18 @@ namespace VerletRope4.Demo;
 public partial class RopeBenchmarkHud : CanvasLayer
 {
     private const int HeadlessReportCount = 2;
+    private const int LabelWidth = 8;
+    private const int Margin = 16;
+    private const int MinFontSize = 14;
+    private const int NameWidth = 15;
+    private const int ShareWidth = 7;
+    private const int ValueWidth = 8;
+    private const float MaxScale = 3.0f;
+    private const float OutlineShare = 0.4f;
 #if TOOLS
-    private const string BuildFlavor = " - tools build, costs carry the debug and editor-only code";
+    private const string BuildFlavor = "tools build, costs carry the debug and editor-only code";
 #else
-    private const string BuildFlavor = " - release build";
+    private const string BuildFlavor = "release build";
 #endif
 
     private static readonly RopePhase[] ConstraintPhases =
@@ -32,7 +40,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private readonly List<double> _frameSamples = [];
 
-    private Label _label;
+    private RichTextLabel _label;
+    private PanelContainer _panel;
+    private StyleBoxFlat _panelStyle;
+    private Viewport _viewport;
     private RopeBenchmarkRig _rig;
     private long _allocatedAtWindowStart;
     private ulong _lastPhysicsFrames;
@@ -72,13 +83,22 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Tick time a report compares the field against, where 16.666 ms is one 60 fps tick. </summary>
     [Export(PropertyHint.Range, "1,100,0.1")] public float TargetFrameMilliseconds { get; set; } = 16.666f;
 
+    /// <summary> Font size at <see cref="ReferenceWidth"/>, which the rest of the report scales from. </summary>
+    [Export(PropertyHint.Range, "8,48")] public int FontSize { get; set; } = 20;
+
+    /// <summary> Window width the report is sized for, since a wider window is read from further away. </summary>
+    [Export(PropertyHint.Range, "640,3840")] public int ReferenceWidth { get; set; } = 1536;
+
     /// <summary> Reports after which the scene quits, so a headless run ends by itself. Zero keeps it running, and a headless run defaults to two. </summary>
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
 
     public override void _Ready()
     {
+        _viewport = GetViewport();
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
-        _label = CreateLabel();
+        CreateReport();
+        ApplyScale();
+        _viewport.SizeChanged += ApplyScale;
 
         if (_rig != null)
         {
@@ -94,6 +114,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             QuitAfterReports = HeadlessReportCount;
         }
 
+        ShowPlaceholder();
         ClearWindow();
     }
 
@@ -135,9 +156,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         Report();
     }
 
-    // Puts back what the profiler was before this node touched it, so leaving the scene does not leave it switched on.
+    // Leaving the scene must not leave the profiler switched on.
     public override void _ExitTree()
     {
+        _viewport.SizeChanged -= ApplyScale;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
     }
 
@@ -150,38 +172,42 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var profile = RopeProfiler.TakeSnapshot();
         var stepsPerTick = _ticksInWindow > 0 ? profile.Steps / (double)_ticksInWindow : 0.0;
         var fieldPerTick = profile.GetMicroseconds(RopePhase.Total) * stepsPerTick / 1000.0;
+        var mean = Mean(_frameSamples);
+        var lines = new List<(string Plain, string Rich)>();
 
-        var lines = new List<string>
-        {
-            $"Benchmark - Godot {Engine.GetVersionInfo()["string"].AsString()} - {OS.GetProcessorName()} - {OS.GetName()}" +
-            (NodeUtility.IsHeadless ? " - headless" : string.Empty) + BuildFlavor,
-            $"frame   mean {Mean(_frameSamples):F2} ms   p95 {Percentile(_frameSamples, 0.95):F2} ms   |   " +
-            $"fps {Engine.GetFramesPerSecond():F0}   |   allocated {allocatedPerFrame:F0} B/frame",
-            RopeProfiler.IsEnabled && profile.Steps > 0
-                ? $"field   {fieldPerTick:F2} ms per tick of a {TargetFrameMilliseconds:F2} ms tick ({Share(fieldPerTick, TargetFrameMilliseconds)})   |   " +
-                  $"{_ticksInWindow} ticks per {SampleFrames} frames   |   the rope field on its own"
-                : $"field   nothing measured in this window   |   {_ticksInWindow} ticks per {SampleFrames} frames"
-        };
+        AddHeader(lines);
+        AddText(lines, string.Empty);
+        AddRow(lines, "frame", $"{mean:F2} ms mean | p95 {Percentile(_frameSamples, 0.95):F2} ms | " +
+                                $"{(mean > 0.0 ? 1000.0 / mean : 0.0):F0} fps | {allocatedPerFrame / 1024.0:F1} kB/frame");
+        AddText(lines, string.Empty);
 
         if (_rig == null)
         {
-            lines.Add("No rig connected, set `RigPath` to the node holding the ropes.");
+            AddText(lines, "No rig connected, set `RigPath` to the node holding the ropes.");
         }
         else
         {
-            lines.Add(_rig.DescribeField());
-            lines.Add(_rig.DescribeSimulation());
+            AddRow(lines, "ropes", _rig.DescribeField());
+            AddRow(lines, "setup", _rig.DescribeSimulation());
         }
 
-        lines.AddRange(DescribeRopeStep(profile, stepsPerTick));
-
-        var text = string.Join("\n", lines);
-        _label.Text = text;
+        AddText(lines, string.Empty);
+        AddRow(lines, "field", RopeProfiler.IsEnabled && profile.Steps > 0
+            ? $"{fieldPerTick:F2} ms of a {TargetFrameMilliseconds:F2} ms tick ({Share(fieldPerTick, TargetFrameMilliseconds)}) | " +
+              $"{_ticksInWindow} ticks per {SampleFrames} frames"
+            : $"nothing measured in this window | {_ticksInWindow} ticks per {SampleFrames} frames");
+        AddRopeStep(lines, profile, stepsPerTick);
 
         if (IsPrinting)
         {
-            GD.Print(text);
+            GD.Print(string.Join("\n", lines.Select(line => line.Plain)));
         }
+
+        // The drawn line only differs from the printed one where a note is greyed out.
+        _label.Text = string.Join("\n", lines.Select(line => line.Rich));
+
+        // A panel grows to fit its content but never shrinks back, and a report gets shorter when profiles are switched off.
+        _panel.CallDeferred(Control.MethodName.ResetSize);
 
         _reportCount++;
         ClearWindow();
@@ -192,18 +218,41 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    private IEnumerable<string> DescribeRopeStep(RopeProfile profile, double stepsPerTick)
+    // The first report only lands after the warm-up windows, which is long enough for an empty panel to read as a bug.
+    private void ShowPlaceholder()
+    {
+        var windows = WarmupWindows + 1;
+        var lines = new List<(string Plain, string Rich)>();
+
+        AddHeader(lines);
+        AddText(lines, string.Empty);
+        AddRow(lines, "status", $"measuring, the first report lands after {(long)windows * SampleFrames} frames");
+
+        _label.Text = string.Join("\n", lines.Select(line => line.Rich));
+        _panel.CallDeferred(Control.MethodName.ResetSize);
+    }
+
+    private static void AddHeader(List<(string Plain, string Rich)> lines)
+    {
+        AddText(lines, $"VerletRope benchmark | Godot {Engine.GetVersionInfo()["string"].AsString()} | {OS.GetName()}" +
+                       (NodeUtility.IsHeadless ? " | headless" : string.Empty));
+        AddText(lines, $"{OS.GetProcessorName()} | {BuildFlavor}");
+    }
+
+    private void AddRopeStep(List<(string Plain, string Rich)> lines, RopeProfile profile, double stepsPerTick)
     {
         if (!RopeProfiler.IsEnabled)
         {
-            yield return "step    profiling is off, set `IsProfiling` on this node to measure the phases of a rope step";
-            yield break;
+            AddRow(lines, "step", "profiling is off, set `IsProfiling` on this node to measure a rope step");
+
+            return;
         }
 
         if (profile.Steps == 0)
         {
-            yield return "step    no rope step ran in this window, so there is nothing to measure";
-            yield break;
+            AddRow(lines, "step", "no rope step ran in this window");
+
+            return;
         }
 
         var total = profile.GetMicroseconds(RopePhase.Total);
@@ -226,51 +275,64 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var ropes = Mathf.Max(1, _rig != null ? _rig.BuiltRopeCount : 1);
         var tick = (double)TargetFrameMilliseconds;
         var simulationPerTick = simulation * stepsPerTick / 1000.0;
+        var rebuildPerTick = meshRebuild * stepsPerTick / 1000.0;
         var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
+        var spread = profile.SpreadSteps < profile.Steps ? $"p50 and p95 are the last {profile.SpreadSteps} steps" : null;
 
-        var spread = profile.SpreadSteps < profile.Steps
-            ? $"{profile.Steps} rope steps measured, p50 and p95 over the last {profile.SpreadSteps}"
-            : $"{profile.Steps} rope steps measured";
-
-        yield return $"step    mean {total:F1} us   |   p50 {Percentile(profile.StepMicroseconds, 0.50):F1}   " +
-                     $"p95 {Percentile(profile.StepMicroseconds, 0.95):F1}   |   {spread}";
-        yield return $"split   simulation {simulation:F1} us {Share(simulation, total)}   |   " +
-                     $"mesh rebuild {meshRebuild:F1} us {Share(meshRebuild, total)}   |   other {other:F1} us {Share(other, total)}";
-        yield return $"budget  {ropes} ropes at {stepsPerTick:F1} steps per tick: simulation {simulationPerTick:F2} ms of a {tick:F2} ms tick " +
-                     $"({Share(simulationPerTick, tick)})   |   mesh rebuild {meshRebuild * stepsPerTick / 1000.0:F2} ms per tick";
+        AddRow(lines, "step", $"mean {total:F1} us | p50 {Percentile(profile.StepMicroseconds, 0.50):F1} us | " +
+                              $"p95 {Percentile(profile.StepMicroseconds, 0.95):F1} us | {profile.Steps} steps", spread);
+        AddRow(lines, "split", $"simulation {simulation:F1} us {Share(simulation, total)} | " +
+                               $"mesh rebuild {meshRebuild:F1} us {Share(meshRebuild, total)} | " +
+                               $"other {other:F1} us {Share(other, total)}");
+        AddRow(lines, "budget", $"{ropes} ropes at {stepsPerTick:F1} steps per tick: " +
+                                $"{simulationPerTick:F2} ms simulation + {rebuildPerTick:F2} ms rebuild");
 
         if (simulationPerTick > 0.0)
         {
             // Rope simulation alone, so it bounds the field rather than counting what the rest of a tick already costs.
-            yield return $"        simulation alone would fill a {tick:F2} ms tick with {(long)(ropes * tick / simulationPerTick)} ropes";
+            AddRow(lines, "limit", $"simulation alone would fill a {tick:F2} ms tick with {(long)(ropes * tick / simulationPerTick)} ropes");
         }
 
-        var rebuildNote = _rig == null
-            ? "rebuilt only inside a rope step"
-            : _rig.RenderMode switch
-            {
-                RopeRenderMode.Process => "not measured, this render mode draws outside the rope step",
-                RopeRenderMode.PhysicsAndMovement => "in-step rebuilds only, the per-frame sync draws are not measured",
-                _ => "rebuilt per step"
-            };
-
-        yield return $"  {"mesh rebuild",-15}{meshRebuild,8:F1} us {Share(meshRebuild, total),6}   {rebuildNote}";
-        yield return $"  {"constraints",-15}{constraints,8:F1} us {Share(constraints, total),6}   the four passes below and the checks around them";
+        AddText(lines, string.Empty);
+        AddText(lines, $"{new string(' ', 2 + NameWidth + ValueWidth - 2)}us  of step");
+        AddTreeRow(lines, 1, "mesh rebuild", $"{meshRebuild:F1}", Share(meshRebuild, total), DescribeRebuild());
+        AddTreeRow(lines, 1, "constraints", $"{constraints:F1}", Share(constraints, total), "the four passes below and the checks around them");
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
             var idleReason = DescribeIdleReason(phase);
             var microseconds = profile.GetMicroseconds(phase);
 
-            yield return idleReason == null
-                ? $"    {DescribePhase(phase),-15}{microseconds,8:F1} us {Share(microseconds, total),6}"
-                : $"    {DescribePhase(phase),-15}{"n/a",8}          {idleReason}";
+            if (idleReason != null)
+            {
+                AddTreeRow(lines, 2, DescribePhase(phase), "n/a", string.Empty, idleReason);
+            }
+            else
+            {
+                AddTreeRow(lines, 2, DescribePhase(phase), $"{microseconds:F1}", Share(microseconds, total));
+            }
         }
 
-        yield return $"    {"remainder",-15}{remainder,8:F1} us {Share(remainder, total),6}   guards, timestamps and loops around the passes";
-        yield return $"  {"forces",-15}{forces,8:F1} us {Share(forces, total),6}";
-        yield return $"  {"verlet",-15}{verlet,8:F1} us {Share(verlet, total),6}";
-        yield return $"  {"other",-15}{other,8:F1} us {Share(other, total),6}   attachments, the step signal, loop overhead and the profiler itself";
+        AddTreeRow(lines, 2, "remainder", $"{remainder:F1}", Share(remainder, total), "guards, timestamps and loops around the passes");
+        AddTreeRow(lines, 1, "forces", $"{forces:F1}", Share(forces, total));
+        AddTreeRow(lines, 1, "verlet", $"{verlet:F1}", Share(verlet, total));
+        AddTreeRow(lines, 1, "other", $"{other:F1}", Share(other, total), "attachments, the step signal, loops and the profiler");
+    }
+
+    // A render mode that draws outside the step leaves the rebuild out of the measured time entirely.
+    private string DescribeRebuild()
+    {
+        if (_rig == null)
+        {
+            return "rebuilt only inside a rope step";
+        }
+
+        return _rig.RenderMode switch
+        {
+            RopeRenderMode.Process => "not measured, this render mode draws outside the rope step",
+            RopeRenderMode.PhysicsAndMovement => "in-step rebuilds only, per-frame sync draws are not measured",
+            _ => "rebuilt per step"
+        };
     }
 
     // A phase the configuration never runs costs nothing because nothing called it, which is not the same as being free.
@@ -307,22 +369,67 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     #region Utility
 
-    private Label CreateLabel()
+    // Drawn over the scene, so it sits on its own panel instead of relying on an outline to stay readable.
+    private void CreateReport()
     {
-        var label = new Label
+        _panelStyle = new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.55f) };
+        _panel = new PanelContainer { Name = "Report" };
+        _panel.AddThemeStyleboxOverride("panel", _panelStyle);
+
+        _label = new RichTextLabel
         {
-            Name = "Report",
-            Position = new Vector2(16, 16)
+            Name = "Text",
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            AutowrapMode = TextServer.AutowrapMode.Off,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
 
-        label.AddThemeFontOverride("font", new SystemFont { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] });
-        label.AddThemeFontSizeOverride("font_size", 14);
-        label.AddThemeColorOverride("font_color", Colors.White);
-        label.AddThemeColorOverride("font_outline_color", Colors.Black);
-        label.AddThemeConstantOverride("outline_size", 6);
-        AddChild(label);
+        _label.AddThemeFontOverride("normal_font", new SystemFont { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] });
+        _label.AddThemeColorOverride("default_color", Colors.White);
+        _label.AddThemeColorOverride("font_outline_color", Colors.Black);
 
-        return label;
+        _panel.AddChild(_label);
+        AddChild(_panel);
+    }
+
+    // The report is read at arm's length as often as up close, so its size follows the window instead of a fixed pixel
+    // count. Width bounds the block, and the font never drops below what a small window already showed.
+    private void ApplyScale()
+    {
+        var scale = Mathf.Min(_viewport.GetVisibleRect().Size.X / ReferenceWidth, MaxScale);
+        var fontSize = Mathf.Max(MinFontSize, Mathf.RoundToInt(FontSize * scale));
+        var margin = Mathf.RoundToInt(Margin * fontSize / (float)FontSize);
+        var padding = margin / 2;
+
+        _label.AddThemeFontSizeOverride("normal_font_size", fontSize);
+        _label.AddThemeConstantOverride("outline_size", Mathf.RoundToInt(fontSize * OutlineShare));
+        _panelStyle.ContentMarginLeft = padding;
+        _panelStyle.ContentMarginRight = padding;
+        _panelStyle.ContentMarginTop = padding;
+        _panelStyle.ContentMarginBottom = padding;
+        _panel.Position = new Vector2(margin, margin);
+    }
+
+    // Every line is built twice: once as the text a headless run prints, and once with the notes marked up for the label,
+    // so the two can never drift apart.
+    private static void AddText(List<(string Plain, string Rich)> lines, string line, string note = null)
+    {
+        var padded = note == null ? line : $"{line}   {note}";
+        var markedUp = note == null ? line : $"{line}   [color=#a9b2bb]{note}[/color]";
+
+        lines.Add((padded.TrimEnd(), markedUp.TrimEnd()));
+    }
+
+    private static void AddRow(List<(string Plain, string Rich)> lines, string label, string values, string note = null)
+    {
+        AddText(lines, $"{label,-LabelWidth}{values}", note);
+    }
+
+    private static void AddTreeRow(List<(string Plain, string Rich)> lines, int depth, string name, string value, string share, string note = null)
+    {
+        AddText(lines, $"{new string(' ', depth * 2)}{name,-NameWidth}{value,ValueWidth}{share,ShareWidth}", note);
     }
 
     private void ClearWindow()
