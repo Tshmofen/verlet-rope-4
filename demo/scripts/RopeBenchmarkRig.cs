@@ -1,5 +1,6 @@
 ﻿using Godot;
 using System.Collections.Generic;
+using System.Linq;
 using VerletRope4.Data;
 using VerletRope4.Physics;
 
@@ -110,13 +111,8 @@ public partial class RopeBenchmarkRig : Node3D
     {
         _isRegenerateQueued = false;
 
-        foreach (var node in _field)
+        foreach (var node in _field.Where(node => node != null && !node.IsQueuedForDeletion()))
         {
-            if (node == null || node.IsQueuedForDeletion())
-            {
-                continue;
-            }
-
             // Detached before it is freed, so the field never holds last build's ropes next to this build's own.
             RemoveChild(node);
             node.QueueFree();
@@ -194,7 +190,7 @@ public partial class RopeBenchmarkRig : Node3D
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
-                Position = new Vector3(((i % columns) * Spacing) - columnOffset, DynamicBodySize * 0.5f, (i / columns) * Spacing),
+                Position = new Vector3(((i % columns) * Spacing) - columnOffset, DynamicBodySize * 0.5f, (int)(i / columns) * Spacing),
 
                 // A sleeping body stops moving, and a rope only collides with what moves through it.
                 CanSleep = false

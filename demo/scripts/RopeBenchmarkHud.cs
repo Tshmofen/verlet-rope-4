@@ -177,14 +177,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
         if (!RopeProfiler.IsEnabled)
         {
             yield return "step    profiling is off, set `IsProfiling` on this node to measure the phases of a rope step";
-
             yield break;
         }
 
         if (profile.Steps == 0)
         {
             yield return "step    no rope step ran in this window, so there is nothing to measure";
-
             yield break;
         }
 
@@ -208,12 +206,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var stepsPerTick = _ticksInWindow > 0 ? profile.Steps / (double)_ticksInWindow : ropes;
         var tick = (double)TargetFrameMilliseconds;
         var simulationPerTick = simulation * stepsPerTick / 1000.0;
-        var remainder = constraints;
-
-        foreach (var phase in ConstraintPhases)
-        {
-            remainder -= profile.GetMicroseconds(phase);
-        }
+        var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
 
         var spread = profile.SpreadSteps < profile.Steps
             ? $"{profile.Steps} rope steps measured, p50 and p95 over the last {profile.SpreadSteps}"
@@ -295,7 +288,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _physicsSamples.Clear();
         _ticksInWindow = 0;
         _allocatedAtWindowStart = GC.GetTotalAllocatedBytes();
-
         // A window that is not reported drops its steps with it, so one report covers one window of every number it prints.
         RopeProfiler.Reset();
     }
@@ -303,19 +295,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private static string Share(double value, double total)
     {
         var share = total > 0.0 ? value / total * 100.0 : 0.0;
-
         return $"{share:F1}%";
     }
 
     private static double Mean(List<double> samples)
     {
-        var total = 0.0;
-
-        foreach (var sample in samples)
-        {
-            total += sample;
-        }
-
+        var total = samples.Sum();
         return samples.Count > 0 ? total / samples.Count : 0.0;
     }
 
