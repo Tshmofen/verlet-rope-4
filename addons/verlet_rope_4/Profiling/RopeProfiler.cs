@@ -3,6 +3,10 @@ using System.Diagnostics;
 
 namespace VerletRope4.Profiling;
 
+/// <summary>
+/// Times the phases of a rope step. Every scope is expected to open and close on the thread that steps the ropes,
+/// which is the only thread it is written from.
+/// </summary>
 public static class RopeProfiler
 {
     /// <summary> Amount of step totals kept for a spread, which bounds what a snapshot carries. </summary>
@@ -13,12 +17,11 @@ public static class RopeProfiler
     private static readonly long[] StepTicks = new long[StepCapacity];
 
     private static long _steps;
-    private static int _sampleCount;
     private static int _sampleIndex;
     private static int _openSteps;
     private static bool _isEnabled;
-
-    /// <summary> Whether phases are measured. Disabling it drops whatever was accumulated and not yet taken. </summary>
+    
+    /// <summary> Whether phases are measured. Changing it drops whatever was accumulated and not yet taken. </summary>
     public static bool IsEnabled
     {
         get => _isEnabled;
@@ -36,8 +39,7 @@ public static class RopeProfiler
 
     /// <summary>
     /// Starts measuring the phase, which is accumulated once the returned scope is disposed. A phase other than
-    /// <see cref="RopePhase.Total"/> is only measured inside one, so a mesh rebuild that a `_Process` sync draws is not
-    /// charged against a step that did not run it.
+    /// <see cref="RopePhase.Total"/> is only measured inside one.
     /// </summary>
     public static RopePhaseScope Measure(RopePhase phase)
     {
@@ -62,7 +64,7 @@ public static class RopeProfiler
         }
 
         var microsecondsPerStep = new double[PhaseCount];
-        var stepMicroseconds = new double[_sampleCount];
+        var stepMicroseconds = new double[(int)Math.Min(_steps, StepCapacity)];
         var ticksToMicroseconds = 1_000_000.0 / Stopwatch.Frequency;
 
         for (var i = 0; i < microsecondsPerStep.Length; i++)
@@ -91,24 +93,20 @@ public static class RopeProfiler
             return;
         }
 
-        _openSteps--;
+        _openSteps = Math.Max(0, _openSteps - 1);
         _steps++;
 
         // The ring wraps, so the spread of a long enough window covers its newest steps rather than all of them.
         StepTicks[_sampleIndex] = elapsed;
         _sampleIndex = (_sampleIndex + 1) % StepCapacity;
-
-        if (_sampleCount < StepCapacity)
-        {
-            _sampleCount++;
-        }
     }
 
-    private static void Reset()
+    /// <summary> Drops whatever was accumulated and not yet taken. </summary>
+    internal static void Reset()
     {
         Array.Clear(ElapsedTicks);
         _steps = 0;
-        _sampleCount = 0;
         _sampleIndex = 0;
+        _openSteps = 0;
     }
 }

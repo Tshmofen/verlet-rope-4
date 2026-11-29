@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using VerletRope4.Data;
 using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
@@ -40,7 +41,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private int _reportCount;
     private int _skippedWindows;
     private bool _isProfiling = true;
-    private bool _ownsProfiling;
+    private bool _wasProfilingEnabled;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
 
@@ -57,7 +58,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         set
         {
             _isProfiling = value;
-            ApplyProfiling(value);
+            RopeProfiler.IsEnabled = value;
         }
     }
 
@@ -75,7 +76,8 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _label = CreateLabel();
         _lastPhysicsFrames = Engine.GetPhysicsFrames();
-        ApplyProfiling(_isProfiling);
+        _wasProfilingEnabled = RopeProfiler.IsEnabled;
+        RopeProfiler.IsEnabled = _isProfiling;
 
         if (NodeUtility.IsHeadless && QuitAfterReports <= 0)
         {
@@ -115,20 +117,19 @@ public partial class RopeBenchmarkHud : CanvasLayer
         Report();
     }
 
+    // Puts back what the profiler was before this node touched it, so leaving the scene does not leave it switched on.
     public override void _ExitTree()
     {
-        if (_ownsProfiling)
-        {
-            ApplyProfiling(false);
-        }
+        RopeProfiler.IsEnabled = _wasProfilingEnabled;
     }
 
     #region Report
 
     private void Report()
     {
-        var profile = RopeProfiler.TakeSnapshot();
+        // Read before the snapshot, so the arrays it allocates are not counted as a cost of the window.
         var allocatedPerFrame = (GC.GetTotalAllocatedBytes() - _allocatedAtWindowStart) / (double)SampleFrames;
+        var profile = RopeProfiler.TakeSnapshot();
         var physicsPerTick = Mean(_physicsSamples);
         var physicsShare = TargetFrameMilliseconds > 0 ? physicsPerTick / TargetFrameMilliseconds * 100.0 : 0.0;
 
@@ -195,10 +196,25 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var simulation = constraints + forces + verlet;
 
         // Whatever the phases leave unattributed: the attachment writes, the step signal and the surrounding loop.
-        var other = Math.Max(0.0, total - simulation - meshRebuild);
+        var other = total - simulation - meshRebuild;
+
+        if (other < 0.0)
+        {
+            GD.PushWarning($"The rope phases add up to {-other:F1} us more than the step they are measured in.");
+            other = 0.0;
+        }
+
         var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
+        var stepsPerTick = _ticksInWindow > 0 ? profile.Steps / (double)_ticksInWindow : ropes;
         var tick = (double)TargetFrameMilliseconds;
-        var simulationPerTick = simulation * ropes / 1000.0;
+        var simulationPerTick = simulation * stepsPerTick / 1000.0;
+        var remainder = constraints;
+
+        foreach (var phase in ConstraintPhases)
+        {
+            remainder -= profile.GetMicroseconds(phase);
+        }
+
         var spread = profile.SpreadSteps < profile.Steps
             ? $"{profile.Steps} rope steps measured, p50 and p95 over the last {profile.SpreadSteps}"
             : $"{profile.Steps} rope steps measured";
@@ -207,27 +223,33 @@ public partial class RopeBenchmarkHud : CanvasLayer
                      $"p95 {Percentile(profile.StepMicroseconds, 0.95):F1}   |   {spread}";
         yield return $"split   simulation {simulation:F1} us {Share(simulation, total)}   |   " +
                      $"mesh rebuild {meshRebuild:F1} us {Share(meshRebuild, total)}   |   other {other:F1} us {Share(other, total)}";
-        yield return $"budget  {ropes} ropes: simulation {simulationPerTick:F2} ms of a {tick:F2} ms tick " +
-                     $"({Share(simulationPerTick, tick)})   |   mesh rebuild {meshRebuild * ropes / 1000.0:F2} ms per tick";
+        yield return $"budget  {ropes} ropes at {stepsPerTick:F1} steps per tick: simulation {simulationPerTick:F2} ms of a {tick:F2} ms tick " +
+                     $"({Share(simulationPerTick, tick)})   |   mesh rebuild {meshRebuild * stepsPerTick / 1000.0:F2} ms per tick";
 
-        if (simulation > 0.0)
+        if (simulationPerTick > 0.0)
         {
             // Rope simulation alone, so it bounds the field rather than counting what the rest of a tick already costs.
-            yield return $"        simulation alone would fill a {tick:F2} ms tick with {(long)(tick * 1000.0 / simulation)} ropes";
+            yield return $"        simulation alone would fill a {tick:F2} ms tick with {(long)(ropes * tick / simulationPerTick)} ropes";
         }
 
-        var rebuildNote = meshRebuild > 0.0
-            ? "ribbon or tube mesh, rebuilt per step"
-            : "not measured, this render mode draws outside the rope step";
+        var rebuildNote = _rig == null
+            ? "rebuilt only inside a rope step"
+            : _rig.RenderMode switch
+            {
+                RopeRenderMode.Process => "not measured, this render mode draws outside the rope step",
+                RopeRenderMode.PhysicsAndMovement => "in-step rebuilds only, the per-frame sync draws are not measured",
+                _ => "rebuilt per step"
+            };
 
         yield return $"  {"mesh rebuild",-15}{meshRebuild,8:F1} us {Share(meshRebuild, total),6}   {rebuildNote}";
-        yield return $"  {"constraints",-15}{constraints,8:F1} us {Share(constraints, total),6}   subtotal of the four below";
+        yield return $"  {"constraints",-15}{constraints,8:F1} us {Share(constraints, total),6}   the four passes below and the checks around them";
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
             yield return $"    {DescribePhase(phase),-15}{profile.GetMicroseconds(phase),8:F1} us {Share(profile.GetMicroseconds(phase), total),6}";
         }
 
+        yield return $"    {"remainder",-15}{remainder,8:F1} us {Share(remainder, total),6}   guards, timestamps and loops around the passes";
         yield return $"  {"forces",-15}{forces,8:F1} us {Share(forces, total),6}";
         yield return $"  {"verlet",-15}{verlet,8:F1} us {Share(verlet, total),6}";
         yield return $"  {"other",-15}{other,8:F1} us {Share(other, total),6}   attachments, the step signal and loop overhead";
@@ -267,21 +289,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         return label;
     }
 
-    // Remembered, so leaving the scene only switches off what this node switched on.
-    private void ApplyProfiling(bool isProfiling)
-    {
-        if (isProfiling)
-        {
-            _ownsProfiling |= !RopeProfiler.IsEnabled;
-        }
-        else
-        {
-            _ownsProfiling = false;
-        }
-
-        RopeProfiler.IsEnabled = isProfiling;
-    }
-
     private void ClearWindow()
     {
         _frameSamples.Clear();
@@ -290,7 +297,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _allocatedAtWindowStart = GC.GetTotalAllocatedBytes();
 
         // A window that is not reported drops its steps with it, so one report covers one window of every number it prints.
-        RopeProfiler.TakeSnapshot();
+        RopeProfiler.Reset();
     }
 
     private static string Share(double value, double total)

@@ -2,16 +2,25 @@
 
 namespace VerletRope4.Profiling;
 
-public readonly ref struct RopePhaseScope(RopePhase phase, bool isMeasuring)
+public readonly ref struct RopePhaseScope
 {
-    private readonly long _startedAt = isMeasuring ? Stopwatch.GetTimestamp() : 0;
+    private readonly RopePhase _phase;
+    private readonly long _startedAt;
+    private readonly bool _isMeasuring;
+
+    internal RopePhaseScope(RopePhase phase, bool isMeasuring)
+    {
+        _phase = phase;
+        _isMeasuring = isMeasuring;
+        _startedAt = isMeasuring ? Stopwatch.GetTimestamp() : 0;
+    }
 
     /// <summary> Adds the elapsed time of this scope to its phase. </summary>
     public void Dispose()
     {
-        if (isMeasuring)
+        if (_isMeasuring)
         {
-            RopeProfiler.End(phase, _startedAt);
+            RopeProfiler.End(_phase, _startedAt);
         }
     }
 }
