@@ -16,8 +16,6 @@ public partial class RopeBenchmarkRig : Node3D
 
     private readonly List<Node3D> _field = [];
 
-    private bool _isRegenerateQueued;
-
     private int _ropeCount = 24;
     private float _fieldWidth = 20.0f;
     private float _fieldDepth = 20.0f;
@@ -122,8 +120,7 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Amount of times the field was rebuilt. </summary>
     public int Generation { get; private set; }
 
-    /// <summary> Whether a rebuild is waiting to run, which means the field the settings describe is not the field in the scene yet. </summary>
-    public bool IsRebuildPending => _isRegenerateQueued;
+    public bool IsRebuildPending { get; private set; }
 
     public string DescribeField()
     {
@@ -133,7 +130,7 @@ public partial class RopeBenchmarkRig : Node3D
 
     public void Regenerate()
     {
-        _isRegenerateQueued = false;
+        IsRebuildPending = false;
 
         foreach (var node in _field.Where(node => !node.IsQueuedForDeletion()))
         {
@@ -214,14 +211,15 @@ public partial class RopeBenchmarkRig : Node3D
         return (columns, rows, columns > 1 ? width / (columns - 1) : 0.0f, rows > 1 ? depth / (rows - 1) : 0.0f);
     }
 
-    /// <summary> Centre of one cell, with the grid centred on the rectangle and a row that comes up short centred in its own. </summary>
     private Vector3 CellCenter(int index, int count, (int Columns, int Rows, float SpacingX, float SpacingZ) cells)
     {
         var row = index / cells.Columns;
         var items = Mathf.Min(cells.Columns, count - (row * cells.Columns));
 
         return new Vector3(
-            ((index % cells.Columns) - ((items - 1) * 0.5f)) * cells.SpacingX, AnchorHeight, (row - ((cells.Rows - 1) * 0.5f)) * cells.SpacingZ
+            ((index % cells.Columns) - ((items - 1) * 0.5f)) * cells.SpacingX,
+            AnchorHeight,
+            (row - ((cells.Rows - 1) * 0.5f)) * cells.SpacingZ
         );
     }
 
@@ -279,23 +277,20 @@ public partial class RopeBenchmarkRig : Node3D
         QueueRegenerate();
     }
 
-    /// <summary> Rebuilds the field on the next frame, coalescing the writes of one inspector edit into a single rebuild. </summary>
     private void QueueRegenerate()
     {
-        if (_isRegenerateQueued || !IsInsideTree())
+        if (IsRebuildPending || !IsInsideTree())
         {
             return;
         }
 
-        _isRegenerateQueued = true;
+        IsRebuildPending = true;
         Callable.From(RegenerateIfQueued).CallDeferred();
     }
 
-    // A `Regenerate` that ran before this deferred call already rebuilt the field, so the queued rebuild is only worth doing
-    // while the flag is still set.
     private void RegenerateIfQueued()
     {
-        if (_isRegenerateQueued)
+        if (IsRebuildPending)
         {
             Regenerate();
         }
