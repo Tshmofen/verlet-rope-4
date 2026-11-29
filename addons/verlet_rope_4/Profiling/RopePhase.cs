@@ -1,9 +1,6 @@
 ﻿namespace VerletRope4.Profiling;
 
-/// <summary>
-/// Part of a rope step the profiler attributes time to.
-/// The members are used as indices into what it accumulates, so they stay dense and start at zero.
-/// </summary>
+/// <summary> Part of a rope step the profiler attributes time to, which reports a value for every member of it. </summary>
 public enum RopePhase
 {
     /// <summary> The whole rope step, which every other phase is measured inside. </summary>

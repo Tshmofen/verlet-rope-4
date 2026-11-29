@@ -1,26 +1,35 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace VerletRope4.Profiling;
 
 /// <summary>
-/// Times the phases of a rope step. Every scope is expected to open and close on the thread that steps the ropes,
-/// which is the only thread it is written from.
+/// Times the phases of a rope step. Every scope is expected to open and close on the thread that steps the ropes.
+/// Note: potentially might report wrong values if physics run on a separate thread.
 /// </summary>
 public static class RopeProfiler
 {
     /// <summary> Amount of step totals kept for a spread, which bounds what a snapshot carries. </summary>
     public const int StepCapacity = 4096;
 
-    private static readonly int PhaseCount = Enum.GetValues<RopePhase>().Length;
-    private static readonly long[] ElapsedTicks = new long[PhaseCount];
+    private static readonly RopePhase[] Phases = Enum.GetValues<RopePhase>();
+    private static readonly Dictionary<RopePhase, long> ElapsedTicks = new(Phases.Length);
     private static readonly long[] StepTicks = new long[StepCapacity];
 
     private static long _steps;
     private static int _sampleIndex;
     private static int _openSteps;
     private static bool _isEnabled;
-    
+
+    static RopeProfiler()
+    {
+        foreach (var phase in Phases)
+        {
+            ElapsedTicks[phase] = 0;
+        }
+    }
+
     /// <summary> Whether phases are measured. Changing it drops whatever was accumulated and not yet taken. </summary>
     public static bool IsEnabled
     {
@@ -63,13 +72,13 @@ public static class RopeProfiler
             return RopeProfile.Empty;
         }
 
-        var microsecondsPerStep = new double[PhaseCount];
+        var microsecondsPerStep = new Dictionary<RopePhase, double>(Phases.Length);
         var stepMicroseconds = new double[(int)Math.Min(_steps, StepCapacity)];
         var ticksToMicroseconds = 1_000_000.0 / Stopwatch.Frequency;
 
-        for (var i = 0; i < microsecondsPerStep.Length; i++)
+        foreach (var phase in Phases)
         {
-            microsecondsPerStep[i] = ElapsedTicks[i] * ticksToMicroseconds / _steps;
+            microsecondsPerStep[phase] = ElapsedTicks[phase] * ticksToMicroseconds / _steps;
         }
 
         for (var i = 0; i < stepMicroseconds.Length; i++)
@@ -86,7 +95,7 @@ public static class RopeProfiler
     internal static void End(RopePhase phase, long startedAt)
     {
         var elapsed = Stopwatch.GetTimestamp() - startedAt;
-        ElapsedTicks[(int)phase] += elapsed;
+        ElapsedTicks[phase] += elapsed;
 
         if (phase is not RopePhase.Total)
         {
@@ -104,7 +113,11 @@ public static class RopeProfiler
     /// <summary> Drops whatever was accumulated and not yet taken. </summary>
     internal static void Reset()
     {
-        Array.Clear(ElapsedTicks);
+        foreach (var phase in Phases)
+        {
+            ElapsedTicks[phase] = 0;
+        }
+
         _steps = 0;
         _sampleIndex = 0;
         _openSteps = 0;
