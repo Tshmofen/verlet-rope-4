@@ -7,7 +7,7 @@ namespace VerletRope4.Benchmark;
 public static partial class RopeBenchmarkFormat
 {
     private const int LabelWidth = 8;
-    private const int Margin = 16;
+    public const int Margin = 16;
     private const int MinFontSize = 10;
     private const int NameWidth = 15;
     private const int ShareWidth = 7;
@@ -52,10 +52,15 @@ public static partial class RopeBenchmarkFormat
         return label;
     }
 
+    public static int ScaleFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        return Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
+    }
+
     /// <summary> Sizes the font and the panel padding from the window and returns the margin the panel sits at. </summary>
     public static int FitToWindow(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
     {
-        var scaledFontSize = Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
+        var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
         var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)fontSize);
         var padding = margin / 2;
 

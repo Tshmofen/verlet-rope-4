@@ -30,11 +30,15 @@ public partial class RopeBenchmarkRig : Node3D
     private float _ropeWidth = 0.07f;
     private RopeMeshType _meshType = RopeMeshType.Ribbon;
     private int _stiffnessIterations = 2;
+    private float _stiffness = 0.9f;
+    private float _dampingFactor = 1.0f;
     private RopeRenderMode _renderMode = RopeRenderMode.PhysicsAndMovement;
 
     private bool _isSelfColliding;
+    private float _selfCollisionRadius = 0.12f;
     private RopeCollisionBehavior _collisionBehavior = RopeCollisionBehavior.SlideStretch;
     private RopeCollisionType _collisionType = RopeCollisionType.StaticOnly;
+    private int _maxDynamicCollisions = 4;
     private int _dynamicBodyCount;
     private float _dynamicBodySize = 0.5f;
 
@@ -75,17 +79,29 @@ public partial class RopeBenchmarkRig : Node3D
 
     [Export(PropertyHint.Range, "1,10")] public int StiffnessIterations { get => _stiffnessIterations; set => SetSetting(ref _stiffnessIterations, value); }
 
+    /// <summary> Share of the correction between two particles the stiffness pass applies, where a lower value gives a softer rope. </summary>
+    [Export(PropertyHint.Range, "0.2,1.5")] public float Stiffness { get => _stiffness; set => SetSetting(ref _stiffness, value); }
+
+    /// <summary> Velocity damping of the whole rope, which settles a spinning field but costs a pass over every particle. </summary>
+    [Export(PropertyHint.Range, "0,10000")] public float DampingFactor { get => _dampingFactor; set => SetSetting(ref _dampingFactor, value); }
+
     /// <summary> How the ropes draw, which decides whether the mesh rebuild is part of the measured step at all. </summary>
     [Export] public RopeRenderMode RenderMode { get => _renderMode; set => SetSetting(ref _renderMode, value); }
 
     [ExportCategory("Collision")]
     [Export] public bool IsSelfColliding { get => _isSelfColliding; set => SetSetting(ref _isSelfColliding, value); }
 
+    /// <summary> Particle radius the self-collision pass keeps apart, which decides how many pairs it has to push. </summary>
+    [Export(PropertyHint.Range, "0.05,5.0")] public float SelfCollisionRadius { get => _selfCollisionRadius; set => SetSetting(ref _selfCollisionRadius, value); }
+
     /// <summary> Whether rope collisions are solved at all, where `None` is the physics-only measurement. </summary>
     [Export] public RopeCollisionBehavior CollisionBehavior { get => _collisionBehavior; set => SetSetting(ref _collisionBehavior, value); }
 
     /// <summary> Which bodies the rope collisions look for, where the dynamic variants need the boxes below. </summary>
     [Export] public RopeCollisionType CollisionType { get => _collisionType; set => SetSetting(ref _collisionType, value); }
+
+    /// <summary> Boxes one rope sorts out of the dynamic overlap query, which caps what a crowded field costs per particle. </summary>
+    [Export(PropertyHint.Range, "1,256")] public int MaxDynamicCollisions { get => _maxDynamicCollisions; set => SetSetting(ref _maxDynamicCollisions, value); }
 
     /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. A field
     /// hanging above the box tops rests clear of them, so an <see cref="AnchorHeight"/> past a couple of metres leaves the pass
@@ -98,6 +114,9 @@ public partial class RopeBenchmarkRig : Node3D
 
     /// <summary> Amount of times the field was rebuilt. </summary>
     public int Generation { get; private set; }
+
+    /// <summary> Whether a rebuild is waiting to run, which means the field the settings describe is not the field in the scene yet. </summary>
+    public bool IsRebuildPending => _isRegenerateQueued;
 
     public string DescribeField()
     {
@@ -153,10 +172,14 @@ public partial class RopeBenchmarkRig : Node3D
                 RopeWidth = RopeWidth,
                 MeshType = MeshType,
                 StiffnessIterations = StiffnessIterations,
+                Stiffness = Stiffness,
+                DampingFactor = DampingFactor,
                 RenderMode = RenderMode,
                 IsSelfColliding = IsSelfColliding,
+                SelfCollisionRadius = SelfCollisionRadius,
                 RopeCollisionBehavior = CollisionBehavior,
                 RopeCollisionType = CollisionType,
+                MaxDynamicCollisions = MaxDynamicCollisions,
                 SimulationBehavior = RopeSimulationBehavior.Editor,
                 UseVisibleOnScreenNotifier = false,
                 IsDisabledWhenInvisible = false

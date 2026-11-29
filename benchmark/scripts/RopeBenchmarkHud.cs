@@ -46,6 +46,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private bool _isProfiling = true;
     private bool _isSampleSkipped;
     private bool _wasProfilingEnabled;
+    private float _reservedLeftWidth;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
 
@@ -60,6 +61,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         get => _isProfiling;
         set
         {
+            if (_isProfiling == value)
+            {
+                return;
+            }
+
             _isProfiling = value;
 
             if (!IsInsideTree())
@@ -88,6 +94,32 @@ public partial class RopeBenchmarkHud : CanvasLayer
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
 
     private double TickMilliseconds => TargetFrameMilliseconds > 0.0f ? TargetFrameMilliseconds : 1000.0 / Mathf.Max(1, Engine.PhysicsTicksPerSecond);
+
+    /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
+    public string LastReport { get; private set; }
+
+    /// <summary>
+    /// How much of the left edge belongs to another panel. The report centres in what is left of the window, so a panel
+    /// beside it pushes the report aside instead of being drawn over.
+    /// </summary>
+    public float ReservedLeftWidth
+    {
+        get => _reservedLeftWidth;
+        set
+        {
+            if (Mathf.IsEqualApprox(_reservedLeftWidth, value))
+            {
+                return;
+            }
+
+            _reservedLeftWidth = value;
+
+            if (IsInsideTree())
+            {
+                Callable.From(ApplyScaleIfAlive).CallDeferred();
+            }
+        }
+    }
 
     public override void _Ready()
     {
@@ -129,6 +161,17 @@ public partial class RopeBenchmarkHud : CanvasLayer
             _lastPhysicsFrames = physicsFrames;
             _skippedWindows = 0;
             ClearWindow();
+            ShowPlaceholder();
+        }
+
+        // A queued rebuild replaces the field the window is measured on, so the window it would report from no longer
+        // describes what the report would print. The rebuilt field starts its own window through the generation above.
+        if (_rig != null && _rig.IsRebuildPending)
+        {
+            _lastPhysicsFrames = physicsFrames;
+            ClearWindow();
+
+            return;
         }
 
         var tickDelta = physicsFrames > _lastPhysicsFrames ? physicsFrames - _lastPhysicsFrames : 0;
@@ -209,6 +252,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         {
             RopeBenchmarkFormat.AddRow(lines, "Ropes", _rig.DescribeField());
             RopeBenchmarkFormat.AddRow(lines, "Setup", DescribeSetup());
+            RopeBenchmarkFormat.AddRow(lines, "Tuning", DescribeTuning());
         }
 
         RopeBenchmarkFormat.AddText(lines, string.Empty);
@@ -222,9 +266,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         );
         AddRopeStep(lines, profile, stepsPerTick);
 
+        LastReport = string.Join("\n", lines.Select(line => line.Plain));
         if (IsPrinting)
         {
-            GD.Print(string.Join("\n", lines.Select(line => line.Plain)));
+            GD.Print(LastReport);
         }
 
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
@@ -362,10 +407,15 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         return $"{RopeBenchmarkFormat.Choice(_rig.MeshType.ToString())} mesh | {RopeBenchmarkFormat.Choice(_rig.RenderMode.ToString())} | "
                + $"{RopeBenchmarkFormat.Choice($"{_rig.CollisionBehavior}/{_rig.CollisionType}")} | "
-               + $"self {(_rig.IsSelfColliding ? "on" : "off")} | stiffness x{_rig.StiffnessIterations}";
+               + $"self {(_rig.IsSelfColliding ? "on" : "off")}";
     }
 
-    /// <summary> Whether the pass has nothing to do with the field as configured, which the report draws as `n/a` rather than a zero. </summary>
+    private string DescribeTuning()
+    {
+        return $"Stiffness {_rig.Stiffness:0.00} x{_rig.StiffnessIterations} | Damping {_rig.DampingFactor:0.0#} | "
+               + $"Bodies {_rig.MaxDynamicCollisions} | Radius {_rig.SelfCollisionRadius:0.##}";
+    }
+
     private bool IsIdle(RopePhase phase)
     {
         if (_rig == null)
@@ -418,10 +468,25 @@ public partial class RopeBenchmarkHud : CanvasLayer
         CenterReport();
     }
 
+    private void ApplyScaleIfAlive()
+    {
+        if (IsInstanceValid(this) && IsInsideTree())
+        {
+            ApplyScale();
+        }
+    }
+
     private void CenterReport()
     {
         var width = _viewport.GetVisibleRect().Size.X;
-        _panel.Position = new Vector2(Mathf.Max(0.0f, Mathf.Round((width - _panel.Size.X) * 0.5f)), _panel.Position.Y);
+        var left = Mathf.Max(0.0f, _reservedLeftWidth);
+        _panel.Position = new Vector2(Mathf.Max(left, Mathf.Round((width - _panel.Size.X + left) * 0.5f)), _panel.Position.Y);
+    }
+
+    public void RestartMeasurement()
+    {
+        ClearWindow();
+        ShowPlaceholder();
     }
 
     private void ClearWindow()
