@@ -10,12 +10,13 @@ namespace VerletRope4.Benchmark;
 public partial class RopeBenchmarkSettings : CanvasLayer
 {
     private const int FallbackFontSize = 20;
+    private static readonly string[] FlagStates = ["normal", "hover", "pressed", "focus"];
 
     private readonly List<Action> _applyRows = [];
     private readonly List<Action> _restoreRows = [];
     private readonly List<Control> _spacers = [];
     private readonly List<Label> _rowLabels = [];
-    private readonly List<StyleBoxFlat> _inputStyles = [];
+    private readonly List<StyleBox> _inputStyles = [];
     private readonly List<Button> _flagFields = [];
 
     private PanelContainer _panel;
@@ -222,6 +223,13 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _flagFields.Add(field);
         UpdateFlagText(field);
+
+        foreach (var state in FlagStates)
+        {
+            var style = (StyleBox)field.GetThemeStylebox(state).Duplicate();
+            _inputStyles.Add(style);
+            field.AddThemeStyleboxOverride(state, style);
+        }
 
         field.Toggled += _ =>
         {
