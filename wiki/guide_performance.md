@@ -1,9 +1,9 @@
 # Performance
 
 **This page covers how to measure what ropes cost, and what each setting of the bundled benchmark changes about that cost.**
-The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its per-step cost, and a runtime profiler (`RopeProfiler`) that the report is built from, so the same measurements are available along with addon if needed.
+The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its per-step cost, and a runtime profiler (`RopeProfiler`) that the report is built from, so a shipped game can take the same measurements without the scene.
 
-The reference runs at the end were taken on single machine and are there to show what the numbers look like, but not to be copied as budgets: every project, build and CPU produces its own.
+The reference runs at the end were taken on a single machine and are there to show what the numbers look like, not to be copied as budgets: every project, build and CPU produces its own.
 
 > [!TIP]
 > The benchmark and the profiler are part of this repository, not of the addon archive - only `addons/verlet_rope_4` ships in the release, so the scene is a demo-side tool that lives next to the demo scenes.
@@ -13,11 +13,11 @@ The reference runs at the end were taken on single machine and are there to show
 ## Contents
 
 1. [What Is Being Measured](#1-what-is-being-measured)
-2. [Running the Benchmark](#3-running-headless)
-3. [Reading the Report](#4-reading-the-report)
-4. [What Each Setting Changes](#5-what-each-setting-changes)
-5. [Reference Runs](#6-reference-runs)
-6. [Turning a Number Into a Budget](#7-turning-a-number-into-a-budget)
+2. [Running the Benchmark](#2-running-the-benchmark)
+3. [Reading the Report](#3-reading-the-report)
+4. [What Each Setting Changes](#4-what-each-setting-changes)
+5. [Reference Runs](#5-reference-runs)
+6. [Turning a Number Into a Budget](#6-turning-a-number-into-a-budget)
 
 ---
 
@@ -25,19 +25,17 @@ The reference runs at the end were taken on single machine and are there to show
 
 The benchmark hangs a field of `VerletRopeSimulated` ropes between two anchors each and steps all of them every physics tick.
 
-**The scene reports a mean performance of configured frames**, it skips initially the first `Warmup` window since the first seconds of a run are slower than the settled state - the field is still hanging into its sag, the shaders are still compiling and the JIT is still busy.
+**The scene reports means over a window of `Frames` frames**, and skips the first `Warmup` windows since a run is slower before it settles - the field is still hanging into its sag, the shaders are still compiling and the JIT is still busy.
 
 Every mean is taken over the window, the percentiles (`p50` and `p95`) come from the same samples, and both are worth measuring to make sure no stutters are present.
 
-That said, the raw numebrs here are not something to reference blindly, you should always check you project and settings, and the actual environment ropes are gonna be used in.
-
-Besides, **the profiler is not free** - every phase is a `Stopwatch` read, which costs a rope a few percent of a step (about 3% on a 20-particle rope). You can see it in the `Other` row  - it 
+**The profiler is not free**: every phase costs a pair of `Stopwatch.GetTimestamp()` calls, a couple of percent of a step spread through the tree and inside the `Other` row.
 
 ---
 
 ## 2. Running the Benchmark
 
-The scene is a regular scene of this project: can be opened in `benchmark/benchmark.tscn` and run as any other scene on it's own,  it is exposes the default settings.
+The scene is a regular scene of this project: it can be opened at `benchmark/benchmark.tscn` and run on its own like any other, and it exposes the default settings.
 
 <img width="880" alt="The benchmark scene running with the settings panel on the left and the report on the right" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_layout.png"/>
 
@@ -55,13 +53,14 @@ godot --path <path-to-repo> --resolution 1920x1080 res://benchmark/benchmark.tsc
 godot --headless --path <path-to-repo> res://benchmark/benchmark.tscn
 ```
 
-The windowed forms keep running until you quit them as in Editor; the `--headless` one prints two reports and ends by itself, see [Running Headless](#3-running-headless).
+The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it prints two reports and ends by itself.
 
 ### In different project
 
 The report is built from `RopeProfiler`, which is global and runtime switchable, so a game can measure the same phases without the benchmark scene:
 
 ```csharp
+using Godot;
 using VerletRope4.Profiling;
 
 public partial class RopeStats : Node
@@ -108,7 +107,7 @@ The switch is off by default, costs almost nothing while it is off, and is globa
 
 A row is only staged when it changes and nothing is written until `Apply` since a rebuild is `Ropes × Preprocess` rope steps and not a free update.
 
-Applying a change starts the warm-up over as well, to make sure the proper info is being shown.
+Applying a change starts the warm-up over as well, so the first report after it does not measure the rebuild.
 
 ---
 
@@ -207,10 +206,10 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 
 The runs below were taken on one machine, so they say how the settings move a number rather than what a rope costs in general:
 
-* **Machine**: Intel Core i5-14600KF, Windows, Godot 4.7.2-stable (.NET), 1080p, 160hz.
-* **Method**: Every run is using `Default` + some described change on top.
+* **Machine**: Intel Core i5-14600KF, Windows, Godot 4.7.2-stable (.NET), 1080p, 160 Hz.
+* **Method**: Every run starts from `Default` with the described change on top.
 
-The field itself is 24 ropes of 20 particles hanging between two anchors 0.6 m apart at 1.5 m height, laid out on a 20x20 rectangle: the loops rest on the ground..
+The field itself is 24 ropes of 20 particles hanging between two anchors 0.6 m apart at 1.5 m height, laid out on a 20 × 20 m rectangle: the loops rest on the ground.
 
 ### Baseline
 
@@ -256,7 +255,7 @@ The first thing the baseline says is that this field is **not** simulation-bound
 
 `Ropes` `100` packs the same rectangle five times as densely, and the cost follows the count: `Field` goes from 2.67 ms to 10.46 ms of the tick (62.8%).
 
-This is also the run where `Frame` stops being flat: the mean is still 6.15 ms, but `p50` 4.53 ms against `p95` 12.88 ms, it is the field's some ms of work landing on some frames and not others.
+This is also the run where `Frame` stops being flat: the mean is still 6.15 ms, but `p50` 4.53 ms against `p95` 12.88 ms - the ticks now cost 10.46 ms, so the frames that carry a tick spike while the rest settle.
 
 ### Dynamic bodies
 
@@ -305,9 +304,9 @@ The remaining four runs look like the baseline in the viewport, and all of their
 A run answers one question: how much of a tick does this field cost. Read it in this order.
 
 1. **`Field`** - is the field run inside the tick at all? The row already compares it against `Engine.PhysicsTicksPerSecond`, so 16.67 ms is one tick at 60 Hz. Past it, the game is losing physics ticks (and lags a lot).
-2. **`Limit`** - how much room is left. It is the same budget read as a rope count, so a field of 40 ropes in a tick that holds 150 has room for nearly four times as many, and it can be increased freely.
-3. **`Split`** - where the tick goes. If `Mesh rebuild` dominates, the cheap wins are the mesh and not the physics: `Mesh` `Ribbon` before `Tube`, `Render` `Physics` before `Process`, and fewer `Particles` before anything on the collision side. If `Simulation` dominates, the pass that grew is in the phase tree, and the setting that owns it is in [What Each Setting Changes](#5-what-each-setting-changes).
-4. **`Step`** - what one rope costs, which is the number to carry into a real scene: the per-rope step times the ropes a tick, plus whatever the rest of the game costs.
+2. **`Limit`** - how much room is left. It is the same budget read as a rope count, so the default field of 24 ropes has room for about six times as many before the tick is full.
+3. **`Split`** - where the tick goes. If `Mesh rebuild` dominates, the cheap wins are the mesh and not the physics: `Mesh` `Ribbon` before `Tube`, `Render` `Physics` before `Process`, and fewer `Particles` before anything on the collision side. If `Simulation` dominates, the pass that grew is in the phase tree, and the setting that owns it is in [What Each Setting Changes](#4-what-each-setting-changes).
+4. **`Step`** - what one rope costs, which is the number to carry into a real scene: the per-rope step times the ropes per tick, plus whatever the rest of the game costs.
 
 A field that is short on room is usually fixed in this order, cheapest change first:
 
@@ -322,7 +321,7 @@ A field that is short on room is usually fixed in this order, cheapest change fi
 
 ---
 
-## Need Help?
+## Need More Help?
 
 If a setting does not move the number you expected, or a run of your own disagrees with the ones here, please open an [issue](https://github.com/Tshmofen/verlet-rope-4/issues) and attach the report the scene printed - it already carries everything needed to reproduce the run.
 
