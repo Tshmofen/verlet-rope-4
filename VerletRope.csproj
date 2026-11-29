@@ -7,6 +7,14 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <GodotBinPath Condition="Exists('$(GodotProjectDir)godot.path')">$([System.IO.File]::ReadAllText('$(GodotProjectDir)godot.path').Trim())</GodotBinPath>
+    <GodotDebugBinPath Condition="'$(GodotBinPath)' != ''">$(GodotBinPath.Replace('_console.exe', '.exe'))</GodotDebugBinPath>
+    <RunCommand Condition="'$(GodotDebugBinPath)' != ''">$(GodotDebugBinPath)</RunCommand>
+    <RunArguments Condition="'$(GodotDebugBinPath)' != ''">--path "$(MSBuildProjectDirectory)"</RunArguments>
+    <RunWorkingDirectory Condition="'$(GodotDebugBinPath)' != ''">$(MSBuildProjectDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+
   <!-- The gdUnit4 toolchain belongs to the editor build alone: `ExportDebug` and `ExportRelease` compile the game
        Godot ships, which must carry neither the test host nor the adapter next to the addon. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">

@@ -5,6 +5,7 @@ using System.Linq;
 using VerletRope4.Data;
 using VerletRope4.Physics.Joints;
 using VerletRope4.Physics.Presets;
+using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Physics;
@@ -218,6 +219,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void StiffRope()
     {
+        using var phase = RopeProfiler.Measure(RopePhase.Stiff);
         for (var iteration = 0; iteration < StiffnessIterations; iteration++)
         {
             for (var i = 0; i < ParticleData.Count - 1; i++)
@@ -264,6 +266,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             return;
         }
 
+        using var phase = RopeProfiler.Measure(RopePhase.DynamicTracking);
         _collisionShape.Size = visuals.Size + Vector3.One * DynamicCollisionTrackingMargin;
         _collisionShapeParameters.Transform = new Transform3D(_collisionShapeParameters.Transform.Basis, RopeMesh.GlobalPosition + visuals.GetCenter());
         _collisionShapeParameters.CollisionMask = DynamicCollisionMask;
@@ -360,6 +363,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void CollideRope()
     {
+        using var phase = RopeProfiler.Measure(RopePhase.Collision);
         var segmentCollisionSlideLength = _restSegmentLength * SlideCollisionStretch;
         var segmentCollisionIgnoreLength = _restSegmentLength * IgnoreCollisionStretch;
 
@@ -412,6 +416,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void SelfCollideRope()
     {
+        using var phase = RopeProfiler.Measure(RopePhase.SelfCollision);
         var collisionRadiusSquared = SelfCollisionRadius * SelfCollisionRadius;
         for (var i = 0; i < ParticleData.Count; i++)
         {
@@ -455,6 +460,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void VerletProcess(float delta)
     {
+        using var phase = RopeProfiler.Measure(RopePhase.Verlet);
         for (var i = 0; i < ParticleData.Count; i++)
         {
             ref var p = ref ParticleData[i];
@@ -472,6 +478,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void ApplyForces()
     {
+        using var phase = RopeProfiler.Measure(RopePhase.Forces);
         var currentTimeChange = Vector3.One * Time.GetTicksMsec() / 1000f;
         for (var i = 0; i < ParticleData.Count; i++)
         {
@@ -502,6 +509,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void ApplyConstraints(float delta)
     {
+        using var phase = RopeProfiler.Measure(RopePhase.Constraints);
         StiffRope();
 
         if (IsSelfColliding)
@@ -612,23 +620,26 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             }
         }
 
-        ref var start = ref ParticleData![0];
-        start.PositionCurrent = StartNode.GetSafeGlobalPosition() ?? GlobalPosition;
-
-        ref var end = ref ParticleData![ParticleData.Count - 1];
-        if (end.IsAttached)
+        using (RopeProfiler.Measure(RopePhase.Total))
         {
-            end.PositionCurrent = EndNode.GetSafeGlobalPosition() ?? end.PositionCurrent;
+            ref var start = ref ParticleData![0];
+            start.PositionCurrent = StartNode.GetSafeGlobalPosition() ?? GlobalPosition;
+
+            ref var end = ref ParticleData![ParticleData.Count - 1];
+            if (end.IsAttached)
+            {
+                end.PositionCurrent = EndNode.GetSafeGlobalPosition() ?? end.PositionCurrent;
+            }
+
+            var simulationDeltaF = (float)_simulationDelta;
+            ApplyForces();
+            VerletProcess(simulationDeltaF);
+            ApplyConstraints(simulationDeltaF);
+            TryDrawRope();
+
+            EmitSignalSimulationStep(_simulationDelta);
+            _simulationDelta = 0;
         }
-
-        var simulationDeltaF = (float)_simulationDelta;
-        ApplyForces();
-        VerletProcess(simulationDeltaF);
-        ApplyConstraints(simulationDeltaF);
-        TryDrawRope();
-
-        EmitSignalSimulationStep(_simulationDelta);
-        _simulationDelta = 0;
 
 #if TOOLS
         UpdateEditorCollision(ParticleData);

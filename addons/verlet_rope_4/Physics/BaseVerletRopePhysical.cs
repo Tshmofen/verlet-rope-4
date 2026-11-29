@@ -2,6 +2,7 @@
 using System;
 using VerletRope4.Data;
 using VerletRope4.Physics.Joints;
+using VerletRope4.Profiling;
 using VerletRope4.Rendering;
 using VerletRope4.Utility;
 
@@ -164,6 +165,7 @@ public abstract partial class BaseVerletRopePhysical : Node3D, ISerializationLis
             return;
         }
 
+        using var phase = RopeProfiler.Measure(RopePhase.Draw);
         RopeMesh.DrawRopeParticles(ParticleData);
         RopeMesh.UpdateRopeVisibility(ParticleData);
         _skipPhysicsRender = !isPhysics;
