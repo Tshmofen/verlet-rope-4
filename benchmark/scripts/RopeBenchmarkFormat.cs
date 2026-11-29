@@ -23,7 +23,7 @@ public static partial class RopeBenchmarkFormat
     private const string ShareColor = "#ffc861";
     private const string TitleColor = "#c4b0ff";
     private const string ValueColor = "#7cd0ff";
-    
+
     [GeneratedRegex(@"\[/?color[^]]*\]", RegexOptions.CultureInvariant)]
     private static partial Regex ColorTag();
 

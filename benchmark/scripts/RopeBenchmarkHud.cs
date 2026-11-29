@@ -326,7 +326,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             RopeBenchmarkFormat.AddRow(
                 lines,
                 "Limit", $"The whole step would fill a {tick:F2} ms tick "
-                +  $"with {RopeBenchmarkFormat.Count((long)(ropes * tick / stepPerTick))} ropes"
+                + $"with {RopeBenchmarkFormat.Count((long)(ropes * tick / stepPerTick))} ropes"
             );
         }
 
@@ -437,7 +437,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         return samples.Sum() / samples.Length;
     }
-    
+
     private static double[] SortedSamples(IEnumerable<double> samples)
     {
         var sorted = samples.ToArray();
