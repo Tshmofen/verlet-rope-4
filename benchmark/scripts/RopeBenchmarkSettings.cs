@@ -9,18 +9,18 @@ namespace VerletRope4.Benchmark;
 /// <summary>  Runtime settings for <see cref="RopeBenchmarkRig"/> and <see cref="RopeBenchmarkHud"/>. </summary>
 public partial class RopeBenchmarkSettings : CanvasLayer
 {
-    private const float LabelWidth = 120.0f;
-    private const float NumberWidth = 80.0f;
-    private const float Padding = 8.0f;
-    private const float PanelWidth = 300.0f;
-    private const int FallbackFontSize = 16;
+    private const int FallbackFontSize = 20;
 
     private readonly List<Action> _applyRows = [];
     private readonly List<Action> _restoreRows = [];
+    private readonly List<Control> _spacers = [];
+    private readonly List<Label> _rowLabels = [];
+    private readonly List<StyleBoxFlat> _inputStyles = [];
 
     private PanelContainer _panel;
-    private ScrollContainer _scroll;
-    private VBoxContainer _rows;
+    private StyleBoxFlat _panelStyle;
+    private VBoxContainer _window;
+    private GridContainer _grid;
     private Button _applyButton;
     private Theme _theme;
     private Viewport _viewport;
@@ -46,14 +46,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         CreateActions();
 
         _viewport = GetViewport();
-        _viewport.SizeChanged += FitPanel;
-        _panel.Resized += ReserveSpace;
-        Callable.From(FitPanel).CallDeferred();
 
         if (NodeUtility.IsHeadless)
         {
             _panel.Visible = false;
         }
+
+        _viewport.SizeChanged += FitPanel;
+        FitPanel();
     }
 
     public override void _Input(InputEvent @event)
@@ -64,11 +64,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _panel.Visible = !_panel.Visible;
+
+        // The panel only takes or gives back the gutter the report centres in, so the window being measured keeps its samples.
         ReserveSpace();
-
-        // Hiding or showing the panel lays it out again, and that cost belongs to no window that gets reported.
-        _hud?.RestartMeasurement();
-
         GetViewport().SetInputAsHandled();
     }
 
@@ -80,7 +78,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _viewport.SizeChanged -= FitPanel;
-        _panel.Resized -= ReserveSpace;
 
         if (_hud != null)
         {
@@ -130,21 +127,25 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void AddSection(string title)
     {
-        if (_rows.GetChildCount() > 0)
+        if (_grid.GetChildCount() > 0)
         {
-            _rows.AddChild(new Control { CustomMinimumSize = new Vector2(0.0f, Padding) });
+            var spacer = new Control();
+            _spacers.Add(spacer);
+            _grid.AddChild(spacer);
+            _grid.AddChild(new Control());
         }
 
-        _rows.AddChild(new Label { Text = title });
+        // The title takes the label column and leaves the control column empty, which is what keeps one grid aligned all the way down.
+        _grid.AddChild(RopeBenchmarkFormat.CreateSectionTitle(title));
+        _grid.AddChild(new Control());
     }
 
     private void AddRow(string label, Control control)
     {
-        var row = new HBoxContainer();
-
-        row.AddChild(new Label { Text = label, CustomMinimumSize = new Vector2(LabelWidth, 0.0f) });
-        row.AddChild(control);
-        _rows.AddChild(row);
+        var title = new Label { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        _rowLabels.Add(title);
+        _grid.AddChild(title);
+        _grid.AddChild(control);
     }
 
     private void AddInt(GodotObject source, string label, string property, Func<int> get, Action<int> set)
@@ -236,10 +237,10 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private SpinBox CreateNumber(GodotObject source, string label, string property, double value, bool isRounded)
     {
         var range = ReadRange(source, property, isRounded);
+        var inputStyle = RopeBenchmarkFormat.CreateInputStyle();
         var spin = new SpinBox
         {
             Name = label,
-            CustomMinimumSize = new Vector2(NumberWidth, 0.0f),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             Rounded = isRounded,
             MinValue = range.Min,
@@ -247,6 +248,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             Step = range.Step
         };
 
+        _inputStyles.Add(inputStyle);
+        spin.GetLineEdit().AddThemeStyleboxOverride("normal", inputStyle);
+        spin.GetLineEdit().AddThemeStyleboxOverride("focus", inputStyle);
         spin.SetValueNoSignal(value);
         spin.ValueChanged += _ => Stage();
 
@@ -259,20 +263,32 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void CreateActions()
     {
-        _applyButton = new Button { Name = "Apply", Text = "Apply", Disabled = true };
-        _applyButton.Pressed += ApplySettings;
-        _rows.AddChild(_applyButton);
-        _rows.AddChild(new HSeparator());
-
+        var footer = new VBoxContainer { Name = "Footer" };
         var actions = new HBoxContainer { Name = "Actions" };
+        var keys = new HBoxContainer { Name = "Keys" };
+
+        _applyButton = new Button
+        {
+            Name = "Apply",
+            Text = "Apply",
+            Disabled = true,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        _applyButton.Pressed += ApplySettings;
+
         actions.AddChild(CreateAction("Rebuild", () => _rig.Regenerate()));
         actions.AddChild(CreateAction("Reset", ResetSettings));
         actions.AddChild(CreateAction("Copy", CopyReport));
-        _rows.AddChild(actions);
 
-        _rows.AddChild(new HSeparator());
-        _rows.AddChild(CreateAction("Quit", () => GetTree().Quit()));
-        _rows.AddChild(new Label { Text = "F1 hides this panel" });
+        keys.AddChild(RopeBenchmarkFormat.CreateHint("F1 settings | F2 report"));
+        keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
+
+        // Outside the scroll container, so the controls that commit the rows are reachable however long the list gets.
+        footer.AddChild(new HSeparator());
+        footer.AddChild(_applyButton);
+        footer.AddChild(actions);
+        footer.AddChild(keys);
+        _window.AddChild(footer);
     }
 
     private void Stage()
@@ -311,9 +327,15 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
     }
 
-    private static Button CreateAction(string text, Action action)
+    private static Button CreateAction(string text, Action action, bool isExpanding = true)
     {
-        var button = new Button { Name = text, Text = text, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var button = new Button { Name = text, Text = text };
+
+        if (isExpanding)
+        {
+            button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        }
+
         button.Pressed += action;
 
         return button;
@@ -325,42 +347,61 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void CreatePanel()
     {
-        var style = RopeBenchmarkFormat.CreatePanelStyle();
-        style.ContentMarginLeft = Padding;
-        style.ContentMarginRight = Padding;
-        style.ContentMarginTop = Padding;
-        style.ContentMarginBottom = Padding;
-
-        _theme = new Theme { DefaultFontSize = FallbackFontSize };
-        _rows = new VBoxContainer { Name = "Rows" };
-        _scroll = new ScrollContainer
+        var scroll = new ScrollContainer
         {
             Name = "Scroll",
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
-        _scroll.AddChild(_rows);
 
-        _panel = new PanelContainer { Name = "Panel", Theme = _theme, CustomMinimumSize = new Vector2(PanelWidth, 0.0f) };
-        _panel.AddThemeStyleboxOverride("panel", style);
-        _panel.AddChild(_scroll);
+        _theme = RopeBenchmarkFormat.CreateTheme(FallbackFontSize);
+        _grid = new GridContainer { Name = "Rows", Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _window = new VBoxContainer { Name = "Window" };
+        _panelStyle = RopeBenchmarkFormat.CreatePanelStyle();
+        _panel = new PanelContainer { Name = "Panel", Theme = _theme };
+
+        scroll.AddChild(_grid);
+        _window.AddChild(RopeBenchmarkFormat.CreateCaption("Settings"));
+        _window.AddChild(scroll);
+        _panel.AddThemeStyleboxOverride("panel", _panelStyle);
+        _panel.AddChild(_window);
+
+        // The window is a fixed box, so its size is taken back to its minimum whenever a font or a label changes that.
+        _panel.MinimumSizeChanged += _panel.ResetSize;
         AddChild(_panel);
     }
 
     private void FitPanel()
     {
-        var viewportSize = GetViewport().GetVisibleRect().Size;
-        var fontSize = _hud?.FontSize ?? FallbackFontSize;
-        var referenceWidth = _hud?.ReferenceWidth ?? (int)viewportSize.X;
+        var viewportSize = _viewport.GetVisibleRect().Size;
+        var (fontSize, margin, padding) = RopeBenchmarkFormat.MeasureWindow(
+            _hud?.FontSize ?? FallbackFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
+        );
 
-        _theme.DefaultFontSize = RopeBenchmarkFormat.ScaleFontSize(fontSize, referenceWidth, viewportSize);
-        _panel.Position = new Vector2(RopeBenchmarkFormat.Margin, RopeBenchmarkFormat.Margin);
+        _theme.DefaultFontSize = fontSize;
+        _panelStyle.SetContentMarginAll(padding);
+        _panel.Position = new Vector2(margin, margin);
+        _panel.CustomMinimumSize = new Vector2(RopeBenchmarkFormat.SettingsWidth(fontSize, padding), RopeBenchmarkFormat.WindowHeight(viewportSize, margin));
+        _grid.AddThemeConstantOverride("h_separation", padding);
+        _grid.AddThemeConstantOverride("v_separation", padding / 2);
 
-        // A scroll container has no height of its own in the direction it scrolls, so it is given the shorter of the rows
-        // and the window, which is when it scrolls rather than drawing the last rows past the edge.
-        var available = Mathf.Max(0.0f, viewportSize.Y - (2 * RopeBenchmarkFormat.Margin) - (2 * Padding));
-        var content = _rows.GetCombinedMinimumSize().Y;
-        _scroll.CustomMinimumSize = new Vector2(0.0f, Mathf.Min(content, available));
+        var labelWidth = new Vector2(RopeBenchmarkFormat.RowLabelWidth(fontSize), 0.0f);
+
+        foreach (var label in _rowLabels)
+        {
+            label.CustomMinimumSize = labelWidth;
+        }
+
+        foreach (var spacer in _spacers)
+        {
+            spacer.CustomMinimumSize = new Vector2(0.0f, 2 * padding);
+        }
+
+        foreach (var inputStyle in _inputStyles)
+        {
+            inputStyle.SetContentMarginAll(padding);
+        }
 
         ReserveSpace();
     }
@@ -373,7 +414,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             return;
         }
 
-        _hud.ReservedLeftWidth = _panel.Visible ? Mathf.Max(PanelWidth, _panel.Size.X) + RopeBenchmarkFormat.Margin : 0.0f;
+        _hud.ReservedLeftWidth = _panel.Visible ? _panel.CustomMinimumSize.X + _panel.Position.X : 0.0f;
     }
 
     #endregion

@@ -207,6 +207,18 @@ public partial class RopeBenchmarkHud : CanvasLayer
         Report();
     }
 
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F2 })
+        {
+            return;
+        }
+
+        // Only the drawing is hidden, so the window keeps measuring and the next report is already on the label.
+        _panel.Visible = !_panel.Visible;
+        GetViewport().SetInputAsHandled();
+    }
+
     public override void _ExitTree()
     {
         _viewport.SizeChanged -= ApplyScale;
@@ -462,7 +474,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void ApplyScale()
     {
-        var margin = RopeBenchmarkFormat.FitToWindow(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size);
+        var margin = RopeBenchmarkFormat.FitReport(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size);
         _panel.Position = new Vector2(_panel.Position.X, margin);
         _panel.CallDeferred(Control.MethodName.ResetSize);
         CenterReport();

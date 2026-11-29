@@ -1,4 +1,5 @@
 ﻿using Godot;
+using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
@@ -13,6 +14,13 @@ public static partial class RopeBenchmarkFormat
     private const int ShareWidth = 7;
     private const int ValueWidth = 8;
     private const float MaxScale = 3.0f;
+
+    // Column budgets rather than content widths, so a window keeps its size when the numbers in it gain a digit.
+    private const int SettingsLabelColumns = 12;
+    private const int ReportColumns = 90;
+    private const int SettingsColumns = 38;
+
+    private static readonly SystemFont ConsoleFont = new() { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] };
 
     private const string CountColor = "#8ce99a";
     private const string EnumColor = "#ffa9c9";
@@ -31,7 +39,13 @@ public static partial class RopeBenchmarkFormat
 
     public static StyleBoxFlat CreatePanelStyle()
     {
-        return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.55f) };
+        return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.75f) };
+    }
+
+    /// <summary> Theme both windows draw with, which is what keeps their captions, titles and controls in step. </summary>
+    public static Theme CreateTheme(int fontSize)
+    {
+        return new Theme { DefaultFont = ConsoleFont, DefaultFontSize = fontSize };
     }
 
     public static RichTextLabel CreateLabel()
@@ -40,16 +54,49 @@ public static partial class RopeBenchmarkFormat
         {
             Name = "Text",
             BbcodeEnabled = true,
-            FitContent = true,
+            FitContent = false,
             ScrollActive = false,
             AutowrapMode = TextServer.AutowrapMode.Off,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
 
-        label.AddThemeFontOverride("normal_font", new SystemFont { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] });
+        label.AddThemeFontOverride("normal_font", ConsoleFont);
         label.AddThemeColorOverride("default_color", Colors.White);
 
         return label;
+    }
+
+    /// <summary> Caption above a window, in the colour the report paints its own headline in. </summary>
+    public static Label CreateCaption(string text)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeColorOverride("font_color", new Color(HeaderColor));
+
+        return label;
+    }
+
+    /// <summary> Title above a group of rows, in the colour the report paints its row titles in. </summary>
+    public static Label CreateSectionTitle(string text)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeColorOverride("font_color", new Color(TitleColor));
+
+        return label;
+    }
+
+    /// <summary> Line the report writes its notes in, used for whatever a window has to say outside its rows. </summary>
+    public static Label CreateHint(string text)
+    {
+        var label = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        label.AddThemeColorOverride("font_color", new Color(NoteColor));
+
+        return label;
+    }
+
+    /// <summary> Input box of a window, dark enough to sit on its background; the window insets it so a value is not on its edge. </summary>
+    public static StyleBoxFlat CreateInputStyle()
+    {
+        return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.35f) };
     }
 
     public static int ScaleFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
@@ -57,42 +104,54 @@ public static partial class RopeBenchmarkFormat
         return Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
     }
 
-    /// <summary> Sizes the font and the panel padding from the window and returns the margin the panel sits at. </summary>
-    public static int FitToWindow(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
+    /// <summary>
+    /// Font size, margin and padding every window draws with. Both windows measure themselves here, so their tops, bottoms
+    /// and text sizes stay in step whatever the viewport is resized to.
+    /// </summary>
+    public static (int FontSize, int Margin, int Padding) MeasureWindow(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
         var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
         var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)fontSize);
-        var padding = margin / 2;
+
+        return (scaledFontSize, margin, margin / 2);
+    }
+
+    /// <summary> Height of a window between the margins, which both windows fill so neither ends where the other does not. </summary>
+    public static float WindowHeight(Vector2 viewportSize, int margin)
+    {
+        return Mathf.Max(0.0f, viewportSize.Y - (2 * margin));
+    }
+
+    /// <summary> Outer width of the settings window, its padding included, which is what its container sizes itself to. </summary>
+    public static float SettingsWidth(int fontSize, int padding)
+    {
+        return TextWidth(SettingsColumns, fontSize) + (2 * padding);
+    }
+
+    /// <summary> Width of the settings label column, which is the same in every row so the controls line up. </summary>
+    public static float RowLabelWidth(int fontSize)
+    {
+        return TextWidth(SettingsLabelColumns, fontSize);
+    }
+
+    /// <summary> Sizes the report window from the shared metrics and returns the margin it sits at. </summary>
+    public static int FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
+        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding));
 
         label.AddThemeFontSizeOverride("normal_font_size", scaledFontSize);
-        style.ContentMarginLeft = padding;
-        style.ContentMarginRight = padding;
-        style.ContentMarginTop = padding;
-        style.ContentMarginBottom = padding;
-        FitHeight(label, viewportSize.Y - (2 * margin) - (2 * padding));
+        label.CustomMinimumSize = new Vector2(TextWidth(ReportColumns, scaledFontSize), innerHeight);
+        label.ScrollActive = label.GetContentHeight() > innerHeight;
+        style.SetContentMarginAll(padding);
 
         return margin;
     }
 
-    /// <summary>
-    /// Takes the height of the text, or the height it is given once that is taller, which is when the label scrolls rather
-    /// than drawing its last rows past the edge of the window.
-    /// </summary>
-    private static void FitHeight(RichTextLabel label, float height)
+    /// <summary> Width of a fixed column count in the shared font, which is how a window gets a width of its own. </summary>
+    private static float TextWidth(int columns, int fontSize)
     {
-        var contentSize = new Vector2(label.GetContentWidth(), label.GetContentHeight());
-        label.CustomMinimumSize = Vector2.Zero;
-        label.FitContent = true;
-        label.ScrollActive = false;
-
-        if (contentSize.Y <= height)
-        {
-            return;
-        }
-
-        label.CustomMinimumSize = new Vector2(contentSize.X, height);
-        label.FitContent = false;
-        label.ScrollActive = true;
+        return ConsoleFont.GetStringSize(new string('0', Mathf.Max(1, columns)), HorizontalAlignment.Left, -1, fontSize).X;
     }
 
     #endregion
