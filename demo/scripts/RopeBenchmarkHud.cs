@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Demo;
@@ -43,16 +44,14 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private int _skippedWindows;
     private bool _isProfiling = true;
 
-    /// <summary> Rig whose field is measured. </summary>
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
 
-    /// <summary> Amount of frames one report averages over. </summary>
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
 
     /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
 
-    /// <summary> Whether a rope step is measured in phases. Turning it off while the scene runs shows what the profiler itself costs. </summary>
+    /// <summary> Turning it off while the scene runs shows what the profiler itself costs. </summary>
     [Export]
     public bool IsProfiling
     {
@@ -64,7 +63,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> Whether every report also goes through <see cref="GD.Print(string)"/>, which is the only way to read a headless run. </summary>
+    /// <summary> Prints every report as well, which is the only way to read a headless run. </summary>
     [Export] public bool IsPrinting { get; set; } = true;
 
     /// <summary> Tick time a report compares the field against, where 16.666 ms is one 60 fps tick. </summary>
@@ -179,7 +178,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             yield break;
         }
 
-        var total = profile.Microseconds(RopePhase.Total);
+        var total = profile.GetMicroseconds(RopePhase.Total);
         var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
         var stepMilliseconds = total * ropes / 1000.0;
         var stepShare = TargetFrameMilliseconds > 0 ? stepMilliseconds / TargetFrameMilliseconds * 100.0 : 0.0;
@@ -191,11 +190,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         yield return $"budget  {ropes} ropes = {stepMilliseconds:F2} ms of a {TargetFrameMilliseconds:F2} ms tick " +
                      $"({stepShare:F1}%)   |   {headroom} ropes fit one tick";
 
-        yield return $"  {"constraints",-14}{profile.Microseconds(RopePhase.Constraints),8:F1} us  stiffness, self-collision, tracking and collision together";
+        yield return $"  {"constraints",-14}{profile.GetMicroseconds(RopePhase.Constraints),8:F1} us  stiffness, self-collision, tracking and collision together";
 
-        foreach (var phase in ReportedPhases.OrderByDescending(phase => profile.Microseconds(phase)))
+        foreach (var phase in ReportedPhases.OrderByDescending(phase => profile.GetMicroseconds(phase)))
         {
-            var microseconds = profile.Microseconds(phase);
+            var microseconds = profile.GetMicroseconds(phase);
             var share = total > 0 ? microseconds / total * 100.0 : 0.0;
             yield return $"  {DescribePhase(phase),-14}{microseconds,8:F1} us  {share,5:F1}%";
         }

@@ -38,7 +38,6 @@ public partial class RopeBenchmarkRig : Node3D
     private int _dynamicBodyCount;
     private float _dynamicBodySize = 0.5f;
 
-    /// <summary> Amount of ropes in the field. </summary>
     [ExportCategory("Field")]
     [Export(PropertyHint.Range, "1,200")] public int RopeCount { get => _ropeCount; set => SetSetting(ref _ropeCount, value); }
 
@@ -57,7 +56,6 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Horizontal distance between the two anchors of one rope, which sets how much slack the hanging length has. </summary>
     [Export(PropertyHint.Range, "0,5,0.1")] public float AnchorGap { get => _anchorGap; set => SetSetting(ref _anchorGap, value); }
 
-    /// <summary> Amount of particles every rope is simulated with. </summary>
     [ExportCategory("Rope")]
     [Export(PropertyHint.Range, "3,100")] public int SimulationParticles { get => _simulationParticles; set => SetSetting(ref _simulationParticles, value); }
 
@@ -67,7 +65,6 @@ public partial class RopeBenchmarkRig : Node3D
     /// </summary>
     [Export(PropertyHint.Range, "0,500")] public int PreprocessIterations { get => _preprocessIterations; set => SetSetting(ref _preprocessIterations, value); }
 
-    /// <summary> Target length of every rope. </summary>
     [Export(PropertyHint.Range, "0.5,20,0.1")] public float RopeLength { get => _ropeLength; set => SetSetting(ref _ropeLength, value); }
 
     /// <summary> Visual width of the rope mesh, which does not affect the simulation. </summary>
@@ -76,13 +73,11 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Ribbon or tube mesh, which is most of what a drawn rope costs. </summary>
     [Export] public RopeMeshType MeshType { get => _meshType; set => SetSetting(ref _meshType, value); }
 
-    /// <summary> Amount of stiffness cycles every step solves the segment lengths with. </summary>
     [Export(PropertyHint.Range, "1,10")] public int StiffnessIterations { get => _stiffnessIterations; set => SetSetting(ref _stiffnessIterations, value); }
 
     /// <summary> How the ropes draw, which decides whether the mesh rebuild is part of the measured step at all. </summary>
     [Export] public RopeRenderMode RenderMode { get => _renderMode; set => SetSetting(ref _renderMode, value); }
 
-    /// <summary> Whether every rope also collides with itself. </summary>
     [ExportCategory("Collision")]
     [Export] public bool IsSelfColliding { get => _isSelfColliding; set => SetSetting(ref _isSelfColliding, value); }
 
@@ -95,27 +90,22 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. </summary>
     [Export(PropertyHint.Range, "0,40")] public int DynamicBodyCount { get => _dynamicBodyCount; set => SetSetting(ref _dynamicBodyCount, value); }
 
-    /// <summary> Edge length of a box dropped for the ropes to track. </summary>
     [Export(PropertyHint.Range, "0.1,3,0.1")] public float DynamicBodySize { get => _dynamicBodySize; set => SetSetting(ref _dynamicBodySize, value); }
 
-    /// <summary> Amount of ropes the field currently holds, which is what a reported measurement is about. </summary>
     public int BuiltRopeCount => _ropes.Count;
 
-    /// <summary> Returns the layout the field was built in, phrased as a report quotes it. </summary>
     public string DescribeField()
     {
         return $"{BuiltRopeCount} ropes x {SimulationParticles} particles | anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | " +
                $"{DynamicBodyCount} dynamic bodies";
     }
 
-    /// <summary> Returns the rope and collision settings the field was built from, phrased as a report quotes them. </summary>
     public string DescribeSimulation()
     {
         return $"{MeshType} mesh | {RenderMode} | {CollisionBehavior}/{CollisionType} | self {(IsSelfColliding ? "on" : "off")} | " +
                $"stiffness x{StiffnessIterations}";
     }
 
-    /// <summary> Rebuilds the field for the current settings, which is also what the first frame does. </summary>
     public void Regenerate()
     {
         _isRegenerateQueued = false;

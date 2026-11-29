@@ -5,6 +5,7 @@ using System.Linq;
 using VerletRope4.Data;
 using VerletRope4.Physics.Joints;
 using VerletRope4.Physics.Presets;
+using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Physics;
