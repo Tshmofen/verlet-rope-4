@@ -10,7 +10,7 @@ public readonly struct RopeProfile
     public static RopeProfile Empty { get; } = new(0, [], []);
 
     private readonly Dictionary<RopePhase, double> _microsecondsPerStep;
-    
+
     internal RopeProfile(long steps, Dictionary<RopePhase, double> microsecondsPerStep, double[] stepMicroseconds)
     {
         Steps = steps;

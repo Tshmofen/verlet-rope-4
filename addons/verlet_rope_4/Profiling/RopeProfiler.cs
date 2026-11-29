@@ -22,14 +22,6 @@ public static class RopeProfiler
     private static int _openSteps;
     private static bool _isEnabled;
 
-    static RopeProfiler()
-    {
-        foreach (var phase in Phases)
-        {
-            ElapsedTicks[phase] = 0;
-        }
-    }
-
     /// <summary> Whether phases are measured. Changing it drops whatever was accumulated and not yet taken. </summary>
     public static bool IsEnabled
     {
@@ -78,7 +70,7 @@ public static class RopeProfiler
 
         foreach (var phase in Phases)
         {
-            microsecondsPerStep[phase] = ElapsedTicks[phase] * ticksToMicroseconds / _steps;
+            microsecondsPerStep[phase] = ElapsedTicks.GetValueOrDefault(phase) * ticksToMicroseconds / _steps;
         }
 
         for (var i = 0; i < stepMicroseconds.Length; i++)
@@ -95,7 +87,7 @@ public static class RopeProfiler
     internal static void End(RopePhase phase, long startedAt)
     {
         var elapsed = Stopwatch.GetTimestamp() - startedAt;
-        ElapsedTicks[phase] += elapsed;
+        ElapsedTicks[phase] = ElapsedTicks.GetValueOrDefault(phase) + elapsed;
 
         if (phase is not RopePhase.Total)
         {
@@ -113,11 +105,7 @@ public static class RopeProfiler
     /// <summary> Drops whatever was accumulated and not yet taken. </summary>
     internal static void Reset()
     {
-        foreach (var phase in Phases)
-        {
-            ElapsedTicks[phase] = 0;
-        }
-
+        ElapsedTicks.Clear();
         _steps = 0;
         _sampleIndex = 0;
         _openSteps = 0;
