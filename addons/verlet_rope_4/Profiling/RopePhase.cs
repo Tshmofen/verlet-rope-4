@@ -28,8 +28,5 @@ public enum RopePhase
     Collision,
 
     /// <summary> The mesh rebuild and its visibility update, measured only where the step itself draws. </summary>
-    Draw,
-
-    /// <summary> Amount of phases, which is not a phase itself. </summary>
-    Count
+    Draw
 }

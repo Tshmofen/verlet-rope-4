@@ -218,6 +218,7 @@ public partial class RopeBenchmarkRig : Node3D
 
     #region Utility
 
+    // ReSharper disable once RedundantAssignment
     private void SetSetting<T>(ref T setting, T value)
     {
         setting = value;

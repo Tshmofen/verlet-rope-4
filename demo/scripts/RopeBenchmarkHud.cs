@@ -128,7 +128,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void Report()
     {
         var profile = RopeProfiler.TakeSnapshot();
-        var allocatedPerFrame = (GC.GetTotalAllocatedBytes(false) - _allocatedAtWindowStart) / (double)SampleFrames;
+        var allocatedPerFrame = (GC.GetTotalAllocatedBytes() - _allocatedAtWindowStart) / (double)SampleFrames;
         var physicsPerTick = Mean(_physicsSamples);
         var physicsShare = TargetFrameMilliseconds > 0 ? physicsPerTick / TargetFrameMilliseconds * 100.0 : 0.0;
 
@@ -194,7 +194,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var meshRebuild = profile.GetMicroseconds(RopePhase.Draw);
         var simulation = constraints + forces + verlet;
 
-        // Whatever the phases leave unattributed: the attachment writes, the step signal and the loop around them.
+        // Whatever the phases leave unattributed: the attachment writes, the step signal and the surrounding loop.
         var other = Math.Max(0.0, total - simulation - meshRebuild);
         var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
         var tick = (double)TargetFrameMilliseconds;
@@ -287,7 +287,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _frameSamples.Clear();
         _physicsSamples.Clear();
         _ticksInWindow = 0;
-        _allocatedAtWindowStart = GC.GetTotalAllocatedBytes(false);
+        _allocatedAtWindowStart = GC.GetTotalAllocatedBytes();
 
         // A window that is not reported drops its steps with it, so one report covers one window of every number it prints.
         RopeProfiler.TakeSnapshot();

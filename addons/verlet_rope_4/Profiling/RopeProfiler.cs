@@ -8,7 +8,8 @@ public static class RopeProfiler
     /// <summary> Amount of step totals kept for a spread, which bounds what a snapshot carries. </summary>
     public const int StepCapacity = 4096;
 
-    private static readonly long[] ElapsedTicks = new long[(int)RopePhase.Count];
+    private static readonly int PhaseCount = Enum.GetValues<RopePhase>().Length;
+    private static readonly long[] ElapsedTicks = new long[PhaseCount];
     private static readonly long[] StepTicks = new long[StepCapacity];
 
     private static long _steps;
@@ -40,11 +41,6 @@ public static class RopeProfiler
     /// </summary>
     public static RopePhaseScope Measure(RopePhase phase)
     {
-        if ((uint)phase >= (uint)RopePhase.Count)
-        {
-            throw new ArgumentOutOfRangeException(nameof(phase), phase, "Not a phase, use one below RopePhase.Count.");
-        }
-
         var isStep = phase is RopePhase.Total;
         var isMeasuring = _isEnabled && (isStep || _openSteps > 0);
 
@@ -65,7 +61,7 @@ public static class RopeProfiler
             return RopeProfile.Empty;
         }
 
-        var microsecondsPerStep = new double[(int)RopePhase.Count];
+        var microsecondsPerStep = new double[PhaseCount];
         var stepMicroseconds = new double[_sampleCount];
         var ticksToMicroseconds = 1_000_000.0 / Stopwatch.Frequency;
 
@@ -114,7 +110,5 @@ public static class RopeProfiler
         _steps = 0;
         _sampleCount = 0;
         _sampleIndex = 0;
-
-        // A step open across the reset still closes its own count, so the open counter is left alone here.
     }
 }
