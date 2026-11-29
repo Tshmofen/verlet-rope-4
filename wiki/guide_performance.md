@@ -159,14 +159,14 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 
 ### Field
 
-| Row       | How it works                                                                                                                                                            | Where it shows                                                                           |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `Ropes`   | Amount of ropes in the field. The rectangle is shared, so more ropes pack the same area more densely.                                                                   | `Ropes`, and every number that follows. `Limit` is the same budget read as a rope count. |
-| `Width`   | Width of the rectangle the field is spread over, along `X`.                                                                                                             | `Ropes` only - the layout costs nothing.                                                 |
-| `Depth`   | Depth of the same rectangle, along `Z`.                                                                                                                                 | `Ropes` only.                                                                            |
-| `Padding` | Inset the field keeps from the edges of that rectangle.                                                                                                                 | `Ropes` only.                                                                            |
-| `Anchors` | Height both anchors of every rope sit at. The default 3 m rope sags about 1.45 m below them, so 1.5 rests the loops on the ground and anything from 3 lifts them clear. | `Ropes`, and how much of a rope collides with the ground or the boxes.                   |
-| `Gap`     | Horizontal distance between the two anchors of one rope, which sets how much slack the hanging length has.                                                              | `Ropes`, and the contacts a rope finds.                                                  |
+| Row       | How it works                                                                                                                                                                              | Where it shows                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `Ropes`   | Amount of ropes in the field. The rectangle is shared, so more ropes pack the same area more densely.                                                                                     | `Ropes`, and every number that follows. `Limit` is the same budget read as a rope count. |
+| `Width`   | Width of the rectangle the field is spread over, along `X`.                                                                                                                               | `Ropes` only - the layout costs nothing.                                                 |
+| `Depth`   | Depth of the same rectangle, along `Z`.                                                                                                                                                   | `Ropes` only.                                                                            |
+| `Padding` | Inset the field keeps from the edges of that rectangle.                                                                                                                                   | `Ropes` only.                                                                            |
+| `Anchors` | Height both anchors of every rope sit at. The default `3 m` rope sags about `1.45 m` below them, so `1.5` rests the loops on the ground and anything from `3` lifts them clear.           | `Ropes`, and how much of a rope collides with the ground or the boxes.                   |
+| `Gap`     | Horizontal distance between the two anchors of one rope, which sets how much slack the hanging length has.                                                                                | `Ropes`, and the contacts a rope finds.                                                  |
 
 ### Rope
 
@@ -206,10 +206,10 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 
 The runs below were taken on one machine, so they say how the settings move a number rather than what a rope costs in general:
 
-* **Machine**: Intel Core i5-14600KF, Windows, Godot 4.7.2-stable (.NET), 1080p, 160 Hz.
+* **Machine**: Intel Core i5-14600KF, Windows, Godot `4.7.2-stable` (.NET), `1080p`, `160 Hz`.
 * **Method**: Every run starts from `Default` with the described change on top.
 
-The field itself is 24 ropes of 20 particles hanging between two anchors 0.6 m apart at 1.5 m height, laid out on a 20 × 20 m rectangle: the loops rest on the ground.
+The field itself is `24` ropes of `20` particles hanging between two anchors `0.6 m` apart at `1.5 m` height, laid out on a `20 × 20 m` rectangle: the loops rest on the ground.
 
 ### Baseline
 
@@ -245,57 +245,57 @@ Limit   The whole step would fill a 16.67 ms tick with 150 ropes
   Other               2.0   1.9%   Attachments, the step signal and the profiler
 ```
 
-The first thing the baseline says is that this field is **not** simulation-bound: 83% of a step is the mesh rebuild, and the constraint solve that makes the rope a rope is 13% of it.
+The first thing the baseline says is that this field is **not** simulation-bound: `83%` of a step is the mesh rebuild, and the constraint solve that makes the rope a rope is `13%` of it.
 
-`Frame` sits at the display rate because a whole tick of this field is 2.67 ms of a 16.67 ms budget, and the `45 ticks per 120 frames` beside it is the same fact seen from the other side: the window counted 120 frames at 160 fps, which is 0.75 s and therefore 45 physics ticks.
+`Frame` sits at the display rate because a whole tick of this field is `2.67 ms` of a `16.67 ms` budget, and the `45 ticks per 120 frames` beside it is the same fact seen from the other side: the window counted `120` frames at `160 fps`, which is `0.75 s` and therefore `45` physics ticks.
 
 ### A denser field
 
 <img width="880" alt="One hundred ropes filling the same twenty by twenty field" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_dense_field.png"/>
 
-`Ropes` `100` packs the same rectangle five times as densely, and the cost follows the count: `Field` goes from 2.67 ms to 10.46 ms of the tick (62.8%).
+`Ropes` `100` packs the same rectangle five times as densely, and the cost follows the count: `Field` goes from `2.67 ms` to `10.46 ms` of the tick (`62.8%`).
 
-This is also the run where `Frame` stops being flat: the mean is still 6.15 ms, but `p50` 4.53 ms against `p95` 12.88 ms - the ticks now cost 10.46 ms, so the frames that carry a tick spike while the rest settle.
+This is also the run where `Frame` stops being flat: the mean is still `6.15 ms`, but `p50` `4.53 ms` against `p95` `12.88 ms` - the ticks now cost `10.46 ms`, so the frames that carry a tick spike while the rest settle.
 
 ### Dynamic bodies
 
 <img width="880" alt="The same field with red boxes dropped under the ropes" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_dynamic_bodies.png"/>
 
-`Box count` `40` drops boxes under the ropes, and `Type` `All` makes each rope track them: `Tracking` appears at 15.1 us a step, `Collision` goes from 10.0 us to 41.0 us, and the simulation part of the step goes from 16.6 us to 63.0 us - close to four times the simulation cost for the same field.
+`Box count` `40` drops boxes under the ropes, and `Type` `All` makes each rope track them: `Tracking` appears at `15.1 us` a step, `Collision` goes from `10.0 us` to `41.0 us`, and the simulation part of the step goes from `16.6 us` to `63.0 us` - close to four times the simulation cost for the same field.
 
-The phase tree says where the extra went and `Field` says how much: the rebuild did not move at all, so the tick grows from 2.67 ms to 3.93 ms.
+The phase tree says where the extra went and `Field` says how much: the rebuild did not move at all, so the tick grows from `2.67 ms` to `3.93 ms`.
 
 ### Self-collision
 
 <img width="880" alt="The field with self-collision on, where every loop is pushed open into a wide U" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_self_collision.png"/>
 
-`Self collide` `On` with a `Radius` of `0.3` costs 3.6 us a step here (`Self-collision`), one of the smaller rows in the tree and the one that changes the rope the most: the loops that hung as narrow V shapes are pushed open into wide U shapes, and their bottoms lift off the ground.
+`Self collide` `On` with a `Radius` of `0.3` costs `3.6 us` a step here (`Self-collision`), one of the smaller rows in the tree and the one that changes the rope the most: the loops that hung as narrow V shapes are pushed open into wide U shapes, and their bottoms lift off the ground.
 
-That pass compares the particles of one rope with each other, so its cost grows with the square of the particle count: barely visible at 20 particles, but this is the row to watch at really smooth ropes, where many more pairs find each other.
+That pass compares the particles of one rope with each other, so its cost grows with the square of the particle count: barely visible at `20` particles, but this is the row to watch at really smooth ropes, where many more pairs find each other.
 
 ### The runs whose picture does not change
 
 The remaining four runs look like the baseline in the viewport, and all of their difference is in the numbers:
 
-| Run             | What changed                   | What the report says                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Process drawing | `Render` `Process`             | `Mesh rebuild` reads 0.0 us and `Step` drops from 108.7 us to 18.0 us, but the rebuild did not disappear: it moved to the process frame, which runs faster than the physics tick, so it now happens about 2.7 times as often. `Alloc` goes from 6.0 to 8.1 kB/frame, since every rebuild allocates its arrays, and `Frame` stays at 6.25 ms only because the frame still has room for them. |
-| More particles  | `Particles` `60`               | `Step` 297.4 us against 108.7 us, of which `Mesh rebuild` is 246.0 us, the rebuild expectedly scales with the particle count.                                                                                                                                                                                                                                                               |
-| Collisions off  | `Collision` `None`             | `Collision` and `Tracking` read `n/a`, the simulation part of the step drops from 16.6 us to 6.3 us, and the rebuild is untouched at 90.5 us.                                                                                                                                                                                                                                               |
-| Tube mesh       | `Mesh` `Tube` and `Passes` `4` | `Mesh rebuild` 173.6 us against 90.0 us, and `Stiffness` 7.6 us against 4.0 us: a tube costs about twice a ribbon, and four stiffness passes cost about twice.                                                                                                                                                                                                                              |
+| Run             | What changed                   | What the report says                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Process drawing | `Render` `Process`             | `Mesh rebuild` reads `0.0 us` and `Step` drops from `108.7 us` to `18.0 us`, but the rebuild did not disappear: it moved to the process frame, which runs faster than the physics tick, so it now happens about `2.7` times as often. `Alloc` goes from `6.0 kB/frame` to `8.1 kB/frame`, since every rebuild allocates its arrays, and `Frame` stays at `6.25 ms` only because the frame still has room for them. |
+| More particles  | `Particles` `60`               | `Step` `297.4 us` against `108.7 us`, of which `Mesh rebuild` is `246.0 us`, the rebuild expectedly scales with the particle count.                                                                                                                                                                                                                                                                                |
+| Collisions off  | `Collision` `None`             | `Collision` and `Tracking` read `n/a`, the simulation part of the step drops from `16.6 us` to `6.3 us`, and the rebuild is untouched at `90.5 us`.                                                                                                                                                                                                                                                                |
+| Tube mesh       | `Mesh` `Tube` and `Passes` `4` | `Mesh rebuild` `173.6 us` against `90.0 us`, and `Stiffness` `7.6 us` against `4.0 us`: a tube costs about twice a ribbon, and four stiffness passes cost about twice.                                                                                                                                                                                                                                             |
 
 ### All runs at a glance
 
-| Run                            | Step     | Rebuild  | Simulation | `Field`          | `Alloc`       | `Limit`   |
-| ------------------------------ | -------- | -------- | ---------- | ---------------- | ------------- | --------- |
-| Baseline                       | 108.7 us | 90.0 us  | 16.6 us    | 2.67 ms (16.0%)  | 6.0 kB/frame  | 150 ropes |
-| `Render` `Process`             | 18.0 us  | 0.0 us   | 16.2 us    | 0.43 ms (2.6%)   | 8.1 kB/frame  | 923 ropes |
-| `Ropes` `100`                  | 104.6 us | 86.7 us  | 16.2 us    | 10.46 ms (62.8%) | 24.4 kB/frame | 159 ropes |
-| `Particles` `60`               | 297.4 us | 246.0 us | 49.1 us    | 7.30 ms (43.8%)  | 14.6 kB/frame | 54 ropes  |
-| `Collision` `None`             | 98.8 us  | 90.5 us  | 6.3 us     | 2.37 ms (14.2%)  | 5.6 kB/frame  | 168 ropes |
-| `Box count` `40`, `All`        | 163.7 us | 98.6 us  | 63.0 us    | 3.93 ms (23.6%)  | 16.4 kB/frame | 101 ropes |
-| `Self collide`, `Radius` `0.3` | 114.7 us | 92.2 us  | 20.5 us    | 2.75 ms (16.5%)  | 5.9 kB/frame  | 145 ropes |
-| `Mesh` `Tube`, `Passes` `4`    | 196.3 us | 173.6 us | 20.6 us    | 4.71 ms (28.3%)  | 10.3 kB/frame | 84 ropes  |
+| Run                            | Step       | Rebuild    | Simulation | `Field`               | `Alloc`         | `Limit`         |
+| ------------------------------ | ---------- | ---------- | ---------- | --------------------- | --------------- | --------------- |
+| Baseline                       | `108.7 us` | `90.0 us`  | `16.6 us`  | `2.67 ms` (`16.0%`)   | `6.0 kB/frame`  | `150` ropes     |
+| `Render` `Process`             | `18.0 us`  | `0.0 us`   | `16.2 us`  | `0.43 ms` (`2.6%`)    | `8.1 kB/frame`  | `923` ropes     |
+| `Ropes` `100`                  | `104.6 us` | `86.7 us`  | `16.2 us`  | `10.46 ms` (`62.8%`)  | `24.4 kB/frame` | `159` ropes     |
+| `Particles` `60`               | `297.4 us` | `246.0 us` | `49.1 us`  | `7.30 ms` (`43.8%`)   | `14.6 kB/frame` | `54` ropes      |
+| `Collision` `None`             | `98.8 us`  | `90.5 us`  | `6.3 us`   | `2.37 ms` (`14.2%`)   | `5.6 kB/frame`  | `168` ropes     |
+| `Box count` `40`, `All`        | `163.7 us` | `98.6 us`  | `63.0 us`  | `3.93 ms` (`23.6%`)   | `16.4 kB/frame` | `101` ropes     |
+| `Self collide`, `Radius` `0.3` | `114.7 us` | `92.2 us`  | `20.5 us`  | `2.75 ms` (`16.5%`)   | `5.9 kB/frame`  | `145` ropes     |
+| `Mesh` `Tube`, `Passes` `4`    | `196.3 us` | `173.6 us` | `20.6 us`  | `4.71 ms` (`28.3%`)   | `10.3 kB/frame` | `84` ropes      |
 
 ---
 
@@ -303,8 +303,8 @@ The remaining four runs look like the baseline in the viewport, and all of their
 
 A run answers one question: how much of a tick does this field cost. Read it in this order.
 
-1. **`Field`** - is the field run inside the tick at all? The row already compares it against `Engine.PhysicsTicksPerSecond`, so 16.67 ms is one tick at 60 Hz. Past it, the game is losing physics ticks (and lags a lot).
-2. **`Limit`** - how much room is left. It is the same budget read as a rope count, so the default field of 24 ropes has room for about six times as many before the tick is full.
+1. **`Field`** - is the field run inside the tick at all? The row already compares it against `Engine.PhysicsTicksPerSecond`, so `16.67 ms` is one tick at `60 Hz`. Past it, the game is losing physics ticks (and lags a lot).
+2. **`Limit`** - how much room is left. It is the same budget read as a rope count, so the default field of `24` ropes has room for about six times as many before the tick is full.
 3. **`Split`** - where the tick goes. If `Mesh rebuild` dominates, the cheap wins are the mesh and not the physics: `Mesh` `Ribbon` before `Tube`, `Render` `Physics` before `Process`, and fewer `Particles` before anything on the collision side. If `Simulation` dominates, the pass that grew is in the phase tree, and the setting that owns it is in [What Each Setting Changes](#4-what-each-setting-changes).
 4. **`Step`** - what one rope costs, which is the number to carry into a real scene: the per-rope step times the ropes per tick, plus whatever the rest of the game costs.
 
