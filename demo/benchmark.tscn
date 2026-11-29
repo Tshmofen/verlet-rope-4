@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" uid="uid://iaa1x6odyogo" path="res://demo/examples/example_environment.tscn" id="1_env"]
+[ext_resource type="Script" uid="uid://s24gqy4nusqp" path="res://demo/scripts/RopeBenchmarkRig.cs" id="2_rig"]
+[ext_resource type="Script" uid="uid://dmuvk2uv8tcl" path="res://demo/scripts/RopeBenchmarkHud.cs" id="3_hud"]
+
+[node name="RopeBenchmark" type="Node3D"]
+
+[node name="Environment" parent="." instance=ExtResource("1_env")]
+
+[node name="Camera3D" type="Camera3D" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 0.9759, -0.2182, 0, 0.2182, 0.9759, 0, 3, 8)
+current = true
+
+[node name="Ropes" type="Node3D" parent="."]
+script = ExtResource("2_rig")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("3_hud")
+RigPath = NodePath("../Ropes")

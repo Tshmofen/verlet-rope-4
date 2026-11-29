@@ -164,6 +164,7 @@ public abstract partial class BaseVerletRopePhysical : Node3D, ISerializationLis
             return;
         }
 
+        using var phase = RopeProfiler.Measure(RopePhase.Draw);
         RopeMesh.DrawRopeParticles(ParticleData);
         RopeMesh.UpdateRopeVisibility(ParticleData);
         _skipPhysicsRender = !isPhysics;
