@@ -27,7 +27,7 @@ public enum RopePhase
     /// <summary> The raycasts against the static and the tracked dynamic bodies. </summary>
     Collision,
 
-    /// <summary> The mesh rebuild and its visibility update, including a rebuild a `_Process` sync draws. </summary>
+    /// <summary> The mesh rebuild and its visibility update, measured only where the step itself draws. </summary>
     Draw,
 
     /// <summary> Amount of phases, which is not a phase itself. </summary>

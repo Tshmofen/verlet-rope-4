@@ -641,8 +641,6 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             _simulationDelta = 0;
         }
 
-        RopeProfiler.StepCompleted();
-
 #if TOOLS
         UpdateEditorCollision(ParticleData);
         UpdateGizmos();
