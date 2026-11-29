@@ -25,4 +25,6 @@ TestResults/
 # Machine-local Godot install the test run starts the engine with, see test/README.md
 godot.path
 
+# Local temp data
 .local-docs/
+.temp/
