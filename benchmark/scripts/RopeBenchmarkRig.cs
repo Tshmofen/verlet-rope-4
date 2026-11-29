@@ -4,7 +4,7 @@ using System.Linq;
 using VerletRope4.Data;
 using VerletRope4.Physics;
 
-namespace VerletRope4.Demo;
+namespace VerletRope4.Benchmark;
 
 /// <summary>
 /// Builds the field of ropes the benchmark scene measures. Every setting rebuilds the field when it is written, so the

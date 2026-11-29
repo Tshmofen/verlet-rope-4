@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://dhcxqp4qg8nej"]
 
 [ext_resource type="PackedScene" uid="uid://iaa1x6odyogo" path="res://demo/examples/example_environment.tscn" id="1_env"]
-[ext_resource type="Script" uid="uid://s24gqy4nusqp" path="res://demo/scripts/RopeBenchmarkRig.cs" id="2_rig"]
-[ext_resource type="Script" uid="uid://dmuvk2uv8tcl" path="res://demo/scripts/RopeBenchmarkHud.cs" id="3_hud"]
+[ext_resource type="Script" uid="uid://s24gqy4nusqp" path="res://benchmark/scripts/RopeBenchmarkRig.cs" id="2_rig"]
+[ext_resource type="Script" uid="uid://dmuvk2uv8tcl" path="res://benchmark/scripts/RopeBenchmarkHud.cs" id="3_hud"]
 
 [node name="RopeBenchmark" type="Node3D" unique_id=886556654]
 

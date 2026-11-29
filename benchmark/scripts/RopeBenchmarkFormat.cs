@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace VerletRope4.Demo;
+namespace VerletRope4.Benchmark;
 
 public static class RopeBenchmarkFormat
 {
@@ -13,7 +13,7 @@ public static class RopeBenchmarkFormat
     private const int ShareWidth = 7;
     private const int ValueWidth = 8;
     private const float MaxScale = 3.0f;
-    
+
     private const string CountColor = "#8ce99a";
     private const string EnumColor = "#ffa9c9";
     private const string HeaderColor = "#7d8792";
@@ -31,12 +31,12 @@ public static class RopeBenchmarkFormat
     ];
 
     #region Window
-    
+
     public static StyleBoxFlat CreatePanelStyle()
     {
         return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.55f) };
     }
-    
+
     public static RichTextLabel CreateLabel()
     {
         var label = new RichTextLabel
@@ -107,32 +107,32 @@ public static class RopeBenchmarkFormat
     #endregion
 
     #region Marks
-    
+
     public static string Header(string text)
     {
         return Mark(text, HeaderColor);
     }
-    
+
     public static string Title(string text)
     {
         return Mark(text, TitleColor);
     }
-    
+
     public static string Choice(string text)
     {
         return Mark(text, EnumColor);
     }
-    
+
     public static string Value(double value, string format)
     {
         return Mark(value.ToString(format));
     }
-    
+
     public static string Count(long value)
     {
         return Mark(value.ToString(), CountColor);
     }
-    
+
     public static string Share(double value, double total)
     {
         return Mark(FormatShare(value, total), ShareColor);
@@ -141,12 +141,12 @@ public static class RopeBenchmarkFormat
     #endregion
 
     #region Utility
-    
+
     private static string Cell(string text, int width, string color)
     {
         return Mark(text.PadLeft(width), color);
     }
-    
+
     private static string Title(string text, int width)
     {
         return Mark(text.PadRight(width), TitleColor);
@@ -156,13 +156,13 @@ public static class RopeBenchmarkFormat
     {
         return $"[color={color}]{text}[/color]";
     }
-    
+
     private static string FormatShare(double value, double total)
     {
         var share = total > 0.0 ? value / total * 100.0 : 0.0;
         return $"{share:F1}%";
     }
-    
+
     private static string Unmark(string line)
     {
         line = MarkedColors.Aggregate(line, (current, color) => current.Replace($"[color={color}]", string.Empty));

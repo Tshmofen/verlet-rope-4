@@ -5,9 +5,8 @@ using System.Linq;
 using VerletRope4.Data;
 using VerletRope4.Profiling;
 using VerletRope4.Utility;
-using static VerletRope4.Demo.RopeBenchmarkFormat;
 
-namespace VerletRope4.Demo;
+namespace VerletRope4.Benchmark;
 
 /// <summary>
 /// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and
@@ -53,7 +52,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
-    
+
     [Export]
     public bool IsProfiling
     {
@@ -114,7 +113,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     public override void _Process(double delta)
     {
         var physicsFrames = Engine.GetPhysicsFrames();
-        
+
         if (_rig != null && _rig.Generation != _generation)
         {
             _generation = _rig.Generation;
@@ -168,33 +167,33 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var lines = new List<(string Plain, string Rich)>();
 
         AddHeader(lines);
-        AddText(lines, string.Empty);
-        AddRow(lines, "Frame", $"{Value(mean, "F2")} ms mean | p95 {Value(Percentile(_frameSamples, 0.95), "F2")} ms | " +
-                                $"{Value(mean > 0.0 ? 1000.0 / mean : 0.0, "F0")} fps | {Value(allocatedPerFrame / 1024.0, "F1")} kB/frame");
-        AddText(lines, string.Empty);
+        RopeBenchmarkFormat.AddText(lines, string.Empty);
+        RopeBenchmarkFormat.AddRow(lines, "Frame", $"{RopeBenchmarkFormat.Value(mean, "F2")} ms mean | p95 {RopeBenchmarkFormat.Value(Percentile(_frameSamples, 0.95), "F2")} ms | " +
+                                                   $"{RopeBenchmarkFormat.Value(mean > 0.0 ? 1000.0 / mean : 0.0, "F0")} fps | {RopeBenchmarkFormat.Value(allocatedPerFrame / 1024.0, "F1")} kB/frame");
+        RopeBenchmarkFormat.AddText(lines, string.Empty);
 
         if (_rig == null)
         {
-            AddText(lines, "No rig connected, set `RigPath` to the node holding the ropes.");
+            RopeBenchmarkFormat.AddText(lines, "No rig connected, set `RigPath` to the node holding the ropes.");
         }
         else
         {
-            AddRow(lines, "Ropes", _rig.DescribeField());
-            AddRow(lines, "Setup", DescribeSetup());
+            RopeBenchmarkFormat.AddRow(lines, "Ropes", _rig.DescribeField());
+            RopeBenchmarkFormat.AddRow(lines, "Setup", DescribeSetup());
         }
 
-        AddText(lines, string.Empty);
-        AddRow(lines, "Field", RopeProfiler.IsEnabled && profile.Steps > 0
-            ? $"{Value(fieldPerTick, "F2")} ms of a {TargetFrameMilliseconds:F2} ms tick ({Share(fieldPerTick, TargetFrameMilliseconds)}) | " +
-              $"{Count(_ticksInWindow)} ticks per {SampleFrames} frames"
-            : $"Nothing measured in this window | {Count(_ticksInWindow)} ticks per {SampleFrames} frames");
+        RopeBenchmarkFormat.AddText(lines, string.Empty);
+        RopeBenchmarkFormat.AddRow(lines, "Field", RopeProfiler.IsEnabled && profile.Steps > 0
+            ? $"{RopeBenchmarkFormat.Value(fieldPerTick, "F2")} ms of a {TargetFrameMilliseconds:F2} ms tick ({RopeBenchmarkFormat.Share(fieldPerTick, TargetFrameMilliseconds)}) | " +
+              $"{RopeBenchmarkFormat.Count(_ticksInWindow)} ticks per {SampleFrames} frames"
+            : $"Nothing measured in this window | {RopeBenchmarkFormat.Count(_ticksInWindow)} ticks per {SampleFrames} frames");
         AddRopeStep(lines, profile, stepsPerTick);
 
         if (IsPrinting)
         {
             GD.Print(string.Join("\n", lines.Select(line => line.Plain)));
         }
-        
+
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         _panel.CallDeferred(Control.MethodName.ResetSize);
 
@@ -206,15 +205,15 @@ public partial class RopeBenchmarkHud : CanvasLayer
             GetTree().Quit();
         }
     }
-    
+
     private void ShowPlaceholder()
     {
         var windows = WarmupWindows + 1;
         var lines = new List<(string Plain, string Rich)>();
 
         AddHeader(lines);
-        AddText(lines, string.Empty);
-        AddRow(lines, "Status", $"Measuring, the first report lands after {(long)windows * SampleFrames} frames");
+        RopeBenchmarkFormat.AddText(lines, string.Empty);
+        RopeBenchmarkFormat.AddRow(lines, "Status", $"Measuring, the first report lands after {(long)windows * SampleFrames} frames");
 
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         _panel.CallDeferred(Control.MethodName.ResetSize);
@@ -222,25 +221,25 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private static void AddHeader(List<(string Plain, string Rich)> lines)
     {
-        AddText(lines, Header(
+        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Header(
             $"VerletRope benchmark | Godot {Engine.GetVersionInfo()["string"].AsString()} | {OS.GetName()}"
             + (NodeUtility.IsHeadless ? " | headless" : string.Empty))
         );
-        AddText(lines, Header($"{OS.GetProcessorName()} | {BuildFlavor}"));
+        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Header($"{OS.GetProcessorName()} | {BuildFlavor}"));
     }
 
     private void AddRopeStep(List<(string Plain, string Rich)> lines, RopeProfile profile, double stepsPerTick)
     {
         if (!RopeProfiler.IsEnabled)
         {
-            AddRow(lines, "Step", "Profiling is off, set `IsProfiling` on this node to measure a rope step");
+            RopeBenchmarkFormat.AddRow(lines, "Step", "Profiling is off, set `IsProfiling` on this node to measure a rope step");
 
             return;
         }
 
         if (profile.Steps == 0)
         {
-            AddRow(lines, "Step", "No rope step ran in this window");
+            RopeBenchmarkFormat.AddRow(lines, "Step", "No rope step ran in this window");
 
             return;
         }
@@ -269,25 +268,25 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
         var spread = profile.SpreadSteps < profile.Steps ? $"The p50 and p95 cover the last {profile.SpreadSteps} steps" : null;
 
-        AddRow(lines, "Step", $"mean {Value(total, "F1")} us | p50 {Value(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
-                              $"p95 {Value(Percentile(profile.StepMicroseconds, 0.95), "F1")} us | {Count(profile.Steps)} steps", spread);
-        AddRow(lines, "Split", $"{Title("Simulation")} {Value(simulation, "F1")} us {Share(simulation, total)} | " +
-                               $"{Title("Mesh rebuild")} {Value(meshRebuild, "F1")} us {Share(meshRebuild, total)} | " +
-                               $"{Title("Other")} {Value(other, "F1")} us {Share(other, total)}");
-        AddRow(lines, "Budget", $"{Count(ropes)} ropes at {Value(stepsPerTick, "F1")} steps per tick: " +
-                                $"{Value(simulationPerTick, "F2")} ms simulation + {Value(rebuildPerTick, "F2")} ms rebuild");
+        RopeBenchmarkFormat.AddRow(lines, "Step", $"mean {RopeBenchmarkFormat.Value(total, "F1")} us | p50 {RopeBenchmarkFormat.Value(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
+                                                  $"p95 {RopeBenchmarkFormat.Value(Percentile(profile.StepMicroseconds, 0.95), "F1")} us | {RopeBenchmarkFormat.Count(profile.Steps)} steps", spread);
+        RopeBenchmarkFormat.AddRow(lines, "Split", $"{RopeBenchmarkFormat.Title("Simulation")} {RopeBenchmarkFormat.Value(simulation, "F1")} us {RopeBenchmarkFormat.Share(simulation, total)} | " +
+                                                   $"{RopeBenchmarkFormat.Title("Mesh rebuild")} {RopeBenchmarkFormat.Value(meshRebuild, "F1")} us {RopeBenchmarkFormat.Share(meshRebuild, total)} | " +
+                                                   $"{RopeBenchmarkFormat.Title("Other")} {RopeBenchmarkFormat.Value(other, "F1")} us {RopeBenchmarkFormat.Share(other, total)}");
+        RopeBenchmarkFormat.AddRow(lines, "Budget", $"{RopeBenchmarkFormat.Count(ropes)} ropes at {RopeBenchmarkFormat.Value(stepsPerTick, "F1")} steps per tick: " +
+                                                    $"{RopeBenchmarkFormat.Value(simulationPerTick, "F2")} ms simulation + {RopeBenchmarkFormat.Value(rebuildPerTick, "F2")} ms rebuild");
 
         if (simulationPerTick > 0.0)
         {
             // Rope simulation alone, so it bounds the field rather than counting what the rest of a tick already costs.
-            AddRow(lines, "Limit", $"Simulation alone would fill a {tick:F2} ms tick " +
-                                   $"with {Count((long)(ropes * tick / simulationPerTick))} ropes");
+            RopeBenchmarkFormat.AddRow(lines, "Limit", $"Simulation alone would fill a {tick:F2} ms tick " +
+                                                       $"with {RopeBenchmarkFormat.Count((long)(ropes * tick / simulationPerTick))} ropes");
         }
 
-        AddText(lines, string.Empty);
-        AddColumnHeader(lines, "us  of step");
-        AddTreeRow(lines, 1, "Mesh rebuild", meshRebuild, total, DescribeRebuild());
-        AddTreeRow(lines, 1, "Constraints", constraints, total, "The four passes below and the checks around them");
+        RopeBenchmarkFormat.AddText(lines, string.Empty);
+        RopeBenchmarkFormat.AddColumnHeader(lines, "us  of step");
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Mesh rebuild", meshRebuild, total, DescribeRebuild());
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Constraints", constraints, total, "The four passes below and the checks around them");
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
@@ -296,27 +295,27 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
             if (idleReason != null)
             {
-                AddIdleRow(lines, 2, DescribePhase(phase), idleReason);
+                RopeBenchmarkFormat.AddIdleRow(lines, 2, DescribePhase(phase), idleReason);
             }
             else
             {
-                AddTreeRow(lines, 2, DescribePhase(phase), microseconds, total);
+                RopeBenchmarkFormat.AddTreeRow(lines, 2, DescribePhase(phase), microseconds, total);
             }
         }
 
-        AddTreeRow(lines, 2, "Remainder", remainder, total, "Guards, timestamps and loops around the passes");
-        AddTreeRow(lines, 1, "Forces", forces, total);
-        AddTreeRow(lines, 1, "Verlet", verlet, total);
-        AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal, loops and the profiler");
+        RopeBenchmarkFormat.AddTreeRow(lines, 2, "Remainder", remainder, total, "Guards, timestamps and loops around the passes");
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Forces", forces, total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Verlet", verlet, total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal, loops and the profiler");
     }
-    
+
     private string DescribeSetup()
     {
-        return $"{Choice(_rig.MeshType.ToString())} mesh | {Choice(_rig.RenderMode.ToString())} | " +
-               $"{Choice($"{_rig.CollisionBehavior}/{_rig.CollisionType}")} | " +
+        return $"{RopeBenchmarkFormat.Choice(_rig.MeshType.ToString())} mesh | {RopeBenchmarkFormat.Choice(_rig.RenderMode.ToString())} | " +
+               $"{RopeBenchmarkFormat.Choice($"{_rig.CollisionBehavior}/{_rig.CollisionType}")} | " +
                $"self {(_rig.IsSelfColliding ? "on" : "off")} | stiffness x{_rig.StiffnessIterations}";
     }
-    
+
     private string DescribeRebuild()
     {
         if (_rig == null)
@@ -331,7 +330,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             _ => "Rebuilt per step"
         };
     }
-    
+
     private string DescribeIdleReason(RopePhase phase)
     {
         if (_rig == null)
@@ -364,14 +363,14 @@ public partial class RopeBenchmarkHud : CanvasLayer
     #endregion
 
     #region Utility
-    
+
     private void CreateReport()
     {
-        _panelStyle = CreatePanelStyle();
+        _panelStyle = RopeBenchmarkFormat.CreatePanelStyle();
         _panel = new PanelContainer { Name = "Report" };
         _panel.AddThemeStyleboxOverride("panel", _panelStyle);
 
-        _label = CreateLabel();
+        _label = RopeBenchmarkFormat.CreateLabel();
 
         _panel.AddChild(_label);
         AddChild(_panel);
@@ -379,12 +378,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void ApplyScale()
     {
-        var margin = FitToWindow(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size.X);
+        var margin = RopeBenchmarkFormat.FitToWindow(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size.X);
 
         _panel.Position = new Vector2(_panel.Position.X, margin);
         CenterReport();
     }
-    
+
     private void CenterReport()
     {
         var width = _viewport.GetVisibleRect().Size.X;
