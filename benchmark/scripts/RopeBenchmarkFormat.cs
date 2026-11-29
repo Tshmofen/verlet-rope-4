@@ -6,6 +6,7 @@ namespace VerletRope4.Benchmark;
 
 public static partial class RopeBenchmarkFormat
 {
+    public const int DefaultFontSize = 20;
     private const int LabelWidth = 8;
     public const int Margin = 16;
     private const int MinFontSize = 10;
@@ -109,7 +110,7 @@ public static partial class RopeBenchmarkFormat
     public static (int FontSize, int Margin, int Padding) MeasureWindow(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
         var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
-        var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)fontSize);
+        var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)Mathf.Max(1, fontSize));
         return (scaledFontSize, margin, margin / 2);
     }
 
@@ -185,7 +186,7 @@ public static partial class RopeBenchmarkFormat
 
     public static void AddRow(List<(string Plain, string Rich)> lines, string label, string values, string note = null)
     {
-        AddText(lines, $"{Title(label, LabelWidth)}{values}", note);
+        AddText(lines, $"{NameCell(label, LabelWidth)}{values}", note);
     }
 
     public static void AddTreeRow(List<(string Plain, string Rich)> lines, int depth, string name, double microseconds, double total, string note = null)
@@ -243,7 +244,7 @@ public static partial class RopeBenchmarkFormat
 
     private static string Row(int depth, string name, string value, string share)
     {
-        return $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{value}{share}";
+        return $"{new string(' ', depth * 2)}{NameCell(name, NameWidth)}{value}{share}";
     }
 
     private static string Cell(string text, int width, string color)
@@ -251,7 +252,7 @@ public static partial class RopeBenchmarkFormat
         return Mark(text.PadLeft(width), color);
     }
 
-    private static string Title(string text, int width)
+    private static string NameCell(string text, int width)
     {
         return Mark(text.PadRight(width), TitleColor);
     }

@@ -9,11 +9,9 @@ namespace VerletRope4.Benchmark;
 /// <summary>  Runtime settings for <see cref="RopeBenchmarkRig"/> and <see cref="RopeBenchmarkHud"/>. </summary>
 public partial class RopeBenchmarkSettings : CanvasLayer
 {
-    private const int FallbackFontSize = 20;
     private static readonly string[] FlagStates = ["normal", "hover", "pressed", "focus"];
 
-    private readonly List<Action> _applyRows = [];
-    private readonly List<Action> _restoreRows = [];
+    private readonly List<(Action Apply, Action Restore)> _rows = [];
     private readonly List<Control> _spacers = [];
     private readonly List<Label> _rowLabels = [];
     private readonly List<StyleBox> _inputStyles = [];
@@ -142,41 +140,49 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _grid.AddChild(control);
     }
 
-    private void AddInt(GodotObject source, string label, string property, Func<int> get, Action<int> set)
+    private void AddInt(Node source, string label, string property, Func<int> get, Action<int> set)
     {
         var spin = CreateNumber(source, label, property, get(), true);
         var initial = get();
 
-        _applyRows.Add(() =>
+        void Apply()
         {
             var value = (int)spin.Value;
-
             if (value != get())
             {
                 set(value);
             }
-        });
-        _restoreRows.Add(() => spin.SetValueNoSignal(initial));
+        }
 
+        void Restore()
+        {
+            spin.SetValueNoSignal(initial);
+        }
+
+        _rows.Add((Apply, Restore));
         AddRow(label, spin);
     }
 
-    private void AddFloat(GodotObject source, string label, string property, Func<float> get, Action<float> set)
+    private void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set)
     {
         var spin = CreateNumber(source, label, property, get(), false);
         var initial = get();
 
-        _applyRows.Add(() =>
+        void Apply()
         {
             var value = (float)spin.Value;
-
             if (!Mathf.IsEqualApprox(value, get()))
             {
                 set(value);
             }
-        });
-        _restoreRows.Add(() => spin.SetValueNoSignal(initial));
+        }
 
+        void Restore()
+        {
+            spin.SetValueNoSignal(initial);
+        }
+
+        _rows.Add((Apply, Restore));
         AddRow(label, spin);
     }
 
@@ -195,17 +201,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         options.Select(Array.IndexOf(values, initial));
         options.ItemSelected += _ => Stage();
 
-        _applyRows.Add(() =>
+        void Apply()
         {
             var value = values[options.GetSelectedId()];
-
             if (!EqualityComparer<TEnum>.Default.Equals(value, get()))
             {
                 set(value);
             }
-        });
-        _restoreRows.Add(() => options.Select(Array.IndexOf(values, initial)));
+        }
 
+        void Restore()
+        {
+            options.Select(Array.IndexOf(values, initial));
+        }
+
+        _rows.Add((Apply, Restore));
         AddRow(label, options);
     }
 
@@ -237,19 +247,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             Stage();
         };
 
-        _applyRows.Add(() =>
+        void Apply()
         {
             if (field.ButtonPressed != get())
             {
                 set(field.ButtonPressed);
             }
-        });
-        _restoreRows.Add(() =>
+        }
+
+        void Restore()
         {
             field.SetPressedNoSignal(initial);
             UpdateFlagText(field);
-        });
+        }
 
+        _rows.Add((Apply, Restore));
         AddRow(label, field);
     }
 
@@ -258,7 +270,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         field.Text = field.ButtonPressed ? "On" : "Off";
     }
 
-    private SpinBox CreateNumber(GodotObject source, string label, string property, double value, bool isRounded)
+    private SpinBox CreateNumber(Node source, string label, string property, double value, bool isRounded)
     {
         var range = ReadRange(source, property, isRounded);
         var inputStyle = RopeBenchmarkFormat.CreateInputStyle();
@@ -323,9 +335,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void ApplySettings()
     {
-        foreach (var row in _applyRows)
+        foreach (var row in _rows)
         {
-            row();
+            row.Apply();
         }
 
         _applyButton.Disabled = true;
@@ -334,13 +346,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void RestoreDefaults()
     {
-        foreach (var row in _restoreRows)
+        foreach (var row in _rows)
         {
-            row();
+            row.Restore();
         }
 
         ApplySettings();
-        _rig.Regenerate();
     }
 
     private static Button CreateAction(string text, Action action, bool isExpanding = true)
@@ -371,7 +382,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
 
-        _theme = RopeBenchmarkFormat.CreateTheme(FallbackFontSize);
+        _theme = RopeBenchmarkFormat.CreateTheme(RopeBenchmarkFormat.DefaultFontSize);
         _grid = new GridContainer { Name = "Rows", Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _window = new VBoxContainer { Name = "Window" };
         _panelStyle = RopeBenchmarkFormat.CreatePanelStyle();
@@ -390,7 +401,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         var viewportSize = _viewport.GetVisibleRect().Size;
         var (fontSize, margin, padding) = RopeBenchmarkFormat.MeasureWindow(
-            _hud?.FontSize ?? FallbackFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
+            _hud?.FontSize ?? RopeBenchmarkFormat.DefaultFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
         );
         var settingsWidth = RopeBenchmarkFormat.SettingsWidth(fontSize, padding);
         var (left, _) = RopeBenchmarkFormat.WindowLefts(
@@ -432,7 +443,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     #region Utility
 
-    private static (double Min, double Max, double Step) ReadRange(GodotObject source, string property, bool isRounded)
+    private static (double Min, double Max, double Step) ReadRange(Node source, string property, bool isRounded)
     {
         var fallbackStep = isRounded ? 1.0 : 0.01;
 
@@ -458,6 +469,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
             return (min, max, step);
         }
+
+        GD.PushWarning($"`{source.Name}` exports no `Range` hint for `{property}`, so its row falls back to a range of 0 to 1000000.");
 
         return (0.0, 1000000.0, fallbackStep);
     }

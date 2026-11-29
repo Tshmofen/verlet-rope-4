@@ -122,12 +122,6 @@ public partial class RopeBenchmarkRig : Node3D
 
     public bool IsRebuildPending { get; private set; }
 
-    public string DescribeField()
-    {
-        return $"{BuiltRopeCount} x {SimulationParticles} particles | field {FieldWidth:0.##}x{FieldDepth:0.##} pad {FieldPadding:0.##} | "
-               + $"anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | {DynamicBodyCount} dynamic bodies";
-    }
-
     public void Regenerate()
     {
         IsRebuildPending = false;
@@ -155,12 +149,11 @@ public partial class RopeBenchmarkRig : Node3D
 
     private void BuildField()
     {
-        var cells = MeasureCells(RopeCount);
+        var grid = RopeBenchmarkField.Measure(RopeCount, FieldWidth, FieldDepth, FieldPadding);
 
         for (var i = 0; i < RopeCount; i++)
         {
-            var center = CellCenter(i, RopeCount, cells);
-
+            var center = RopeBenchmarkField.Center(i, RopeCount, grid, AnchorHeight);
             var start = AddFieldNode(new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (AnchorGap * 0.5f)) });
             var end = AddFieldNode(new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (AnchorGap * 0.5f)) });
 
@@ -194,36 +187,10 @@ public partial class RopeBenchmarkRig : Node3D
             BuiltRopeCount++;
         }
 
-        BuildDynamicBodies(cells);
+        BuildDynamicBodies(grid);
     }
 
-    /// <summary>
-    /// Columns and rows the field is spread over, and the distance between two of them. The rectangle less its padding is divided
-    /// evenly, with the column count following the ratio of its sides so a cell stays as square as the rope count allows.
-    /// </summary>
-    private (int Columns, int Rows, float SpacingX, float SpacingZ) MeasureCells(int count)
-    {
-        var width = Mathf.Max(0.0f, FieldWidth - (2 * FieldPadding));
-        var depth = Mathf.Max(0.0f, FieldDepth - (2 * FieldPadding));
-        var columns = Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(1, count) * width / Mathf.Max(0.01f, depth))), 1, Mathf.Max(1, count));
-        var rows = Mathf.CeilToInt(count / (float)columns);
-
-        return (columns, rows, columns > 1 ? width / (columns - 1) : 0.0f, rows > 1 ? depth / (rows - 1) : 0.0f);
-    }
-
-    private Vector3 CellCenter(int index, int count, (int Columns, int Rows, float SpacingX, float SpacingZ) cells)
-    {
-        var row = index / cells.Columns;
-        var items = Mathf.Min(cells.Columns, count - (row * cells.Columns));
-
-        return new Vector3(
-            ((index % cells.Columns) - ((items - 1) * 0.5f)) * cells.SpacingX,
-            AnchorHeight,
-            (row - ((cells.Rows - 1) * 0.5f)) * cells.SpacingZ
-        );
-    }
-
-    private void BuildDynamicBodies((int Columns, int Rows, float SpacingX, float SpacingZ) cells)
+    private void BuildDynamicBodies(RopeBenchmarkField.Grid grid)
     {
         if (DynamicBodyCount <= 0)
         {
@@ -236,8 +203,8 @@ public partial class RopeBenchmarkRig : Node3D
 
         for (var i = 0; i < DynamicBodyCount; i++)
         {
-            // Laid out in the cells of the ropes, so every box is dropped under a rope instead of somewhere between them.
-            var center = CellCenter(i, DynamicBodyCount, cells);
+            // Laid out in the cells of the ropes, so every box is dropped under a rope;
+            var center = RopeBenchmarkField.Center(i % Mathf.Max(1, RopeCount), RopeCount, grid, AnchorHeight);
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
