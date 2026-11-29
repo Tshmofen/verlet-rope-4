@@ -26,6 +26,7 @@
     * **Reduce Simulation Particles**: Use the fewest number of particles needed for the desired visual fidelity.
     * **Enable `Is Disabled When Invisible`**: This halts simulation when the rope is off-screen.
     * **Simplify Collisions**: Use `StaticOnly` collision type instead of `Dynamic` or `All` where possible, as dynamic body tracking is more performance-intensive.
+    * **Measure First**: Use the bundled benchmark scene and the `RopeProfiler` to see what a rope actually costs on your machine before changing anything, see [Performance](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance).
 
 * **Q: Why is the rope not colliding with another moving `RigidBody3D`?**
   * **A**: Ensure the `Rope Collision Type` is set to `DynamicOnly` or `All` and `Rope Collision Behavior` is not set to `None`. Also, verify that the moving body is on a layer included in the `Dynamic Collision Mask`. For best results, use simple collision shapes like spheres or capsules on the dynamic body, as complex geometry may not collide correctly.
