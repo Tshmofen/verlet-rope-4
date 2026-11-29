@@ -265,10 +265,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var tick = (double)TargetFrameMilliseconds;
         var simulationPerTick = simulation * stepsPerTick / 1000.0;
         var rebuildPerTick = meshRebuild * stepsPerTick / 1000.0;
-        var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
+        var remainder = constraints - ConstraintPhases.Sum(profile.GetMicroseconds);
         var spread = profile.SpreadSteps < profile.Steps ? $"The p50 and p95 cover the last {profile.SpreadSteps} steps" : null;
 
-        RopeBenchmarkFormat.AddRow(lines, "Step", $"mean {RopeBenchmarkFormat.Value(total, "F1")} us | p50 {RopeBenchmarkFormat.Value(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
+        RopeBenchmarkFormat.AddRow(lines, "Step", $"Mean {RopeBenchmarkFormat.Value(total, "F1")} us | p50 {RopeBenchmarkFormat.Value(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
                                                   $"p95 {RopeBenchmarkFormat.Value(Percentile(profile.StepMicroseconds, 0.95), "F1")} us | {RopeBenchmarkFormat.Count(profile.Steps)} steps", spread);
         RopeBenchmarkFormat.AddRow(lines, "Split", $"{RopeBenchmarkFormat.Title("Simulation")} {RopeBenchmarkFormat.Value(simulation, "F1")} us {RopeBenchmarkFormat.Share(simulation, total)} | " +
                                                    $"{RopeBenchmarkFormat.Title("Mesh rebuild")} {RopeBenchmarkFormat.Value(meshRebuild, "F1")} us {RopeBenchmarkFormat.Share(meshRebuild, total)} | " +
@@ -285,28 +285,25 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         RopeBenchmarkFormat.AddText(lines, string.Empty);
         RopeBenchmarkFormat.AddColumnHeader(lines, "us  of step");
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Mesh rebuild", meshRebuild, total, DescribeRebuild());
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Constraints", constraints, total, "The four passes below and the checks around them");
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Mesh rebuild", meshRebuild, total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Constraints", constraints, total);
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
-            var idleReason = DescribeIdleReason(phase);
-            var microseconds = profile.GetMicroseconds(phase);
-
-            if (idleReason != null)
+            if (IsIdle(phase))
             {
-                RopeBenchmarkFormat.AddIdleRow(lines, 2, DescribePhase(phase), idleReason);
+                RopeBenchmarkFormat.AddIdleRow(lines, 2, DescribePhase(phase));
             }
             else
             {
-                RopeBenchmarkFormat.AddTreeRow(lines, 2, DescribePhase(phase), microseconds, total);
+                RopeBenchmarkFormat.AddTreeRow(lines, 2, DescribePhase(phase), profile.GetMicroseconds(phase), total);
             }
         }
 
-        RopeBenchmarkFormat.AddTreeRow(lines, 2, "Remainder", remainder, total, "Guards, timestamps and loops around the passes");
+        RopeBenchmarkFormat.AddTreeRow(lines, 2, "Remainder", remainder, total, "Timestamps and guards between the passes");
         RopeBenchmarkFormat.AddTreeRow(lines, 1, "Forces", forces, total);
         RopeBenchmarkFormat.AddTreeRow(lines, 1, "Verlet", verlet, total);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal, loops and the profiler");
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal and the profiler");
     }
 
     private string DescribeSetup()
@@ -316,35 +313,20 @@ public partial class RopeBenchmarkHud : CanvasLayer
                $"self {(_rig.IsSelfColliding ? "on" : "off")} | stiffness x{_rig.StiffnessIterations}";
     }
 
-    private string DescribeRebuild()
+    /// <summary> Whether the pass has nothing to do with the field as configured, which the report draws as `n/a` rather than a zero. </summary>
+    private bool IsIdle(RopePhase phase)
     {
         if (_rig == null)
         {
-            return "rebuilt only inside a rope step";
-        }
-
-        return _rig.RenderMode switch
-        {
-            RopeRenderMode.Process => "Not measured, this render mode draws outside the rope step",
-            RopeRenderMode.PhysicsAndMovement => "In-step rebuilds only, per-frame sync draws are not measured",
-            _ => "Rebuilt per step"
-        };
-    }
-
-    private string DescribeIdleReason(RopePhase phase)
-    {
-        if (_rig == null)
-        {
-            return null;
+            return false;
         }
 
         return phase switch
         {
-            RopePhase.Collision when _rig.CollisionBehavior == RopeCollisionBehavior.None => "Rope collisions are off",
-            RopePhase.DynamicTracking when _rig.CollisionType == RopeCollisionType.StaticOnly => "Collision type is static only",
-            RopePhase.DynamicTracking when _rig.DynamicBodyCount == 0 => "No dynamic bodies to find",
-            RopePhase.SelfCollision when !_rig.IsSelfColliding => "Self-collision is off",
-            _ => null
+            RopePhase.Collision => _rig.CollisionBehavior == RopeCollisionBehavior.None,
+            RopePhase.DynamicTracking => _rig.CollisionType == RopeCollisionType.StaticOnly || _rig.DynamicBodyCount == 0,
+            RopePhase.SelfCollision => !_rig.IsSelfColliding,
+            _ => false
         };
     }
 

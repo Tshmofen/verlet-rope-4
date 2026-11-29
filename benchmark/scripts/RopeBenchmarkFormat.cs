@@ -93,10 +93,10 @@ public static class RopeBenchmarkFormat
                         $"{Cell(FormatShare(microseconds, total), ShareWidth, ShareColor)}", note);
     }
 
-    public static void AddIdleRow(List<(string Plain, string Rich)> lines, int depth, string name, string note)
+    public static void AddIdleRow(List<(string Plain, string Rich)> lines, int depth, string name)
     {
         AddText(lines, $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{Cell(IdleValue, ValueWidth, IdleColor)}" +
-                        $"{Cell(string.Empty, ShareWidth, ShareColor)}", note);
+                        $"{Cell(string.Empty, ShareWidth, ShareColor)}");
     }
 
     public static void AddColumnHeader(List<(string Plain, string Rich)> lines, string unit)
