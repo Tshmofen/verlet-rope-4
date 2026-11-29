@@ -1,6 +1,7 @@
 ﻿using GdUnit4;
 using System;
 using System.Diagnostics;
+using System.Linq;
 using VerletRope4.Profiling;
 using static GdUnit4.Assertions;
 
@@ -72,7 +73,6 @@ public class ProfilerTest
 
         AssertThat(profile.Steps).IsEqual(1);
         AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsGreater(BusyMicroseconds / 2.0);
-        // The subtotal is around the pass, so it carries the same wait.
         AssertThat(profile.GetMicroseconds(RopePhase.Constraints)).IsEqual(0.0);
     }
 
@@ -107,6 +107,90 @@ public class ProfilerTest
         {
             AssertThat(RopeProfile.Empty.GetMicroseconds(phase)).IsEqual(0.0);
         }
+    }
+
+    [TestCase]
+    public void AWindowWithoutAStepReportsNothing()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Steps).IsEqual(0);
+        AssertThat(profile.SpreadSteps).IsEqual(0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public void TakeSnapshotLeavesNothingForTheNextOne()
+    {
+        var profile = RunSteps(2);
+
+        AssertThat(profile.Steps).IsEqual(2);
+        AssertThat(RopeProfiler.TakeSnapshot().Steps).IsEqual(0);
+    }
+
+    [TestCase]
+    public void SwitchingTheProfilerOffDropsWhatWasAccumulated()
+    {
+        RunSteps(2);
+        RopeProfiler.IsEnabled = false;
+        RopeProfiler.IsEnabled = true;
+
+        AssertThat(RopeProfiler.TakeSnapshot().Steps).IsEqual(0);
+    }
+
+    [TestCase]
+    public void RingWrapKeepsTheNewestSteps()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        for (var i = 0; i < RopeProfiler.StepCapacity; i++)
+        {
+            using (RopeProfiler.Measure(RopePhase.Total))
+            {
+            }
+        }
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            BusyWait();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+        var step = profile.StepMicroseconds.Count(microseconds => microseconds > BusyMicroseconds / 2.0);
+
+        AssertThat(profile.SpreadSteps).IsEqual(RopeProfiler.StepCapacity);
+        AssertThat(step).IsEqual(1);
+    }
+
+    [TestCase]
+    public void APhaseNeverExceedsTheStepItRunsIn()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            using (RopeProfiler.Measure(RopePhase.Constraints))
+            {
+                BusyWait();
+            }
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetMicroseconds(RopePhase.Constraints)).IsGreater(BusyMicroseconds / 2.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsGreaterEqual(profile.GetMicroseconds(RopePhase.Constraints));
+    }
+
+    // The profiler is process-wide, so a suite that switches it on hands it back off for whatever runs after it.
+    [After]
+    public void DisableProfiler()
+    {
+        RopeProfiler.IsEnabled = false;
     }
 
     #region Utility

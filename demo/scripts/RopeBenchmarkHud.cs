@@ -31,7 +31,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     ];
 
     private readonly List<double> _frameSamples = [];
-    private readonly List<double> _physicsSamples = [];
 
     private Label _label;
     private RopeBenchmarkRig _rig;
@@ -40,6 +39,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private int _ticksInWindow;
     private int _reportCount;
     private int _skippedWindows;
+    private int _generation;
     private bool _isProfiling = true;
     private bool _wasProfilingEnabled;
 
@@ -58,7 +58,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         set
         {
             _isProfiling = value;
-            RopeProfiler.IsEnabled = value;
+
+            if (IsInsideTree())
+            {
+                RopeProfiler.IsEnabled = value;
+            }
         }
     }
 
@@ -75,6 +79,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _label = CreateLabel();
+
+        if (_rig != null)
+        {
+            _generation = _rig.Generation;
+        }
+
         _lastPhysicsFrames = Engine.GetPhysicsFrames();
         _wasProfilingEnabled = RopeProfiler.IsEnabled;
         RopeProfiler.IsEnabled = _isProfiling;
@@ -90,6 +100,16 @@ public partial class RopeBenchmarkHud : CanvasLayer
     public override void _Process(double delta)
     {
         var physicsFrames = Engine.GetPhysicsFrames();
+
+        // A window that straddles a rebuild would average a field that no longer exists into the one the report names.
+        if (_rig != null && _rig.Generation != _generation)
+        {
+            _generation = _rig.Generation;
+            _lastPhysicsFrames = physicsFrames;
+            _skippedWindows = 0;
+            ClearWindow();
+        }
+
         var tickDelta = physicsFrames > _lastPhysicsFrames ? physicsFrames - _lastPhysicsFrames : 0;
 
         _lastPhysicsFrames = physicsFrames;
@@ -97,8 +117,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         if (tickDelta > 0)
         {
-            // Sampled only where the engine really stepped, so the mean is the cost of one physics tick rather than of a frame.
-            _physicsSamples.Add(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0);
             _ticksInWindow += (int)tickDelta;
         }
 
@@ -130,8 +148,8 @@ public partial class RopeBenchmarkHud : CanvasLayer
         // Read before the snapshot, so the arrays it allocates are not counted as a cost of the window.
         var allocatedPerFrame = (GC.GetTotalAllocatedBytes() - _allocatedAtWindowStart) / (double)SampleFrames;
         var profile = RopeProfiler.TakeSnapshot();
-        var physicsPerTick = Mean(_physicsSamples);
-        var physicsShare = TargetFrameMilliseconds > 0 ? physicsPerTick / TargetFrameMilliseconds * 100.0 : 0.0;
+        var stepsPerTick = _ticksInWindow > 0 ? profile.Steps / (double)_ticksInWindow : 0.0;
+        var fieldPerTick = profile.GetMicroseconds(RopePhase.Total) * stepsPerTick / 1000.0;
 
         var lines = new List<string>
         {
@@ -139,8 +157,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
             (NodeUtility.IsHeadless ? " - headless" : string.Empty) + BuildFlavor,
             $"frame   mean {Mean(_frameSamples):F2} ms   p95 {Percentile(_frameSamples, 0.95):F2} ms   |   " +
             $"fps {Engine.GetFramesPerSecond():F0}   |   allocated {allocatedPerFrame:F0} B/frame",
-            $"physics {physicsPerTick:F2} ms per tick   p95 {Percentile(_physicsSamples, 0.95):F2} ms   |   " +
-            $"{_ticksInWindow} ticks per {SampleFrames} frames   |   {physicsShare:F1}% of a {TargetFrameMilliseconds:F2} ms tick"
+            RopeProfiler.IsEnabled && profile.Steps > 0
+                ? $"field   {fieldPerTick:F2} ms per tick of a {TargetFrameMilliseconds:F2} ms tick ({Share(fieldPerTick, TargetFrameMilliseconds)})   |   " +
+                  $"{_ticksInWindow} ticks per {SampleFrames} frames   |   the rope field on its own"
+                : $"field   nothing measured in this window   |   {_ticksInWindow} ticks per {SampleFrames} frames"
         };
 
         if (_rig == null)
@@ -153,7 +173,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             lines.Add(_rig.DescribeSimulation());
         }
 
-        lines.AddRange(DescribeRopeStep(profile));
+        lines.AddRange(DescribeRopeStep(profile, stepsPerTick));
 
         var text = string.Join("\n", lines);
         _label.Text = text;
@@ -172,7 +192,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    private IEnumerable<string> DescribeRopeStep(RopeProfile profile)
+    private IEnumerable<string> DescribeRopeStep(RopeProfile profile, double stepsPerTick)
     {
         if (!RopeProfiler.IsEnabled)
         {
@@ -193,7 +213,8 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var meshRebuild = profile.GetMicroseconds(RopePhase.Draw);
         var simulation = constraints + forces + verlet;
 
-        // Whatever the phases leave unattributed: the attachment writes, the step signal and the surrounding loop.
+        // Whatever the phases leave unattributed: the attachment writes, the step signal, the surrounding loop and the
+        // bookkeeping that measured the step.
         var other = total - simulation - meshRebuild;
 
         if (other < 0.0)
@@ -202,8 +223,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             other = 0.0;
         }
 
-        var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
-        var stepsPerTick = _ticksInWindow > 0 ? profile.Steps / (double)_ticksInWindow : ropes;
+        var ropes = Mathf.Max(1, _rig != null ? _rig.BuiltRopeCount : 1);
         var tick = (double)TargetFrameMilliseconds;
         var simulationPerTick = simulation * stepsPerTick / 1000.0;
         var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
@@ -239,13 +259,36 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
-            yield return $"    {DescribePhase(phase),-15}{profile.GetMicroseconds(phase),8:F1} us {Share(profile.GetMicroseconds(phase), total),6}";
+            var idleReason = DescribeIdleReason(phase);
+            var microseconds = profile.GetMicroseconds(phase);
+
+            yield return idleReason == null
+                ? $"    {DescribePhase(phase),-15}{microseconds,8:F1} us {Share(microseconds, total),6}"
+                : $"    {DescribePhase(phase),-15}{"n/a",8}          {idleReason}";
         }
 
         yield return $"    {"remainder",-15}{remainder,8:F1} us {Share(remainder, total),6}   guards, timestamps and loops around the passes";
         yield return $"  {"forces",-15}{forces,8:F1} us {Share(forces, total),6}";
         yield return $"  {"verlet",-15}{verlet,8:F1} us {Share(verlet, total),6}";
-        yield return $"  {"other",-15}{other,8:F1} us {Share(other, total),6}   attachments, the step signal and loop overhead";
+        yield return $"  {"other",-15}{other,8:F1} us {Share(other, total),6}   attachments, the step signal, loop overhead and the profiler itself";
+    }
+
+    // A phase the configuration never runs costs nothing because nothing called it, which is not the same as being free.
+    private string DescribeIdleReason(RopePhase phase)
+    {
+        if (_rig == null)
+        {
+            return null;
+        }
+
+        return phase switch
+        {
+            RopePhase.Collision when _rig.CollisionBehavior == RopeCollisionBehavior.None => "rope collisions are off",
+            RopePhase.DynamicTracking when _rig.CollisionType == RopeCollisionType.StaticOnly => "collision type is static only",
+            RopePhase.DynamicTracking when _rig.DynamicBodyCount == 0 => "no dynamic bodies to find",
+            RopePhase.SelfCollision when !_rig.IsSelfColliding => "self-collision is off",
+            _ => null
+        };
     }
 
     private static string DescribePhase(RopePhase phase)
@@ -285,7 +328,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void ClearWindow()
     {
         _frameSamples.Clear();
-        _physicsSamples.Clear();
         _ticksInWindow = 0;
         _allocatedAtWindowStart = GC.GetTotalAllocatedBytes();
         // A window that is not reported drops its steps with it, so one report covers one window of every number it prints.

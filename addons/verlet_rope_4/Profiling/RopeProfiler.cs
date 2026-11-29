@@ -5,8 +5,9 @@ using System.Diagnostics;
 namespace VerletRope4.Profiling;
 
 /// <summary>
-/// Times the phases of a rope step. Every scope is expected to open and close on the thread that steps the ropes.
-/// Note: potentially might report wrong values if physics run on a separate thread.
+/// Times the phases of a rope step. Every scope, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that
+/// steps the ropes: a snapshot clears what the steps are still accumulating into, so a second thread races it rather than
+/// reading a stale number, and a mean it returns carries the cost of the bookkeeping that measured the step.
 /// </summary>
 public static class RopeProfiler
 {
@@ -40,7 +41,7 @@ public static class RopeProfiler
 
     /// <summary>
     /// Starts measuring the phase, which is accumulated once the returned scope is disposed. A phase other than
-    /// <see cref="RopePhase.Total"/> is only measured inside one.
+    /// <see cref="RopePhase.Total"/> is only measured inside one, so a scope closes before the step it runs in does.
     /// </summary>
     public static RopePhaseScope Measure(RopePhase phase)
     {

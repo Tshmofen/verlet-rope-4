@@ -55,7 +55,7 @@ public partial class RopeBenchmarkRig : Node3D
     [Export(PropertyHint.Range, "0.5,10,0.1")] public float AnchorHeight { get => _anchorHeight; set => SetSetting(ref _anchorHeight, value); }
 
     /// <summary> Horizontal distance between the two anchors of one rope, which sets how much slack the hanging length has. </summary>
-    [Export(PropertyHint.Range, "0,5,0.1")] public float AnchorGap { get => _anchorGap; set => SetSetting(ref _anchorGap, value); }
+    [Export(PropertyHint.Range, "0.1,5,0.1")] public float AnchorGap { get => _anchorGap; set => SetSetting(ref _anchorGap, value); }
 
     [ExportCategory("Rope")]
     [Export(PropertyHint.Range, "3,100")] public int SimulationParticles { get => _simulationParticles; set => SetSetting(ref _simulationParticles, value); }
@@ -88,12 +88,17 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Which bodies the rope collisions look for, where the dynamic variants need the boxes below. </summary>
     [Export] public RopeCollisionType CollisionType { get => _collisionType; set => SetSetting(ref _collisionType, value); }
 
-    /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. </summary>
+    /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. A field
+    /// hanging above the box tops rests clear of them, so an <see cref="AnchorHeight"/> past a couple of metres leaves the pass
+    /// with nothing in reach. </summary>
     [Export(PropertyHint.Range, "0,40")] public int DynamicBodyCount { get => _dynamicBodyCount; set => SetSetting(ref _dynamicBodyCount, value); }
 
     [Export(PropertyHint.Range, "0.1,3,0.1")] public float DynamicBodySize { get => _dynamicBodySize; set => SetSetting(ref _dynamicBodySize, value); }
 
     public int BuiltRopeCount => _ropes.Count;
+
+    /// <summary> Amount of times the field was rebuilt, which tells a measurement window whether it straddles a rebuild. </summary>
+    public int Generation { get; private set; }
 
     public string DescribeField()
     {
@@ -122,6 +127,7 @@ public partial class RopeBenchmarkRig : Node3D
         _ropes.Clear();
 
         BuildField();
+        Generation++;
     }
 
     public override void _Ready()
@@ -217,6 +223,11 @@ public partial class RopeBenchmarkRig : Node3D
     // ReSharper disable once RedundantAssignment
     private void SetSetting<T>(ref T setting, T value)
     {
+        if (EqualityComparer<T>.Default.Equals(setting, value))
+        {
+            return;
+        }
+
         setting = value;
         QueueRegenerate();
     }
