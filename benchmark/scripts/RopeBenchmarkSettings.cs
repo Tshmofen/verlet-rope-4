@@ -85,8 +85,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         AddSection("Field");
         AddInt(_rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value);
-        AddInt(_rig, "Columns", nameof(RopeBenchmarkRig.Columns), () => _rig.Columns, value => _rig.Columns = value);
-        AddFloat(_rig, "Spacing", nameof(RopeBenchmarkRig.Spacing), () => _rig.Spacing, value => _rig.Spacing = value);
+        AddFloat(_rig, "Width", nameof(RopeBenchmarkRig.FieldWidth), () => _rig.FieldWidth, value => _rig.FieldWidth = value);
+        AddFloat(_rig, "Depth", nameof(RopeBenchmarkRig.FieldDepth), () => _rig.FieldDepth, value => _rig.FieldDepth = value);
+        AddFloat(_rig, "Padding", nameof(RopeBenchmarkRig.FieldPadding), () => _rig.FieldPadding, value => _rig.FieldPadding = value);
         AddFloat(_rig, "Anchors", nameof(RopeBenchmarkRig.AnchorHeight), () => _rig.AnchorHeight, value => _rig.AnchorHeight = value);
         AddFloat(_rig, "Gap", nameof(RopeBenchmarkRig.AnchorGap), () => _rig.AnchorGap, value => _rig.AnchorGap = value);
 

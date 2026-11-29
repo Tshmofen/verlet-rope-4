@@ -19,8 +19,9 @@ public partial class RopeBenchmarkRig : Node3D
     private bool _isRegenerateQueued;
 
     private int _ropeCount = 24;
-    private int _columns = 6;
-    private float _spacing = 1.2f;
+    private float _fieldWidth = 20.0f;
+    private float _fieldDepth = 20.0f;
+    private float _fieldPadding = 1.0f;
     private float _anchorHeight = 1.5f;
     private float _anchorGap = 0.6f;
 
@@ -45,11 +46,17 @@ public partial class RopeBenchmarkRig : Node3D
     [ExportCategory("Field")]
     [Export(PropertyHint.Range, "1,200")] public int RopeCount { get => _ropeCount; set => SetSetting(ref _ropeCount, value); }
 
-    /// <summary> Amount of ropes placed side by side before the next row starts. </summary>
-    [Export(PropertyHint.Range, "1,40")] public int Columns { get => _columns; set => SetSetting(ref _columns, value); }
+    /// <summary> Width of the rectangle the field is spread over, along `X`. </summary>
+    [Export(PropertyHint.Range, "1,200,0.5")] public float FieldWidth { get => _fieldWidth; set => SetSetting(ref _fieldWidth, value); }
 
-    /// <summary> Distance between two neighbouring ropes. </summary>
-    [Export(PropertyHint.Range, "0.2,10,0.1")] public float Spacing { get => _spacing; set => SetSetting(ref _spacing, value); }
+    /// <summary> Depth of the same rectangle, along `Z`. </summary>
+    [Export(PropertyHint.Range, "1,200,0.5")] public float FieldDepth { get => _fieldDepth; set => SetSetting(ref _fieldDepth, value); }
+
+    /// <summary>
+    /// Inset the field keeps from the edges of that rectangle. Every rope is placed inside it, so raising the count fills the
+    /// rectangle more densely instead of growing the field past what the scene shows.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,10,0.1")] public float FieldPadding { get => _fieldPadding; set => SetSetting(ref _fieldPadding, value); }
 
     /// <summary>
     /// Height both anchors of every rope sit at. The sag of the default 3 m rope hangs about 1.45 m below its anchors, so the
@@ -120,8 +127,8 @@ public partial class RopeBenchmarkRig : Node3D
 
     public string DescribeField()
     {
-        return $"{BuiltRopeCount} x {SimulationParticles} particles | anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | " +
-               $"{DynamicBodyCount} dynamic bodies";
+        return $"{BuiltRopeCount} x {SimulationParticles} particles | field {FieldWidth:0.##}x{FieldDepth:0.##} pad {FieldPadding:0.##} | "
+               + $"anchor {AnchorHeight:0.##} gap {AnchorGap:0.##} | {DynamicBodyCount} dynamic bodies";
     }
 
     public void Regenerate()
@@ -151,14 +158,11 @@ public partial class RopeBenchmarkRig : Node3D
 
     private void BuildField()
     {
-        var columns = Mathf.Max(1, Columns);
-        var columnOffset = (columns - 1) * 0.5f * Spacing;
+        var cells = MeasureCells(RopeCount);
 
         for (var i = 0; i < RopeCount; i++)
         {
-            var column = i % columns;
-            var row = i / columns;
-            var center = new Vector3((column * Spacing) - columnOffset, AnchorHeight, row * Spacing);
+            var center = CellCenter(i, RopeCount, cells);
 
             var start = AddFieldNode(new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (AnchorGap * 0.5f)) });
             var end = AddFieldNode(new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (AnchorGap * 0.5f)) });
@@ -193,10 +197,35 @@ public partial class RopeBenchmarkRig : Node3D
             BuiltRopeCount++;
         }
 
-        BuildDynamicBodies(columns);
+        BuildDynamicBodies(cells);
     }
 
-    private void BuildDynamicBodies(int columns)
+    /// <summary>
+    /// Columns and rows the field is spread over, and the distance between two of them. The rectangle less its padding is divided
+    /// evenly, with the column count following the ratio of its sides so a cell stays as square as the rope count allows.
+    /// </summary>
+    private (int Columns, int Rows, float SpacingX, float SpacingZ) MeasureCells(int count)
+    {
+        var width = Mathf.Max(0.0f, FieldWidth - (2 * FieldPadding));
+        var depth = Mathf.Max(0.0f, FieldDepth - (2 * FieldPadding));
+        var columns = Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(1, count) * width / Mathf.Max(0.01f, depth))), 1, Mathf.Max(1, count));
+        var rows = Mathf.CeilToInt(count / (float)columns);
+
+        return (columns, rows, columns > 1 ? width / (columns - 1) : 0.0f, rows > 1 ? depth / (rows - 1) : 0.0f);
+    }
+
+    /// <summary> Centre of one cell, with the grid centred on the rectangle and a row that comes up short centred in its own. </summary>
+    private Vector3 CellCenter(int index, int count, (int Columns, int Rows, float SpacingX, float SpacingZ) cells)
+    {
+        var row = index / cells.Columns;
+        var items = Mathf.Min(cells.Columns, count - (row * cells.Columns));
+
+        return new Vector3(
+            ((index % cells.Columns) - ((items - 1) * 0.5f)) * cells.SpacingX, AnchorHeight, (row - ((cells.Rows - 1) * 0.5f)) * cells.SpacingZ
+        );
+    }
+
+    private void BuildDynamicBodies((int Columns, int Rows, float SpacingX, float SpacingZ) cells)
     {
         if (DynamicBodyCount <= 0)
         {
@@ -206,14 +235,15 @@ public partial class RopeBenchmarkRig : Node3D
         var material = new StandardMaterial3D { AlbedoColor = DynamicBodyColor };
         var box = new BoxMesh { Size = Vector3.One * DynamicBodySize };
         var shape = new BoxShape3D { Size = Vector3.One * DynamicBodySize };
-        var columnOffset = (columns - 1) * 0.5f * Spacing;
 
         for (var i = 0; i < DynamicBodyCount; i++)
         {
+            // Laid out in the cells of the ropes, so every box is dropped under a rope instead of somewhere between them.
+            var center = CellCenter(i, DynamicBodyCount, cells);
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
-                Position = new Vector3(((i % columns) * Spacing) - columnOffset, DynamicBodySize * 0.5f, (int)(i / columns) * Spacing),
+                Position = new Vector3(center.X, DynamicBodySize * 0.5f, center.Z),
 
                 // A sleeping body stops moving, and a rope only collides with what moves through it.
                 CanSleep = false
