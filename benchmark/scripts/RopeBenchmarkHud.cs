@@ -16,6 +16,9 @@ namespace VerletRope4.Benchmark;
 public partial class RopeBenchmarkHud : CanvasLayer
 {
     private const int HeadlessReportCount = 2;
+    private const double CopiedFeedbackSeconds = 1.0;
+    private const string CopyText = "Copy";
+    private const string CopiedText = "Copied";
 #if TOOLS
     private const string BuildFlavor = "Editor Build";
 #else
@@ -32,12 +35,16 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private readonly List<double> _frameSamples = [];
 
+    private Button _copyButton;
     private RichTextLabel _label;
     private PanelContainer _panel;
     private StyleBoxFlat _panelStyle;
+    private Theme _theme;
     private Viewport _viewport;
     private RopeBenchmarkRig _rig;
+    private VBoxContainer _window;
     private long _allocatedAtWindowStart;
+    private double _copiedSeconds;
     private ulong _lastPhysicsFrames;
     private int _ticksInWindow;
     private int _reportCount;
@@ -128,6 +135,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     public override void _Process(double delta)
     {
+        UpdateCopyFeedback(delta);
         var physicsFrames = Engine.GetPhysicsFrames();
 
         if (_rig != null && _rig.Generation != _generation)
@@ -139,13 +147,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
             ShowPlaceholder();
         }
 
-        // A queued rebuild replaces the field the window is measured on, so the window it would report from no longer
-        // describes what the report would print. The rebuilt field starts its own window through the generation above.
-        if (_rig != null && _rig.IsRebuildPending)
+        if (_rig is { IsRebuildPending: true })
         {
             _lastPhysicsFrames = physicsFrames;
             ClearWindow();
-
             return;
         }
 
@@ -258,6 +263,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             GD.Print(LastReport);
         }
 
+        _copyButton.Disabled = false;
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         Callable.From(ApplyScale).CallDeferred();
 
@@ -279,6 +285,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         RopeBenchmarkFormat.AddText(lines, string.Empty);
         RopeBenchmarkFormat.AddRow(lines, "Status", $"Measuring, the first report lands after {(long)windows * SampleFrames} frames");
 
+        _copyButton.Disabled = true;
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         Callable.From(ApplyScale).CallDeferred();
     }
@@ -316,9 +323,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var simulation = constraints + forces + verlet;
 
         // Whatever the phases leave unattributed:
-        // the attachment writes, the step signal, the surrounding loop and the bookkeeping that measured the step.
         var other = total - simulation - meshRebuild;
-
         if (other < 0.0)
         {
             GD.PushWarning($"The rope phases add up to {-other:F1} us more than the step they are measured in.");
@@ -439,19 +444,64 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void CreateReport()
     {
         _panelStyle = RopeBenchmarkFormat.CreatePanelStyle();
-        _panel = new PanelContainer { Name = "Report" };
-        _panel.AddThemeStyleboxOverride("panel", _panelStyle);
+        _theme = RopeBenchmarkFormat.CreateTheme(FontSize);
+        _window = new VBoxContainer { Name = "Window" };
+        _panel = new PanelContainer { Name = "Report", Theme = _theme };
         _label = RopeBenchmarkFormat.CreateLabel();
-        _panel.AddChild(_label);
+        _copyButton = new Button
+        {
+            Name = "Copy",
+            Text = CopyText,
+            Disabled = true,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+
+        _copyButton.Pressed += CopyReport;
+        _window.AddChild(_label);
+        _window.AddChild(_copyButton);
+        _panel.AddThemeStyleboxOverride("panel", _panelStyle);
+        _panel.AddChild(_window);
         AddChild(_panel);
     }
 
     private void ApplyScale()
     {
-        var (margin, left) = RopeBenchmarkFormat.FitReport(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size);
+        var viewportSize = _viewport.GetVisibleRect().Size;
+        var (fontSize, _, padding) = RopeBenchmarkFormat.MeasureWindow(FontSize, ReferenceWidth, viewportSize);
+        var (margin, left) = RopeBenchmarkFormat.FitReport(_label, _panelStyle, FontSize, ReferenceWidth, viewportSize);
+
+        _theme.DefaultFontSize = fontSize;
+        _window.AddThemeConstantOverride("separation", RopeBenchmarkFormat.FooterGap(padding));
+        _copyButton.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkFormat.ControlHeight(fontSize, padding));
 
         _panel.Position = new Vector2(left, margin);
         _panel.CallDeferred(Control.MethodName.ResetSize);
+    }
+
+    private void CopyReport()
+    {
+        if (string.IsNullOrEmpty(LastReport))
+        {
+            return;
+        }
+
+        DisplayServer.ClipboardSet(LastReport);
+        _copyButton.Text = CopiedText;
+        _copiedSeconds = CopiedFeedbackSeconds;
+    }
+
+    private void UpdateCopyFeedback(double delta)
+    {
+        if (_copiedSeconds <= 0.0)
+        {
+            return;
+        }
+
+        _copiedSeconds -= delta;
+        if (_copiedSeconds <= 0.0)
+        {
+            _copyButton.Text = CopyText;
+        }
     }
 
     public void RestartMeasurement()

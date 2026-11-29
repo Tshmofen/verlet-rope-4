@@ -16,6 +16,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private readonly List<Control> _spacers = [];
     private readonly List<Label> _rowLabels = [];
     private readonly List<StyleBoxFlat> _inputStyles = [];
+    private readonly List<Button> _flagFields = [];
 
     private PanelContainer _panel;
     private StyleBoxFlat _panelStyle;
@@ -64,8 +65,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _panel.Visible = !_panel.Visible;
-
-        // Each window keeps the place the viewport gave it, so hiding one leaves the other where it is.
         GetViewport().SetInputAsHandled();
     }
 
@@ -130,7 +129,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             _grid.AddChild(new Control());
         }
 
-        // The title takes the label column and leaves the control column empty, which is what keeps one grid aligned all the way down.
         _grid.AddChild(RopeBenchmarkFormat.CreateSectionTitle(title));
         _grid.AddChild(new Control());
     }
@@ -213,20 +211,43 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void AddFlag(string label, Func<bool> get, Action<bool> set)
     {
         var initial = get();
-        var box = new CheckBox { Name = label, ButtonPressed = initial };
+        var field = new Button
+        {
+            Name = label,
+            ToggleMode = true,
+            Alignment = HorizontalAlignment.Left,
+            ButtonPressed = initial,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
 
-        box.Toggled += _ => Stage();
+        _flagFields.Add(field);
+        UpdateFlagText(field);
+
+        field.Toggled += _ =>
+        {
+            UpdateFlagText(field);
+            Stage();
+        };
 
         _applyRows.Add(() =>
         {
-            if (box.ButtonPressed != get())
+            if (field.ButtonPressed != get())
             {
-                set(box.ButtonPressed);
+                set(field.ButtonPressed);
             }
         });
-        _restoreRows.Add(() => box.SetPressedNoSignal(initial));
+        _restoreRows.Add(() =>
+        {
+            field.SetPressedNoSignal(initial);
+            UpdateFlagText(field);
+        });
 
-        AddRow(label, box);
+        AddRow(label, field);
+    }
+
+    private static void UpdateFlagText(Button field)
+    {
+        field.Text = field.ButtonPressed ? "On" : "Off";
     }
 
     private SpinBox CreateNumber(GodotObject source, string label, string property, double value, bool isRounded)
@@ -248,6 +269,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         spin.GetLineEdit().AddThemeStyleboxOverride("focus", inputStyle);
         spin.SetValueNoSignal(value);
         spin.ValueChanged += _ => Stage();
+
+        // A typed number only reaches the value when the field is committed, so the row is staged on the keystroke too.
+        spin.GetLineEdit().TextChanged += _ => Stage();
 
         return spin;
     }
@@ -272,13 +296,11 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _applyButton.Pressed += ApplySettings;
 
         actions.AddChild(CreateAction("Rebuild", () => _rig.Regenerate()));
-        actions.AddChild(CreateAction("Reset", ResetSettings));
-        actions.AddChild(CreateAction("Copy", CopyReport));
+        actions.AddChild(CreateAction("Default", RestoreDefaults));
 
         keys.AddChild(RopeBenchmarkFormat.CreateHint("F1 settings | F2 report"));
         keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
 
-        // Outside the scroll container, so the controls that commit the rows are reachable however long the list gets.
         footer.AddChild(new HSeparator());
         footer.AddChild(_applyButton);
         footer.AddChild(actions);
@@ -291,7 +313,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _applyButton.Disabled = false;
     }
 
-    /// <summary> Writes the staged controls to their nodes, which rebuilds the field once for the whole batch. </summary>
     private void ApplySettings()
     {
         foreach (var row in _applyRows)
@@ -303,7 +324,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _hud?.RestartMeasurement();
     }
 
-    private void ResetSettings()
+    private void RestoreDefaults()
     {
         foreach (var row in _restoreRows)
         {
@@ -312,14 +333,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         ApplySettings();
         _rig.Regenerate();
-    }
-
-    private void CopyReport()
-    {
-        if (_hud != null && !string.IsNullOrEmpty(_hud.LastReport))
-        {
-            DisplayServer.ClipboardSet(_hud.LastReport);
-        }
     }
 
     private static Button CreateAction(string text, Action action, bool isExpanding = true)
@@ -361,8 +374,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _window.AddChild(scroll);
         _panel.AddThemeStyleboxOverride("panel", _panelStyle);
         _panel.AddChild(_window);
-
-        // The window is a fixed box, so its size is taken back to its minimum whenever a font or a label changes that.
         _panel.MinimumSizeChanged += _panel.ResetSize;
         AddChild(_panel);
     }
@@ -400,6 +411,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         foreach (var inputStyle in _inputStyles)
         {
             inputStyle.SetContentMarginAll(padding);
+        }
+
+        var inputHeight = RopeBenchmarkFormat.ControlHeight(fontSize, padding);
+        foreach (var field in _flagFields)
+        {
+            field.CustomMinimumSize = new Vector2(0.0f, inputHeight);
         }
     }
 

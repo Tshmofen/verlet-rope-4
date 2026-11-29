@@ -1,5 +1,4 @@
 ﻿using Godot;
-using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
@@ -15,7 +14,7 @@ public static partial class RopeBenchmarkFormat
     private const int ValueWidth = 8;
     private const float MaxScale = 3.0f;
 
-    // Column budgets rather than content widths, so a window keeps its size when the numbers in it gain a digit.
+    // Column budgets
     private const int SettingsLabelColumns = 12;
     private const int ReportColumns = 90;
     private const int SettingsColumns = 38;
@@ -46,7 +45,6 @@ public static partial class RopeBenchmarkFormat
         return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.75f) };
     }
 
-    /// <summary> Theme both windows draw with, which is what keeps their captions, titles and controls in step. </summary>
     public static Theme CreateTheme(int fontSize)
     {
         return new Theme { DefaultFont = ConsoleFont, DefaultFontSize = fontSize };
@@ -70,7 +68,6 @@ public static partial class RopeBenchmarkFormat
         return label;
     }
 
-    /// <summary> Caption above a window, in the colour the report paints its own headline in. </summary>
     public static Label CreateCaption(string text)
     {
         var label = new Label { Text = text };
@@ -79,7 +76,6 @@ public static partial class RopeBenchmarkFormat
         return label;
     }
 
-    /// <summary> Title above a group of rows, in the colour the report paints its row titles in. </summary>
     public static Label CreateSectionTitle(string text)
     {
         var label = new Label { Text = text };
@@ -88,7 +84,6 @@ public static partial class RopeBenchmarkFormat
         return label;
     }
 
-    /// <summary> Line the report writes its notes in, used for whatever a window has to say outside its rows. </summary>
     public static Label CreateHint(string text)
     {
         var label = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -97,7 +92,6 @@ public static partial class RopeBenchmarkFormat
         return label;
     }
 
-    /// <summary> Input box of a window, dark enough to sit on its background; the window insets it so a value is not on its edge. </summary>
     public static StyleBoxFlat CreateInputStyle()
     {
         return new StyleBoxFlat { BgColor = new Color(0.0f, 0.0f, 0.0f, 0.35f) };
@@ -116,32 +110,24 @@ public static partial class RopeBenchmarkFormat
     {
         var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
         var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)fontSize);
-
         return (scaledFontSize, margin, margin / 2);
     }
 
-    /// <summary> Height of a window between the margins, which both windows fill so neither ends where the other does not. </summary>
     public static float WindowHeight(Vector2 viewportSize, int margin)
     {
         return Mathf.Max(0.0f, viewportSize.Y - (2 * margin));
     }
 
-    /// <summary> Outer width of the settings window, its padding included, which is what its container sizes itself to. </summary>
     public static float SettingsWidth(int fontSize, int padding)
     {
         return TextWidth(SettingsColumns, fontSize) + (2 * padding) + ScrollBarWidth;
     }
 
-    /// <summary> Outer width of the report window, its padding included, which is what its container sizes itself to. </summary>
     public static float ReportWidth(int fontSize, int padding)
     {
         return TextWidth(ReportColumns, fontSize) + (2 * padding);
     }
 
-    /// <summary>
-    /// Left edge of each window, which are centred together as one pair with a single margin between them. Both come out of the
-    /// viewport and the two widths alone, so hiding either window leaves the other where it is.
-    /// </summary>
     public static (float Settings, float Report) WindowLefts(float settingsWidth, float reportWidth, int margin, Vector2 viewportSize)
     {
         var left = Mathf.Max(margin, Mathf.Round((viewportSize.X - (settingsWidth + margin + reportWidth)) * 0.5f));
@@ -149,17 +135,27 @@ public static partial class RopeBenchmarkFormat
         return (left, left + settingsWidth + margin);
     }
 
-    /// <summary> Width of the settings label column, which is the same in every row so the controls line up. </summary>
     public static float RowLabelWidth(int fontSize)
     {
         return TextWidth(SettingsLabelColumns, fontSize);
+    }
+
+    public static float ControlHeight(int fontSize, int padding)
+    {
+        return ConsoleFont.GetHeight(fontSize) + (2 * padding);
+    }
+
+    public static int FooterGap(int padding)
+    {
+        return Mathf.Max(1, padding / 2);
     }
 
     /// <summary> Sizes the report window from the shared metrics and returns the top margin and left edge it sits at. </summary>
     public static (int Margin, float Left) FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
     {
         var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
-        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding));
+        var footerHeight = ControlHeight(scaledFontSize, padding) + FooterGap(padding);
+        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding) - footerHeight);
 
         label.AddThemeFontSizeOverride("normal_font_size", scaledFontSize);
         label.CustomMinimumSize = new Vector2(TextWidth(ReportColumns, scaledFontSize), innerHeight);
@@ -171,7 +167,6 @@ public static partial class RopeBenchmarkFormat
         return (margin, left);
     }
 
-    /// <summary> Width of a fixed column count in the shared font, which is how a window gets a width of its own. </summary>
     private static float TextWidth(int columns, int fontSize)
     {
         return ConsoleFont.GetStringSize(new string('0', Mathf.Max(1, columns)), HorizontalAlignment.Left, -1, fontSize).X;
