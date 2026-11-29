@@ -97,7 +97,7 @@ public partial class RopeBenchmarkRig : Node3D
 
     public int BuiltRopeCount => _ropes.Count;
 
-    /// <summary> Amount of times the field was rebuilt, which tells a measurement window whether it straddles a rebuild. </summary>
+    /// <summary> Amount of times the field was rebuilt. </summary>
     public int Generation { get; private set; }
 
     public string DescribeField()
