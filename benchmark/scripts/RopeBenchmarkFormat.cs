@@ -1,14 +1,14 @@
 ﻿using Godot;
 using System.Collections.Generic;
-using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace VerletRope4.Benchmark;
 
-public static class RopeBenchmarkFormat
+public static partial class RopeBenchmarkFormat
 {
     private const int LabelWidth = 8;
     private const int Margin = 16;
-    private const int MinFontSize = 14;
+    private const int MinFontSize = 10;
     private const int NameWidth = 15;
     private const int ShareWidth = 7;
     private const int ValueWidth = 8;
@@ -23,12 +23,9 @@ public static class RopeBenchmarkFormat
     private const string ShareColor = "#ffc861";
     private const string TitleColor = "#c4b0ff";
     private const string ValueColor = "#7cd0ff";
-
-    // Every colour the report marks up, which is what lets `Unmark` recover the printable line from the drawn one.
-    private static readonly string[] MarkedColors =
-    [
-        CountColor, EnumColor, HeaderColor, IdleColor, NoteColor, ShareColor, TitleColor, ValueColor
-    ];
+    
+    [GeneratedRegex(@"\[/?color[^]]*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex ColorTag();
 
     #region Window
 
@@ -55,10 +52,10 @@ public static class RopeBenchmarkFormat
         return label;
     }
 
-    /// <summary> Sizes the font and the panel padding from the window width and returns the margin the panel sits at. </summary>
-    public static int FitToWindow(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, float viewportWidth)
+    /// <summary> Sizes the font and the panel padding from the window and returns the margin the panel sits at. </summary>
+    public static int FitToWindow(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
     {
-        var scaledFontSize = Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportWidth / referenceWidth, MaxScale)));
+        var scaledFontSize = Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
         var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)fontSize);
         var padding = margin / 2;
 
@@ -67,8 +64,30 @@ public static class RopeBenchmarkFormat
         style.ContentMarginRight = padding;
         style.ContentMarginTop = padding;
         style.ContentMarginBottom = padding;
+        FitHeight(label, viewportSize.Y - (2 * margin) - (2 * padding));
 
         return margin;
+    }
+
+    /// <summary>
+    /// Takes the height of the text, or the height it is given once that is taller, which is when the label scrolls rather
+    /// than drawing its last rows past the edge of the window.
+    /// </summary>
+    private static void FitHeight(RichTextLabel label, float height)
+    {
+        var contentSize = new Vector2(label.GetContentWidth(), label.GetContentHeight());
+        label.CustomMinimumSize = Vector2.Zero;
+        label.FitContent = true;
+        label.ScrollActive = false;
+
+        if (contentSize.Y <= height)
+        {
+            return;
+        }
+
+        label.CustomMinimumSize = new Vector2(contentSize.X, height);
+        label.FitContent = false;
+        label.ScrollActive = true;
     }
 
     #endregion
@@ -89,19 +108,17 @@ public static class RopeBenchmarkFormat
 
     public static void AddTreeRow(List<(string Plain, string Rich)> lines, int depth, string name, double microseconds, double total, string note = null)
     {
-        AddText(lines, $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{Cell(microseconds.ToString("F1"), ValueWidth, ValueColor)}" +
-                        $"{Cell(FormatShare(microseconds, total), ShareWidth, ShareColor)}", note);
+        AddText(lines, Row(depth, name, Cell(microseconds.ToString("F1"), ValueWidth, ValueColor), Cell(FormatShare(microseconds, total), ShareWidth, ShareColor)), note);
     }
 
     public static void AddIdleRow(List<(string Plain, string Rich)> lines, int depth, string name)
     {
-        AddText(lines, $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{Cell(IdleValue, ValueWidth, IdleColor)}" +
-                        $"{Cell(string.Empty, ShareWidth, ShareColor)}");
+        AddText(lines, Row(depth, name, Cell(IdleValue, ValueWidth, IdleColor), Cell(string.Empty, ShareWidth, ShareColor)));
     }
 
-    public static void AddColumnHeader(List<(string Plain, string Rich)> lines, string unit)
+    public static void AddColumnHeader(List<(string Plain, string Rich)> lines, string valueUnit, string shareUnit)
     {
-        AddText(lines, Mark($"{new string(' ', 2 + NameWidth + ValueWidth - 2)}{unit}", TitleColor));
+        AddText(lines, Row(1, string.Empty, Cell($"{valueUnit}  {shareUnit}", ValueWidth + ShareWidth + 2, TitleColor), string.Empty));
     }
 
     #endregion
@@ -142,6 +159,11 @@ public static class RopeBenchmarkFormat
 
     #region Utility
 
+    private static string Row(int depth, string name, string value, string share)
+    {
+        return $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{value}{share}";
+    }
+
     private static string Cell(string text, int width, string color)
     {
         return Mark(text.PadLeft(width), color);
@@ -165,8 +187,7 @@ public static class RopeBenchmarkFormat
 
     private static string Unmark(string line)
     {
-        line = MarkedColors.Aggregate(line, (current, color) => current.Replace($"[color={color}]", string.Empty));
-        return line.Replace("[/color]", string.Empty);
+        return ColorTag().Replace(line, string.Empty);
     }
 
     #endregion

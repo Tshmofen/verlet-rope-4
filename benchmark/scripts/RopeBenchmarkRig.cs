@@ -15,7 +15,6 @@ public partial class RopeBenchmarkRig : Node3D
     private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);
 
     private readonly List<Node3D> _field = [];
-    private readonly List<VerletRopeSimulated> _ropes = [];
 
     private bool _isRegenerateQueued;
 
@@ -95,7 +94,7 @@ public partial class RopeBenchmarkRig : Node3D
 
     [Export(PropertyHint.Range, "0.1,3,0.1")] public float DynamicBodySize { get => _dynamicBodySize; set => SetSetting(ref _dynamicBodySize, value); }
 
-    public int BuiltRopeCount => _ropes.Count;
+    public int BuiltRopeCount { get; private set; }
 
     /// <summary> Amount of times the field was rebuilt. </summary>
     public int Generation { get; private set; }
@@ -110,7 +109,7 @@ public partial class RopeBenchmarkRig : Node3D
     {
         _isRegenerateQueued = false;
 
-        foreach (var node in _field.Where(node => node != null && !node.IsQueuedForDeletion()))
+        foreach (var node in _field.Where(node => !node.IsQueuedForDeletion()))
         {
             // Detached before it is freed, so the field never holds last build's ropes next to this build's own.
             RemoveChild(node);
@@ -118,7 +117,7 @@ public partial class RopeBenchmarkRig : Node3D
         }
 
         _field.Clear();
-        _ropes.Clear();
+        BuiltRopeCount = 0;
 
         BuildField();
         Generation++;
@@ -168,7 +167,7 @@ public partial class RopeBenchmarkRig : Node3D
 
             AddChild(rope);
             _field.Add(rope);
-            _ropes.Add(rope);
+            BuiltRopeCount++;
         }
 
         BuildDynamicBodies(columns);
@@ -182,7 +181,8 @@ public partial class RopeBenchmarkRig : Node3D
         }
 
         var material = new StandardMaterial3D { AlbedoColor = DynamicBodyColor };
-        var size = Vector3.One * DynamicBodySize;
+        var box = new BoxMesh { Size = Vector3.One * DynamicBodySize };
+        var shape = new BoxShape3D { Size = Vector3.One * DynamicBodySize };
         var columnOffset = (columns - 1) * 0.5f * Spacing;
 
         for (var i = 0; i < DynamicBodyCount; i++)
@@ -196,8 +196,8 @@ public partial class RopeBenchmarkRig : Node3D
                 CanSleep = false
             };
 
-            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = material });
-            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
+            body.AddChild(new MeshInstance3D { Mesh = box, MaterialOverride = material });
+            body.AddChild(new CollisionShape3D { Shape = shape });
             AddFieldNode(body);
         }
     }
@@ -235,7 +235,17 @@ public partial class RopeBenchmarkRig : Node3D
         }
 
         _isRegenerateQueued = true;
-        Callable.From(Regenerate).CallDeferred();
+        Callable.From(RegenerateIfQueued).CallDeferred();
+    }
+
+    // A `Regenerate` that ran before this deferred call already rebuilt the field, so the queued rebuild is only worth doing
+    // while the flag is still set.
+    private void RegenerateIfQueued()
+    {
+        if (_isRegenerateQueued)
+        {
+            Regenerate();
+        }
     }
 
     #endregion
