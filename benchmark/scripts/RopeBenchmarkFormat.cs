@@ -20,6 +20,10 @@ public static partial class RopeBenchmarkFormat
     private const int ReportColumns = 90;
     private const int SettingsColumns = 38;
 
+    // The scroll container draws the vertical scrollbar beside its child, so the settings budget carries that width as well;
+    // without it the panel's own minimum wins the layout with a width the pair of windows knows nothing about.
+    private const int ScrollBarWidth = 8;
+
     private static readonly SystemFont ConsoleFont = new() { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] };
 
     private const string CountColor = "#8ce99a";
@@ -125,7 +129,24 @@ public static partial class RopeBenchmarkFormat
     /// <summary> Outer width of the settings window, its padding included, which is what its container sizes itself to. </summary>
     public static float SettingsWidth(int fontSize, int padding)
     {
-        return TextWidth(SettingsColumns, fontSize) + (2 * padding);
+        return TextWidth(SettingsColumns, fontSize) + (2 * padding) + ScrollBarWidth;
+    }
+
+    /// <summary> Outer width of the report window, its padding included, which is what its container sizes itself to. </summary>
+    public static float ReportWidth(int fontSize, int padding)
+    {
+        return TextWidth(ReportColumns, fontSize) + (2 * padding);
+    }
+
+    /// <summary>
+    /// Left edge of each window, which are centred together as one pair with a single margin between them. Both come out of the
+    /// viewport and the two widths alone, so hiding either window leaves the other where it is.
+    /// </summary>
+    public static (float Settings, float Report) WindowLefts(float settingsWidth, float reportWidth, int margin, Vector2 viewportSize)
+    {
+        var left = Mathf.Max(margin, Mathf.Round((viewportSize.X - (settingsWidth + margin + reportWidth)) * 0.5f));
+
+        return (left, left + settingsWidth + margin);
     }
 
     /// <summary> Width of the settings label column, which is the same in every row so the controls line up. </summary>
@@ -134,8 +155,8 @@ public static partial class RopeBenchmarkFormat
         return TextWidth(SettingsLabelColumns, fontSize);
     }
 
-    /// <summary> Sizes the report window from the shared metrics and returns the margin it sits at. </summary>
-    public static int FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
+    /// <summary> Sizes the report window from the shared metrics and returns the top margin and left edge it sits at. </summary>
+    public static (int Margin, float Left) FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
     {
         var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
         var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding));
@@ -145,7 +166,9 @@ public static partial class RopeBenchmarkFormat
         label.ScrollActive = label.GetContentHeight() > innerHeight;
         style.SetContentMarginAll(padding);
 
-        return margin;
+        var (_, left) = WindowLefts(SettingsWidth(scaledFontSize, padding), ReportWidth(scaledFontSize, padding), margin, viewportSize);
+
+        return (margin, left);
     }
 
     /// <summary> Width of a fixed column count in the shared font, which is how a window gets a width of its own. </summary>

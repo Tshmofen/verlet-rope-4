@@ -10,7 +10,7 @@
 [node name="Environment" parent="." unique_id=196639593 instance=ExtResource("1_env")]
 
 [node name="Camera3D" type="Camera3D" parent="Environment" unique_id=1756858560]
-transform = Transform3D(1, 0, 0, 0, 0.96592194, 0.258818, 0, -0.258818, 0.96592194, 0, 3, 8)
+transform = Transform3D(1, 0, 0, 0, 0.8660219, 0.49999797, 0, -0.49999797, 0.8660219, 0, 7, 16)
 current = true
 
 [node name="Ropes" type="Node3D" parent="." unique_id=1716885728]
@@ -19,5 +19,5 @@ script = ExtResource("2_rig")
 [node name="Hud" type="CanvasLayer" parent="." unique_id=860159392]
 script = ExtResource("3_hud")
 
-[node name="Settings" type="CanvasLayer" parent="."]
+[node name="Settings" type="CanvasLayer" parent="." unique_id=215977383]
 script = ExtResource("4_settings")

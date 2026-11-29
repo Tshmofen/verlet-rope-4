@@ -65,8 +65,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _panel.Visible = !_panel.Visible;
 
-        // The panel only takes or gives back the gutter the report centres in, so the window being measured keeps its samples.
-        ReserveSpace();
+        // Each window keeps the place the viewport gave it, so hiding one leaves the other where it is.
         GetViewport().SetInputAsHandled();
     }
 
@@ -78,11 +77,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _viewport.SizeChanged -= FitPanel;
-
-        if (_hud != null)
-        {
-            _hud.ReservedLeftWidth = 0.0f;
-        }
     }
 
     #region Rows
@@ -378,11 +372,15 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         var (fontSize, margin, padding) = RopeBenchmarkFormat.MeasureWindow(
             _hud?.FontSize ?? FallbackFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
         );
+        var settingsWidth = RopeBenchmarkFormat.SettingsWidth(fontSize, padding);
+        var (left, _) = RopeBenchmarkFormat.WindowLefts(
+            settingsWidth, RopeBenchmarkFormat.ReportWidth(fontSize, padding), margin, viewportSize
+        );
 
         _theme.DefaultFontSize = fontSize;
         _panelStyle.SetContentMarginAll(padding);
-        _panel.Position = new Vector2(margin, margin);
-        _panel.CustomMinimumSize = new Vector2(RopeBenchmarkFormat.SettingsWidth(fontSize, padding), RopeBenchmarkFormat.WindowHeight(viewportSize, margin));
+        _panel.Position = new Vector2(left, margin);
+        _panel.CustomMinimumSize = new Vector2(settingsWidth, RopeBenchmarkFormat.WindowHeight(viewportSize, margin));
         _grid.AddThemeConstantOverride("h_separation", padding);
         _grid.AddThemeConstantOverride("v_separation", padding / 2);
 
@@ -402,19 +400,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         {
             inputStyle.SetContentMarginAll(padding);
         }
-
-        ReserveSpace();
-    }
-
-    /// <summary> Keeps the report clear of the panel, which centres itself in the window instead of knowing about it. </summary>
-    private void ReserveSpace()
-    {
-        if (_hud == null)
-        {
-            return;
-        }
-
-        _hud.ReservedLeftWidth = _panel.Visible ? _panel.CustomMinimumSize.X + _panel.Position.X : 0.0f;
     }
 
     #endregion

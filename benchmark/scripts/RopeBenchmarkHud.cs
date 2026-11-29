@@ -46,7 +46,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private bool _isProfiling = true;
     private bool _isSampleSkipped;
     private bool _wasProfilingEnabled;
-    private float _reservedLeftWidth;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
 
@@ -98,29 +97,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
     public string LastReport { get; private set; }
 
-    /// <summary>
-    /// How much of the left edge belongs to another panel. The report centres in what is left of the window, so a panel
-    /// beside it pushes the report aside instead of being drawn over.
-    /// </summary>
-    public float ReservedLeftWidth
-    {
-        get => _reservedLeftWidth;
-        set
-        {
-            if (Mathf.IsEqualApprox(_reservedLeftWidth, value))
-            {
-                return;
-            }
-
-            _reservedLeftWidth = value;
-
-            if (IsInsideTree())
-            {
-                Callable.From(ApplyScaleIfAlive).CallDeferred();
-            }
-        }
-    }
-
     public override void _Ready()
     {
         SampleFrames = Mathf.Max(1, SampleFrames);
@@ -131,7 +107,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         CreateReport();
         ApplyScale();
         _viewport.SizeChanged += ApplyScale;
-        _panel.Resized += CenterReport;
 
         if (_rig != null)
         {
@@ -222,7 +197,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     public override void _ExitTree()
     {
         _viewport.SizeChanged -= ApplyScale;
-        _panel.Resized -= CenterReport;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
     }
 
@@ -474,25 +448,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void ApplyScale()
     {
-        var margin = RopeBenchmarkFormat.FitReport(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size);
-        _panel.Position = new Vector2(_panel.Position.X, margin);
+        var (margin, left) = RopeBenchmarkFormat.FitReport(_label, _panelStyle, FontSize, ReferenceWidth, _viewport.GetVisibleRect().Size);
+
+        _panel.Position = new Vector2(left, margin);
         _panel.CallDeferred(Control.MethodName.ResetSize);
-        CenterReport();
-    }
-
-    private void ApplyScaleIfAlive()
-    {
-        if (IsInstanceValid(this) && IsInsideTree())
-        {
-            ApplyScale();
-        }
-    }
-
-    private void CenterReport()
-    {
-        var width = _viewport.GetVisibleRect().Size.X;
-        var left = Mathf.Max(0.0f, _reservedLeftWidth);
-        _panel.Position = new Vector2(Mathf.Max(left, Mathf.Round((width - _panel.Size.X + left) * 0.5f)), _panel.Position.Y);
     }
 
     public void RestartMeasurement()
