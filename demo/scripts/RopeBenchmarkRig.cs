@@ -106,12 +106,6 @@ public partial class RopeBenchmarkRig : Node3D
                $"{DynamicBodyCount} dynamic bodies";
     }
 
-    public string DescribeSimulation()
-    {
-        return $"{MeshType} mesh | {RenderMode} | {CollisionBehavior}/{CollisionType} | self {(IsSelfColliding ? "on" : "off")} | " +
-               $"stiffness x{StiffnessIterations}";
-    }
-
     public void Regenerate()
     {
         _isRegenerateQueued = false;

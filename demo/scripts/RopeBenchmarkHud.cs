@@ -25,18 +25,21 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private const float MaxScale = 3.0f;
     private const float OutlineShare = 0.4f;
 
-    // Colour is where the numbers are, since they are the only part of a report that changes from one window to the next:
-    // costs in blue, shares of the step in amber, counts in green, and a phase the configuration never runs in grey.
+    // Colour separates what a line is made of: a title and an enum name are choices, a number is a measurement - cost in
+    // blue, share in amber, count in green - and everything contextual (the header, the notes, an idle phase) is grey.
     private const string CountColor = "#8ce99a";
+    private const string EnumColor = "#ffa9c9";
+    private const string HeaderColor = "#7d8792";
     private const string IdleColor = "#78828c";
     private const string IdleValue = "n/a";
     private const string NoteColor = "#a9b2bb";
     private const string ShareColor = "#ffc861";
+    private const string TitleColor = "#c4b0ff";
     private const string ValueColor = "#7cd0ff";
 #if TOOLS
-    private const string BuildFlavor = "tools build, costs carry the debug and editor-only code";
+    private const string BuildFlavor = "Editor Build";
 #else
-    private const string BuildFlavor = "release build";
+    private const string BuildFlavor = "Release Build";
 #endif
 
     private static readonly RopePhase[] ConstraintPhases =
@@ -48,7 +51,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
     ];
 
     // Every colour the report marks up, which is what lets `Unmark` recover the printable line from the drawn one.
-    private static readonly string[] MarkedColors = [CountColor, IdleColor, NoteColor, ShareColor, ValueColor];
+    private static readonly string[] MarkedColors =
+    [
+        CountColor, EnumColor, HeaderColor, IdleColor, NoteColor, ShareColor, TitleColor, ValueColor
+    ];
 
     private readonly List<double> _frameSamples = [];
 
@@ -111,6 +117,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         CreateReport();
         ApplyScale();
         _viewport.SizeChanged += ApplyScale;
+        _panel.Resized += CenterReport;
 
         if (_rig != null)
         {
@@ -171,6 +178,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     public override void _ExitTree()
     {
         _viewport.SizeChanged -= ApplyScale;
+        _panel.Resized -= CenterReport;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
     }
 
@@ -188,7 +196,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         AddHeader(lines);
         AddText(lines, string.Empty);
-        AddRow(lines, "frame", $"{Mark(mean, "F2")} ms mean | p95 {Mark(Percentile(_frameSamples, 0.95), "F2")} ms | " +
+        AddRow(lines, "Frame", $"{Mark(mean, "F2")} ms mean | p95 {Mark(Percentile(_frameSamples, 0.95), "F2")} ms | " +
                                 $"{Mark(mean > 0.0 ? 1000.0 / mean : 0.0, "F0")} fps | {Mark(allocatedPerFrame / 1024.0, "F1")} kB/frame");
         AddText(lines, string.Empty);
 
@@ -198,15 +206,15 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
         else
         {
-            AddRow(lines, "ropes", _rig.DescribeField());
-            AddRow(lines, "setup", _rig.DescribeSimulation());
+            AddRow(lines, "Ropes", _rig.DescribeField());
+            AddRow(lines, "Setup", DescribeSetup());
         }
 
         AddText(lines, string.Empty);
-        AddRow(lines, "field", RopeProfiler.IsEnabled && profile.Steps > 0
+        AddRow(lines, "Field", RopeProfiler.IsEnabled && profile.Steps > 0
             ? $"{Mark(fieldPerTick, "F2")} ms of a {TargetFrameMilliseconds:F2} ms tick " +
               $"({Mark(Share(fieldPerTick, TargetFrameMilliseconds), ShareColor)}) | {Mark(_ticksInWindow)} ticks per {SampleFrames} frames"
-            : $"nothing measured in this window | {Mark(_ticksInWindow)} ticks per {SampleFrames} frames");
+            : $"Nothing measured in this window | {Mark(_ticksInWindow)} ticks per {SampleFrames} frames");
         AddRopeStep(lines, profile, stepsPerTick);
 
         if (IsPrinting)
@@ -237,7 +245,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         AddHeader(lines);
         AddText(lines, string.Empty);
-        AddRow(lines, "status", $"measuring, the first report lands after {(long)windows * SampleFrames} frames");
+        AddRow(lines, "Status", $"Measuring, the first report lands after {(long)windows * SampleFrames} frames");
 
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         _panel.CallDeferred(Control.MethodName.ResetSize);
@@ -245,23 +253,23 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private static void AddHeader(List<(string Plain, string Rich)> lines)
     {
-        AddText(lines, $"VerletRope benchmark | Godot {Engine.GetVersionInfo()["string"].AsString()} | {OS.GetName()}" +
-                       (NodeUtility.IsHeadless ? " | headless" : string.Empty));
-        AddText(lines, $"{OS.GetProcessorName()} | {BuildFlavor}");
+        AddText(lines, Mark($"VerletRope benchmark | Godot {Engine.GetVersionInfo()["string"].AsString()} | {OS.GetName()}" +
+                            (NodeUtility.IsHeadless ? " | headless" : string.Empty), HeaderColor));
+        AddText(lines, Mark($"{OS.GetProcessorName()} | {BuildFlavor}", HeaderColor));
     }
 
     private void AddRopeStep(List<(string Plain, string Rich)> lines, RopeProfile profile, double stepsPerTick)
     {
         if (!RopeProfiler.IsEnabled)
         {
-            AddRow(lines, "step", "profiling is off, set `IsProfiling` on this node to measure a rope step");
+            AddRow(lines, "Step", "Profiling is off, set `IsProfiling` on this node to measure a rope step");
 
             return;
         }
 
         if (profile.Steps == 0)
         {
-            AddRow(lines, "step", "no rope step ran in this window");
+            AddRow(lines, "Step", "No rope step ran in this window");
 
             return;
         }
@@ -288,27 +296,27 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var simulationPerTick = simulation * stepsPerTick / 1000.0;
         var rebuildPerTick = meshRebuild * stepsPerTick / 1000.0;
         var remainder = ConstraintPhases.Aggregate(constraints, (current, phase) => current - profile.GetMicroseconds(phase));
-        var spread = profile.SpreadSteps < profile.Steps ? $"p50 and p95 are the last {profile.SpreadSteps} steps" : null;
+        var spread = profile.SpreadSteps < profile.Steps ? $"The p50 and p95 cover the last {profile.SpreadSteps} steps" : null;
 
-        AddRow(lines, "step", $"mean {Mark(total, "F1")} us | p50 {Mark(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
+        AddRow(lines, "Step", $"mean {Mark(total, "F1")} us | p50 {Mark(Percentile(profile.StepMicroseconds, 0.50), "F1")} us | " +
                               $"p95 {Mark(Percentile(profile.StepMicroseconds, 0.95), "F1")} us | {Mark(profile.Steps)} steps", spread);
-        AddRow(lines, "split", $"simulation {Mark(simulation, "F1")} us {Mark(Share(simulation, total), ShareColor)} | " +
-                               $"mesh rebuild {Mark(meshRebuild, "F1")} us {Mark(Share(meshRebuild, total), ShareColor)} | " +
-                               $"other {Mark(other, "F1")} us {Mark(Share(other, total), ShareColor)}");
-        AddRow(lines, "budget", $"{Mark(ropes)} ropes at {Mark(stepsPerTick, "F1")} steps per tick: " +
+        AddRow(lines, "Split", $"{Mark("Simulation", TitleColor)} {Mark(simulation, "F1")} us {Mark(Share(simulation, total), ShareColor)} | " +
+                               $"{Mark("Mesh rebuild", TitleColor)} {Mark(meshRebuild, "F1")} us {Mark(Share(meshRebuild, total), ShareColor)} | " +
+                               $"{Mark("Other", TitleColor)} {Mark(other, "F1")} us {Mark(Share(other, total), ShareColor)}");
+        AddRow(lines, "Budget", $"{Mark(ropes)} ropes at {Mark(stepsPerTick, "F1")} steps per tick: " +
                                 $"{Mark(simulationPerTick, "F2")} ms simulation + {Mark(rebuildPerTick, "F2")} ms rebuild");
 
         if (simulationPerTick > 0.0)
         {
             // Rope simulation alone, so it bounds the field rather than counting what the rest of a tick already costs.
-            AddRow(lines, "limit", $"simulation alone would fill a {tick:F2} ms tick " +
+            AddRow(lines, "Limit", $"Simulation alone would fill a {tick:F2} ms tick " +
                                    $"with {Mark((long)(ropes * tick / simulationPerTick))} ropes");
         }
 
         AddText(lines, string.Empty);
-        AddText(lines, $"{new string(' ', 2 + NameWidth + ValueWidth - 2)}us  of step");
-        AddTreeRow(lines, 1, "mesh rebuild", $"{meshRebuild:F1}", Share(meshRebuild, total), DescribeRebuild());
-        AddTreeRow(lines, 1, "constraints", $"{constraints:F1}", Share(constraints, total), "the four passes below and the checks around them");
+        AddText(lines, Mark($"{new string(' ', 2 + NameWidth + ValueWidth - 2)}us  of step", TitleColor));
+        AddTreeRow(lines, 1, "Mesh rebuild", $"{meshRebuild:F1}", Share(meshRebuild, total), DescribeRebuild());
+        AddTreeRow(lines, 1, "Constraints", $"{constraints:F1}", Share(constraints, total), "The four passes below and the checks around them");
 
         foreach (var phase in ConstraintPhases.OrderByDescending(profile.GetMicroseconds))
         {
@@ -325,10 +333,18 @@ public partial class RopeBenchmarkHud : CanvasLayer
             }
         }
 
-        AddTreeRow(lines, 2, "remainder", $"{remainder:F1}", Share(remainder, total), "guards, timestamps and loops around the passes");
-        AddTreeRow(lines, 1, "forces", $"{forces:F1}", Share(forces, total));
-        AddTreeRow(lines, 1, "verlet", $"{verlet:F1}", Share(verlet, total));
-        AddTreeRow(lines, 1, "other", $"{other:F1}", Share(other, total), "attachments, the step signal, loops and the profiler");
+        AddTreeRow(lines, 2, "Remainder", $"{remainder:F1}", Share(remainder, total), "Guards, timestamps and loops around the passes");
+        AddTreeRow(lines, 1, "Forces", $"{forces:F1}", Share(forces, total));
+        AddTreeRow(lines, 1, "Verlet", $"{verlet:F1}", Share(verlet, total));
+        AddTreeRow(lines, 1, "Other", $"{other:F1}", Share(other, total), "Attachments, the step signal, loops and the profiler");
+    }
+
+    // The rig's own configuration, with the enum names a reader compares across runs marked as the choices they are.
+    private string DescribeSetup()
+    {
+        return $"{Mark(_rig.MeshType.ToString(), EnumColor)} mesh | {Mark(_rig.RenderMode.ToString(), EnumColor)} | " +
+               $"{Mark($"{_rig.CollisionBehavior}/{_rig.CollisionType}", EnumColor)} | " +
+               $"self {(_rig.IsSelfColliding ? "on" : "off")} | stiffness x{_rig.StiffnessIterations}";
     }
 
     // A render mode that draws outside the step leaves the rebuild out of the measured time entirely.
@@ -341,9 +357,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         return _rig.RenderMode switch
         {
-            RopeRenderMode.Process => "not measured, this render mode draws outside the rope step",
-            RopeRenderMode.PhysicsAndMovement => "in-step rebuilds only, per-frame sync draws are not measured",
-            _ => "rebuilt per step"
+            RopeRenderMode.Process => "Not measured, this render mode draws outside the rope step",
+            RopeRenderMode.PhysicsAndMovement => "In-step rebuilds only, per-frame sync draws are not measured",
+            _ => "Rebuilt per step"
         };
     }
 
@@ -357,10 +373,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         return phase switch
         {
-            RopePhase.Collision when _rig.CollisionBehavior == RopeCollisionBehavior.None => "rope collisions are off",
-            RopePhase.DynamicTracking when _rig.CollisionType == RopeCollisionType.StaticOnly => "collision type is static only",
-            RopePhase.DynamicTracking when _rig.DynamicBodyCount == 0 => "no dynamic bodies to find",
-            RopePhase.SelfCollision when !_rig.IsSelfColliding => "self-collision is off",
+            RopePhase.Collision when _rig.CollisionBehavior == RopeCollisionBehavior.None => "Rope collisions are off",
+            RopePhase.DynamicTracking when _rig.CollisionType == RopeCollisionType.StaticOnly => "Collision type is static only",
+            RopePhase.DynamicTracking when _rig.DynamicBodyCount == 0 => "No dynamic bodies to find",
+            RopePhase.SelfCollision when !_rig.IsSelfColliding => "Self-collision is off",
             _ => null
         };
     }
@@ -369,10 +385,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         return phase switch
         {
-            RopePhase.Collision => "collision",
-            RopePhase.DynamicTracking => "tracking",
-            RopePhase.Stiff => "stiffness",
-            RopePhase.SelfCollision => "self-collision",
+            RopePhase.Collision => "Collision",
+            RopePhase.DynamicTracking => "Tracking",
+            RopePhase.Stiff => "Stiffness",
+            RopePhase.SelfCollision => "Self-collision",
             _ => phase.ToString()
         };
     }
@@ -421,7 +437,17 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _panelStyle.ContentMarginRight = padding;
         _panelStyle.ContentMarginTop = padding;
         _panelStyle.ContentMarginBottom = padding;
-        _panel.Position = new Vector2(margin, margin);
+        _panel.Position = new Vector2(_panel.Position.X, margin);
+        CenterReport();
+    }
+
+    // The report is the only thing drawn over the scene, so it sits in the middle of the window instead of hugging an edge.
+    // A window narrower than the report starts it at the edge rather than centring the start of it off screen.
+    private void CenterReport()
+    {
+        var width = _viewport.GetVisibleRect().Size.X;
+
+        _panel.Position = new Vector2(Mathf.Max(0.0f, Mathf.Round((width - _panel.Size.X) * 0.5f)), _panel.Position.Y);
     }
 
     // A line is built once, marked up for the label, and the printable text is recovered by dropping the tags, so the
@@ -435,14 +461,14 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private static void AddRow(List<(string Plain, string Rich)> lines, string label, string values, string note = null)
     {
-        AddText(lines, $"{label,-LabelWidth}{values}", note);
+        AddText(lines, $"{Title(label, LabelWidth)}{values}", note);
     }
 
     private static void AddTreeRow(List<(string Plain, string Rich)> lines, int depth, string name, string value, string share, string note = null)
     {
         var color = value == IdleValue ? IdleColor : ValueColor;
 
-        AddText(lines, $"{new string(' ', depth * 2)}{name,-NameWidth}{Cell(value, ValueWidth, color)}{Cell(share, ShareWidth, ShareColor)}", note);
+        AddText(lines, $"{new string(' ', depth * 2)}{Title(name, NameWidth)}{Cell(value, ValueWidth, color)}{Cell(share, ShareWidth, ShareColor)}", note);
     }
 
     private static string Mark(double value, string format)
@@ -464,6 +490,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private static string Cell(string text, int width, string color)
     {
         return Mark(text.PadLeft(width), color);
+    }
+
+    // Left-aligned where a cell is right-aligned, so the titles of a column line up on their first letter.
+    private static string Title(string text, int width)
+    {
+        return Mark(text.PadRight(width), TitleColor);
     }
 
     // Recovers what a headless run prints from the line the label draws, which is why every colour is in `MarkedColors`.
