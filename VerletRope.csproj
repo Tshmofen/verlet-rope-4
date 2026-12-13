@@ -1,6 +1,6 @@
-<Project Sdk="Godot.NET.Sdk/4.7.2">
+<Project Sdk="Godot.NET.Sdk/4.8.0">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevelStyle>latest</AnalysisLevelStyle>
@@ -38,15 +38,12 @@
   <!-- Restore is evaluated for one configuration at a time, not per build: an assets file left behind by the editor build still
        lists the toolchain, and `EnableDynamicLoading` then copies the whole test host into the export next to the game. -->
   <Target Name="GodotExportToolchainValidate" BeforeTargets="Build" Condition="'$(Configuration)' != 'Debug'">
-    <Error
-      Condition="Exists('$(ProjectAssetsFile)') And $([System.IO.File]::ReadAllText('$(ProjectAssetsFile)').Contains('gdUnit4.api'))"
-      Text="'$(ProjectAssetsFile)' still lists the test toolchain, so an export build would ship the test host next to the game. Restore the configuration being built first: dotnet restore -p:Configuration=$(Configuration)." />
+    <Error Condition="Exists('$(ProjectAssetsFile)') And $([System.IO.File]::ReadAllText('$(ProjectAssetsFile)').Contains('gdUnit4.api'))" Text="'$(ProjectAssetsFile)' still lists the test toolchain, so an export build would ship the test host next to the game. Restore the configuration being built first: dotnet restore -p:Configuration=$(Configuration)." />
   </Target>
 
   <!-- Without the toolchain in the restored assets `IsTestProject` stays false and the test target skips the build entirely, so
        `dotnet test` runs nothing and still exits 0. Fail here instead, so a green run is always a run. -->
   <Target Name="GodotTestRunValidate" BeforeTargets="VSTest" Condition="'$(IsTestProject)' != 'true'">
-    <Error
-      Text="No test run happened: the gdUnit4 toolchain is part of the 'Debug' configuration only and the assets of this build ('$(Configuration)') do not contain it. Restore `Debug` and run `dotnet test` without a configuration override. Assets: '$(ProjectAssetsFile)'." />
+    <Error Text="No test run happened: the gdUnit4 toolchain is part of the 'Debug' configuration only and the assets of this build ('$(Configuration)') do not contain it. Restore `Debug` and run `dotnet test` without a configuration override. Assets: '$(ProjectAssetsFile)'." />
   </Target>
 </Project>
