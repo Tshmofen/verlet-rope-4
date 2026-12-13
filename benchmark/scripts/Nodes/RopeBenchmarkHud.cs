@@ -25,6 +25,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private readonly RopeBenchmarkSampler _sampler = new();
 
     private Button _copyButton;
+    private FileAccess _json;
     private RichTextLabel _label;
     private RopeBenchmarkWindow _panel;
     private Viewport _viewport;
@@ -32,7 +33,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private double _copiedSeconds;
     private int _generation;
     private int _reportCount;
+    private ulong _jsonTailOffset;
     private bool _isProfiling = true;
+    private bool _isWritingFiles;
+    private bool _jsonHasEntries;
+    private string _jsonPath;
     private bool _wasProfilingEnabled;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
@@ -67,9 +72,30 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Prints every report as well, which is the only way to read a headless run. </summary>
     [Export] public bool IsPrinting { get; set; } = true;
-    /// <summary> Appends one JSON line per report to <see cref="JsonPath"/>, which is what a sweep or a spreadsheet reads. </summary>
-    [Export] public bool IsWritingJson { get; set; } = true;
-    [Export] public string JsonPath { get; set; } = "user://verlet-rope-benchmark.jsonl";
+
+    /// <summary> Writes the reports, and a sweep's rows, to files as well, which is off by default so an ordinary run leaves none behind. </summary>
+    [Export]
+    public bool IsWritingFiles
+    {
+        get => _isWritingFiles;
+        set
+        {
+            if (_isWritingFiles == value)
+            {
+                return;
+            }
+
+            _isWritingFiles = value;
+
+            if (!value)
+            {
+                CloseJson();
+            }
+        }
+    }
+
+    /// <summary> File every report is added to as one element of a JSON array, which is what a sweep or a spreadsheet reads. </summary>
+    [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float TargetFrameMilliseconds { get; set; }
@@ -166,6 +192,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         _viewport.SizeChanged -= ApplyScale;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
+        CloseJson();
     }
 
     #region Report
@@ -278,27 +305,73 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void WriteJson(RopeBenchmarkReport report)
     {
-        if (!IsWritingJson)
+        if (!_isWritingFiles)
         {
             return;
         }
 
-        var file = FileAccess.FileExists(JsonPath)
-            ? FileAccess.Open(JsonPath, FileAccess.ModeFlags.ReadWrite)
-            : FileAccess.Open(JsonPath, FileAccess.ModeFlags.Write);
+        if (_json != null && !string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
+        {
+            CloseJson();
+        }
+
+        if (_json == null && !OpenJson())
+        {
+            IsWritingFiles = false;
+            return;
+        }
+
+        _json.Seek(_jsonTailOffset);
+        _json.StoreString(_jsonHasEntries ? ",\n" : "\n");
+        _json.StoreString(RopeBenchmarkJson.Describe(report, _rig));
+        _jsonTailOffset = _json.GetPosition();
+        _json.StoreString("\n]\n");
+        _json.Flush();
+        _jsonHasEntries = true;
+    }
+
+    /// <summary> Opens <see cref="JsonPath"/> as an empty array, which is what every report of the run is added to. </summary>
+    private bool OpenJson()
+    {
+        var directory = JsonPath.GetBaseDir();
+
+        if (directory.Length > 0)
+        {
+            DirAccess.MakeDirRecursiveAbsolute(directory);
+        }
+
+        var file = FileAccess.Open(JsonPath, FileAccess.ModeFlags.Write);
 
         if (file == null)
         {
             GD.PushWarning($"`{Name}` could not open `{JsonPath}` for the report: {FileAccess.GetOpenError()}.");
-            IsWritingJson = false;
+            return false;
+        }
+
+        file.StoreString("[");
+        _json = file;
+        _jsonHasEntries = false;
+        _jsonPath = JsonPath;
+        _jsonTailOffset = file.GetPosition();
+        return true;
+    }
+
+    /// <summary> Closes the array, which is already closed after every report; an empty run still leaves a valid one. </summary>
+    private void CloseJson()
+    {
+        if (_json == null)
+        {
             return;
         }
 
-        using (file)
+        if (!_jsonHasEntries)
         {
-            file.SeekEnd();
-            file.StoreString(RopeBenchmarkJson.Describe(report, _rig) + "\n");
+            _json.Seek(_jsonTailOffset);
+            _json.StoreString("\n]\n");
         }
+
+        _json.Dispose();
+        _json = null;
     }
 
     #endregion

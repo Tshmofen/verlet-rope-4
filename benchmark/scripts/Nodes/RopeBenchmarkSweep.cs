@@ -11,13 +11,12 @@ namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
 /// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
-/// as one CSV line under <see cref="HeaderLine"/> to the console and to <see cref="CsvPath"/>.
+/// as one CSV line under <see cref="HeaderLine"/> to the console and, when the HUD writes files, to <see cref="CsvPath"/>.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
     private const string HeaderLine = "ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
     private const string RowFormat = "{0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
-    private const string CsvPath = "user://verlet-rope-benchmark-sweep.csv";
 
     private readonly List<RopeBenchmarkReport> _reports = [];
 
@@ -42,6 +41,8 @@ public partial class RopeBenchmarkSweep : Node
     [Export] public bool IsQuittingWhenDone { get; set; } = true;
     /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
+    /// <summary> File a sweep adds its header and case rows to, which is only opened when the HUD writes files. </summary>
+    [Export] public string CsvPath { get; set; } = "res://.temp/verlet-rope-benchmark-sweep.csv";
 
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
     public event Action Changed;
@@ -140,14 +141,24 @@ public partial class RopeBenchmarkSweep : Node
         _hud.IsPrinting = false;
         _hud.Reported += Collect;
 
-        _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
-        if (_csv == null)
+        if (_hud.IsWritingFiles)
         {
-            GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
-        }
-        else
-        {
-            _csv.StoreString(HeaderLine + "\n");
+            var directory = CsvPath.GetBaseDir();
+
+            if (directory.Length > 0)
+            {
+                DirAccess.MakeDirRecursiveAbsolute(directory);
+            }
+
+            _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
+            if (_csv == null)
+            {
+                GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
+            }
+            else
+            {
+                _csv.StoreString(HeaderLine + "\n");
+            }
         }
 
         IsRunning = true;

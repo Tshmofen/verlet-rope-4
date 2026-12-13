@@ -40,7 +40,7 @@ The three distribution rows (`Frame`, `Step` and `Tick`) report a mean, `p50`, `
 
 **`Repeat`** prints the median of the last `Repeats` windows and the range the step moved between them, which is the only row that shows how much a single window is worth.
 
-**Each report is also one JSON line**, appended to `user://verlet-rope-benchmark.jsonl` (on Windows under `%APPDATA%\Godot\app_userdata\VerletRope\`). The line starts with a `schema` version and carries the engine, the rig, the window, every row above and every per-step phase, with the off-step rebuild on `step.off_step_us`, which is what a sweep, a spreadsheet or a diff of two runs reads.
+**Each report is also an element of a JSON file** when the `Saving` row is on, or the HUD's `IsWritingFiles` export in a headless run. It is off by default and writes `res://.temp/verlet-rope-benchmark.json`, inside the project folder. A run truncates the file, opens a `[`, writes one object per window separated by commas, and closes the `]` after every write, so the file parses as an array at any moment. Each object starts with a `schema` version and carries the engine, the rig, the window, every row above and every per-step phase, with the off-step rebuild on `step.off_step_us`, which is what a sweep, a spreadsheet or a diff of two runs reads.
 
 The profiler is process-wide and belongs to the thread that steps the ropes: a snapshot clears what the steps are still accumulating into, so a game that steps ropes from a second thread needs the profiler on that thread alone.
 
@@ -117,9 +117,9 @@ The `Sweep` node measures every combination of two lists of counts, `RopeCounts`
 
 1. rebuilds the field for a combination and turns the per-window printing off,
 2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
- 3. writes one CSV line with the medians of its step, p95, field and tick p95, plus the steps it measured, to the console and to `user://verlet-rope-benchmark-sweep.csv`.
+ 3. writes one CSV line with the medians of its step, p95, field and tick p95, plus the steps it measured, to the console and, when `Saving` is on, to `res://.temp/verlet-rope-benchmark-sweep.csv`.
 
-While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default` and `Sweep` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with. The console closes the run with `sweep done`; the file holds only the header and the case rows.
+While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default` and `Sweep` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with. The console closes the run with `sweep done`; with `Saving` on, the file holds only the header and the case rows.
 
 `Sweep` stays off while either list is empty, and an entry that is not a positive count, or an empty field, keeps the list that is already there instead of measuring nothing.
 
@@ -132,7 +132,7 @@ ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps
 sweep done
 ```
 
-Every window is also in the JSON file, so a sweep of six cases leaves eighteen lines there with their `rig.ropes` and `rig.particles` to group them by. A headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node, and it quits at the end when `IsQuittingWhenDone` is set.
+Every window is also an element of the JSON file, so a sweep of six cases leaves eighteen objects in the array with their `rig.ropes` and `rig.particles` to group them by. A headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node, and it quits at the end when `IsQuittingWhenDone` is set.
 
 ### Controls
 
@@ -257,8 +257,9 @@ The settings panel is built from the exposed properties of the four benchmark no
 | Row         | How it works                                                                                    | Where it shows                                                    |
 | ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `Printing`  | Whether every report is printed as well as drawn, which is the only way to read a headless run. | The console, beside the report the window draws.                  |
-| `JSON`      | Whether every report is also appended to the JSON file.                                         | The JSON file, one line a window.                                 |
-| `JSON path` | Where that file is written, `user://verlet-rope-benchmark.jsonl` by default.                    | The file a sweep, a spreadsheet or a diff of two runs reads back. |
+| `Saving`    | Whether the report and the sweep rows are also written to their files, off by default.          | The JSON array and the sweep CSV.                                 |
+| `JSON path` | Where the report file is written, `res://.temp/verlet-rope-benchmark.json` by default.           | The array a sweep, a spreadsheet or a diff of two runs reads back. |
+| `CSV path`  | Where the sweep file is written, `res://.temp/verlet-rope-benchmark-sweep.csv` by default.       | The header and the case rows of every sweep.                      |
 
 ### Sweep
 

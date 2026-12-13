@@ -6,7 +6,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Report;
 
-/// <summary> Renders one window as a single JSON line, which is what a sweep, a spreadsheet or a diff of two runs reads. </summary>
+/// <summary> Renders one window as one element of the JSON array a sweep, a spreadsheet or a diff of two runs reads. </summary>
 public static class RopeBenchmarkJson
 {
     public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig)
