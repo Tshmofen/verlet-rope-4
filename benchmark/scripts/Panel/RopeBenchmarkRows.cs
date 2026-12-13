@@ -195,7 +195,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         });
     }
 
-    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set)
+    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum)
     {
         AddTextRow(label, name, RopeBenchmarkCounts.Describe(get()), field =>
         {
@@ -215,9 +215,9 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
                 return;
             }
 
-            if (!RopeBenchmarkCounts.TryParse(text, out var counts))
+            if (!RopeBenchmarkCounts.TryParse(text, minimum, maximum, out var counts))
             {
-                GD.PushWarning($"`{label}` reads `{text}`, which is not a list of positive counts, so it keeps `{current}`.");
+                GD.PushWarning($"`{label}` reads `{text}`, which is not a list of counts between {minimum} and {maximum}, so it keeps `{current}`.");
                 field.Text = current;
 
                 return;

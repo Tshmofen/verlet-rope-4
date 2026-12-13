@@ -11,6 +11,15 @@ public static class RopeBenchmarkFieldBuilder
 {
     private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);
 
+    /// <summary> Simulation behavior every benchmark rope is built with, so a measured rope never pauses. </summary>
+    public const RopeSimulationBehavior SimulationBehavior = RopeSimulationBehavior.Editor;
+
+    /// <summary> The field never culls a rope off screen, so every rope of it is drawn and simulated in every window. </summary>
+    public const bool UseVisibleOnScreenNotifier = false;
+
+    /// <summary> The field keeps simulating a rope while it is invisible, so a window never measures a paused rope. </summary>
+    public const bool IsDisabledWhenInvisible = false;
+
     public static (List<Node3D> Nodes, int Ropes) Build(RopeBenchmarkRig owner)
     {
         var grid = RopeBenchmarkField.Measure(owner.RopeCount, owner.FieldWidth, owner.FieldDepth, owner.FieldPadding);
@@ -40,9 +49,9 @@ public static class RopeBenchmarkFieldBuilder
                 RopeCollisionBehavior = owner.CollisionBehavior,
                 RopeCollisionType = owner.CollisionType,
                 MaxDynamicCollisions = owner.MaxDynamicCollisions,
-                SimulationBehavior = RopeSimulationBehavior.Editor,
-                UseVisibleOnScreenNotifier = false,
-                IsDisabledWhenInvisible = false
+                SimulationBehavior = SimulationBehavior,
+                UseVisibleOnScreenNotifier = UseVisibleOnScreenNotifier,
+                IsDisabledWhenInvisible = IsDisabledWhenInvisible
             };
 
             rope.SetAttachmentPoints(null, start, null, end);

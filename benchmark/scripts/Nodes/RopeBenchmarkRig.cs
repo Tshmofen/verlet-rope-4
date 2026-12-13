@@ -12,6 +12,15 @@ namespace VerletRope4.Benchmark.Nodes;
 /// </summary>
 public partial class RopeBenchmarkRig : Node3D
 {
+    /// <summary> Lowest rope count the field builds, which is the low end of the exported `Range` hint. </summary>
+    public const int MinRopeCount = 1;
+    /// <summary> Highest rope count the field builds, so a mistyped count cannot ask for a field this large. </summary>
+    public const int MaxRopeCount = 200;
+    /// <summary> Fewest particles one rope simulates, which is the low end of the exported `Range` hint. </summary>
+    public const int MinParticles = 3;
+    /// <summary> Most particles one rope simulates, so a mistyped count cannot ask for a rope this dense. </summary>
+    public const int MaxParticles = 100;
+
     private readonly List<Node3D> _field = [];
 
     private int _ropeCount = 24;
@@ -40,7 +49,7 @@ public partial class RopeBenchmarkRig : Node3D
     private float _dynamicBodySize = 0.5f;
 
     [ExportCategory("Field")]
-    [Export(PropertyHint.Range, "1,200")] public int RopeCount { get => _ropeCount; set => SetSetting(ref _ropeCount, value); }
+    [Export(PropertyHint.Range, "1,200")] public int RopeCount { get => _ropeCount; set => SetSetting(ref _ropeCount, Mathf.Clamp(value, MinRopeCount, MaxRopeCount)); }
     /// <summary> Width of the rectangle the field is spread over, along `X`. </summary>
     [Export(PropertyHint.Range, "1,200,0.5")] public float FieldWidth { get => _fieldWidth; set => SetSetting(ref _fieldWidth, value); }
     /// <summary> Depth of the same rectangle, along `Z`. </summary>
@@ -59,7 +68,7 @@ public partial class RopeBenchmarkRig : Node3D
     [Export(PropertyHint.Range, "0.1,5,0.1")] public float AnchorGap { get => _anchorGap; set => SetSetting(ref _anchorGap, value); }
 
     [ExportCategory("Rope")]
-    [Export(PropertyHint.Range, "3,100")] public int SimulationParticles { get => _simulationParticles; set => SetSetting(ref _simulationParticles, value); }
+    [Export(PropertyHint.Range, "3,100")] public int SimulationParticles { get => _simulationParticles; set => SetSetting(ref _simulationParticles, Mathf.Clamp(value, MinParticles, MaxParticles)); }
     /// <summary>
     /// Steps every rope is pre-processed with when it is built. A rope laid out between two anchors starts stretched straight,
     /// so it needs a few dozen to begin hanging - without them the first seconds of a run measure the field still falling.

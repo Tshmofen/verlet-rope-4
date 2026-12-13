@@ -9,11 +9,22 @@ public static class RopeBenchmarkCounts
 {
     public static string Describe(int[] counts)
     {
-        return string.Join(", ", counts);
+        return counts == null ? string.Empty : string.Join(", ", counts);
     }
 
     public static bool TryParse(string text, out int[] counts)
     {
+        return TryParse(text, 1, int.MaxValue, out counts);
+    }
+
+    public static bool TryParse(string text, int minimum, int maximum, out int[] counts)
+    {
+        if (text == null)
+        {
+            counts = [];
+            return false;
+        }
+
         var values = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var parsed = new int[values.Length];
 
@@ -23,12 +34,17 @@ public static class RopeBenchmarkCounts
             return false;
         }
 
-        counts = IsUsable(parsed) ? parsed : [];
+        counts = IsUsable(parsed, minimum, maximum) ? parsed : [];
         return counts.Length > 0;
     }
 
     public static bool IsUsable(int[] counts)
     {
-        return counts.Length > 0 && Array.TrueForAll(counts, count => count > 0);
+        return IsUsable(counts, 1, int.MaxValue);
+    }
+
+    public static bool IsUsable(int[] counts, int minimum, int maximum)
+    {
+        return counts != null && counts.Length > 0 && Array.TrueForAll(counts, count => count >= minimum && count <= maximum);
     }
 }

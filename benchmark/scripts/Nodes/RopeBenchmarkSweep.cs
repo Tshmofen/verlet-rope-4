@@ -1,8 +1,6 @@
 ﻿using Godot;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report;
@@ -12,13 +10,12 @@ namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
 /// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
-/// as one CSV line under <see cref="HeaderLine"/> to the console and, when the HUD's output is `Sweep`, to <see cref="CsvPath"/>
-/// beside one object a case in <see cref="RopeBenchmarkHud.JsonPath"/>.
+/// as one line under <see cref="RopeBenchmarkCsv.CompactHeader"/> to the console and, when the HUD's output is `Sweep`, as one
+/// row under <see cref="RopeBenchmarkCsv.Header"/> to <see cref="CsvPath"/> beside one object a case in <see cref="RopeBenchmarkHud.JsonPath"/>.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
-    private const string HeaderLine = "ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
-    private const string RowFormat = "{0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
+    private const int MaxReportsPerCase = 10;
 
     private readonly RopeBenchmarkJsonFile _json = new();
     private readonly List<RopeBenchmarkReport> _reports = [];
@@ -51,14 +48,15 @@ public partial class RopeBenchmarkSweep : Node
     public event Action Changed;
 
     public bool IsRunning { get; private set; }
-    public int TotalCases => RopeCounts.Length * ParticleCounts.Length;
+    public int TotalCases => (RopeCounts?.Length ?? 0) * (ParticleCounts?.Length ?? 0);
     /// <summary> One-based case the sweep is measuring, which stays on the last one once a sweep ends. </summary>
     public int CaseNumber => Mathf.Min(_caseIndex + 1, TotalCases);
     public int CaseRopes { get; private set; }
     public int CaseParticles { get; private set; }
     public int CaseReports => _reports.Count;
     /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
-    public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts) && RopeBenchmarkCounts.IsUsable(ParticleCounts);
+    public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts, RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount)
+                             && RopeBenchmarkCounts.IsUsable(ParticleCounts, RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles);
 
     public override void _Ready()
     {
@@ -116,6 +114,7 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
+        ReportsPerCase = Mathf.Clamp(ReportsPerCase, 1, MaxReportsPerCase);
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
 
@@ -143,11 +142,20 @@ public partial class RopeBenchmarkSweep : Node
         _hud.QuitAfterReports = 0;
         _hud.IsPrinting = false;
         _hud.Reported += Collect;
+        _hud.IsSweeping = true;
 
         if (_hud.Output == RopeBenchmarkOutput.Sweep)
         {
-            OpenCsv();
-            OpenJson();
+            if (CsvPath.Length > 0 && _hud.JsonPath.Length > 0 && string.Equals(CsvPath, _hud.JsonPath, StringComparison.Ordinal))
+            {
+                GD.PushWarning($"`{Name}` has the same path, `{CsvPath}`, for its CSV rows and its JSON case objects, "
+                               + "which one file cannot hold both of, so this sweep writes neither.");
+            }
+            else
+            {
+                OpenCsv();
+                OpenJson();
+            }
         }
         else
         {
@@ -157,7 +165,7 @@ public partial class RopeBenchmarkSweep : Node
 
         IsRunning = true;
         _caseIndex = 0;
-        GD.Print(HeaderLine);
+        GD.Print(RopeBenchmarkCsv.CompactHeader);
         BeginCase();
     }
 
@@ -168,14 +176,7 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        var directory = CsvPath.GetBaseDir();
-
-        if (directory.Length > 0)
-        {
-            DirAccess.MakeDirRecursiveAbsolute(directory);
-        }
-
-        _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
+        _csv = RopeBenchmarkFile.OpenForWrite(CsvPath);
 
         if (_csv == null)
         {
@@ -183,7 +184,7 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        _csv.StoreString(HeaderLine + "\n");
+        _csv.StoreString(RopeBenchmarkCsv.Header + "\n");
         _csv.Flush();
     }
 
@@ -243,24 +244,29 @@ public partial class RopeBenchmarkSweep : Node
 
     private void PrintCase()
     {
-        var step = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Step.Mean));
-        var stepP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Step.P95));
-        var field = RopeBenchmarkStatistics.Median(_reports.Select(report => report.FieldMillisecondsPerTick));
-        var tickP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Tick.P95));
-        var steps = _reports.Sum(report => report.Steps);
-        var row = string.Format(CultureInfo.InvariantCulture, RowFormat, CaseRopes, CaseParticles, step, stepP95, field, tickP95, steps);
+        var summary = RopeBenchmarkCaseSummary.Create(
+            _reports,
+            CaseRopes,
+            CaseParticles,
+            _caseIndex + 1,
+            TotalCases,
+            RopeCounts,
+            ParticleCounts,
+            ReportsPerCase);
+        var run = RopeBenchmarkRunInfo.Capture(_hud);
 
-        GD.Print(row);
+        GD.Print(RopeBenchmarkCsv.CompactRow(summary));
 
         if (_hud.Output != RopeBenchmarkOutput.Sweep)
         {
             return;
         }
 
+        var row = RopeBenchmarkCsv.Row(summary, run, _rig);
+
         if (_json.IsOpen)
         {
-            var summary = (CaseRopes, CaseParticles, _reports.Count, step, stepP95, field, tickP95, steps);
-            _json.Append(RopeBenchmarkJson.DescribeCase(summary, _rig));
+            _json.Append(RopeBenchmarkJson.DescribeCase(summary, _rig, run));
         }
 
         if (_csv != null)
@@ -272,6 +278,7 @@ public partial class RopeBenchmarkSweep : Node
 
     private void Finish()
     {
+        _hud.IsSweeping = false;
         _hud.Reported -= Collect;
         IsRunning = false;
         _isCollecting = false;

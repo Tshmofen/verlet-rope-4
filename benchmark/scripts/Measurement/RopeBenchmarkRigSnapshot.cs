@@ -1,4 +1,5 @@
-﻿using VerletRope4.Benchmark.Nodes;
+﻿using VerletRope4.Benchmark.Field;
+using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Data;
 
 namespace VerletRope4.Benchmark.Measurement;
@@ -22,9 +23,19 @@ public readonly struct RopeBenchmarkRigSnapshot
     public float DampingFactor { get; init; }
     public int Preprocess { get; init; }
     public float Length { get; init; }
+    public float RopeWidth { get; init; }
     public float BoxSize { get; init; }
     public int DynamicBodies { get; init; }
     public int MaxDynamicCollisions { get; init; }
+
+    /// <summary> Simulation behavior every rope of the field is built with, so a measured rope never pauses. </summary>
+    public RopeSimulationBehavior SimulationBehavior { get; init; }
+
+    /// <summary> Whether a rope of the field stops simulating while it is off screen. </summary>
+    public bool UseVisibleOnScreenNotifier { get; init; }
+
+    /// <summary> Whether a rope of the field is disabled while it is invisible. </summary>
+    public bool IsDisabledWhenInvisible { get; init; }
 
     public static RopeBenchmarkRigSnapshot Capture(RopeBenchmarkRig rig)
     {
@@ -46,9 +57,13 @@ public readonly struct RopeBenchmarkRigSnapshot
             DampingFactor = rig.DampingFactor,
             Preprocess = rig.PreprocessIterations,
             Length = rig.RopeLength,
+            RopeWidth = rig.RopeWidth,
             BoxSize = rig.DynamicBodySize,
             DynamicBodies = rig.DynamicBodyCount,
-            MaxDynamicCollisions = rig.MaxDynamicCollisions
+            MaxDynamicCollisions = rig.MaxDynamicCollisions,
+            SimulationBehavior = RopeBenchmarkFieldBuilder.SimulationBehavior,
+            UseVisibleOnScreenNotifier = RopeBenchmarkFieldBuilder.UseVisibleOnScreenNotifier,
+            IsDisabledWhenInvisible = RopeBenchmarkFieldBuilder.IsDisabledWhenInvisible
         };
     }
 }

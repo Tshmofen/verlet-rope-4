@@ -15,14 +15,7 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
     /// <summary> Opens <paramref name="path"/> as an empty array, replacing what the file held. </summary>
     public bool Open(string path)
     {
-        var directory = path.GetBaseDir();
-
-        if (directory.Length > 0)
-        {
-            DirAccess.MakeDirRecursiveAbsolute(directory);
-        }
-
-        var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        var file = RopeBenchmarkFile.OpenForWrite(path);
 
         if (file == null)
         {

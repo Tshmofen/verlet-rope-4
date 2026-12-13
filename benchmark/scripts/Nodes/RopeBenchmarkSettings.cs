@@ -141,8 +141,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         if (_sweep != null)
         {
             _rows.AddSection("Sweep");
-            _rows.AddCounts("Ropes", nameof(RopeBenchmarkSweep.RopeCounts), () => _sweep.RopeCounts, value => _sweep.RopeCounts = value);
-            _rows.AddCounts("Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value);
+            _rows.AddCounts(
+                "Ropes", nameof(RopeBenchmarkSweep.RopeCounts), () => _sweep.RopeCounts, value => _sweep.RopeCounts = value,
+                RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount
+            );
+            _rows.AddCounts(
+                "Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value,
+                RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles
+            );
             _rows.AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
         }
 

@@ -18,6 +18,19 @@ public static class RopeBenchmarkPhaseInfo
 
     public static readonly RopePhase[] All = Enum.GetValues<RopePhase>();
 
+    /// <summary> The grouping a report lists <paramref name="phase"/> under, or an empty name when the phase is its own row. </summary>
+    public static string ParentName(RopePhase phase)
+    {
+        return phase switch
+        {
+            RopePhase.Collision => "Constraints",
+            RopePhase.DynamicTracking => "Constraints",
+            RopePhase.SelfCollision => "Constraints",
+            RopePhase.Stiff => "Constraints",
+            _ => string.Empty
+        };
+    }
+
     public static string Describe(RopePhase phase)
     {
         return phase switch

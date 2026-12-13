@@ -40,7 +40,11 @@ The three distribution rows (`Frame`, `Step` and `Tick`) report a mean, `p50`, `
 
 **`Repeat`** prints the median of the last `Repeats` windows and the range the step moved between them, which is the only row that shows how much a single window is worth.
 
-**Each report is also an element of a JSON file** when the `Output` row is `Run`, and a sweep writes one object a case when it is `Sweep`; `Off` is the default and writes nothing, and the HUD's `Output` export is the same switch in a headless run. `JsonPath` opens at `res://.temp/verlet-rope-benchmark.json`, inside the project folder. A `Run` truncates the file, opens a `[`, writes one object per window separated by commas, and closes the `]` after every write, so the file parses as an array at any moment; `Sweep` does the same for the case objects. Each window object starts with a `schema` version and carries the engine, the rig, the window, every row above and every per-step phase, with the off-step rebuild on `step.off_step_us`; a case object carries the engine and the rig beside a `case` block with the medians the CSV row holds. That is what a sweep, a spreadsheet or a diff of two runs reads.
+**Each report is also an element of a JSON file** when the `Output` row is `Run`, and a sweep writes one object a case when it is `Sweep`; `Off` is the default and writes nothing, and the HUD's `Output` export is the same switch in a headless run. `JsonPath` opens at `res://.temp/verlet-rope-benchmark.json`, inside the project folder. A `Run` truncates the file, opens a `[`, writes one object per window separated by commas, and puts the closing `]` back after every write, so the file parses as an array whenever a write has completed, rather than only once the run ends; `Sweep` does the same for the case objects. When the project folder cannot be written at, a `res://` path falls back to the matching `user://` path with one warning, which is what lets an exported build write its files at all.
+
+Every object starts with `schema` `2`. A window object then names the `engine` (version, OS, CPU, build, headless), the `run` it was measured under - addon version, timestamp, `Output`, the sample, warmup and repeat settings, the target tick, the physics rate, VSync, the frame cap, the renderer, the GPU and the window size - the `rig` it was built from, the `window`, the `frame`, the `alloc` and the `step`, `tick` and `field` rows above, the `repeat` window, and the per-step phases in `phases_us`. That `rig` is the values the `Ropes`, `Setup`, `Tuning` and `Build` rows print, plus `rope_width` and the three flags the harness fixes so a measured rope never pauses or culls itself: `simulation_behavior` `Editor`, `visible_on_screen_notifier` false and `disabled_when_invisible` false. A `phase_parents` map puts `Collision`, `DynamicTracking`, `Stiffness` and `Self-collision` under `Constraints`, so a consumer that adds the tree up does not count a group and its children twice. A case object carries the same `engine`, `run` and `rig` beside a `sweep` block (`case`, `cases`, `reports_per_case`, `rope_counts`, `particle_counts`) and a `case` block with the reports, frames, ticks, seconds and steps it folded, the `step` median, min, max, `p95` and `p99` in microseconds, the `field` median and extents in milliseconds, and the `tick` median and extents with both tails - each a median or an extent of the per-window statistics, not one statistic merged over every frame and step of the case. That is what a sweep, a spreadsheet or a diff of two runs reads.
+
+The CSV a sweep writes beside the objects carries the same `run`, `rig` and `case` values: one header of `67` trimmed column names in four groups - `run_*` for the engine, the machine and the settings, `sweep_*` for the case out of the grid and its two count lists, `rig_*` for the field snapshot and `case_*` for the folded metrics - and one row a case. A rope or particle list is joined with `;`, a cell that holds a comma, a quote or a line break is quoted, and every double is written at three decimals, the same precision the JSON rounds to, so a spreadsheet row and the object of its case read alike.
 
 The profiler is process-wide and belongs to the thread that steps the ropes: a snapshot clears what the steps are still accumulating into, so a game that steps ropes from a second thread needs the profiler on that thread alone.
 
@@ -66,7 +70,7 @@ godot --path <path-to-repo> --resolution 1920x1080 res://benchmark/benchmark.tsc
 godot --headless --path <path-to-repo> res://benchmark/benchmark.tscn
 ```
 
-The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it ends after two reports by itself. `Printing` and file output are off by default, so a headless run of the stock scene is silent: set `Printing` on the HUD, or `Output` and a path, in the scene to read its numbers. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
+The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it ends after two reports by itself. A headless run also forces `Printing` on, with one line saying so: the stock `--headless` command is no longer silent, and prints both reports to the console without any setting. File output stays off, because `Output` still opens at `Off` and nothing is written until a run sets it to `Run`, or to `Sweep` on a node that sweeps - a window report left on `Sweep` warns once and writes no window object. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
 
 A headless run prints one `VerletRopeMesh` configuration warning per rope before the first report: the field builds its ropes with `UseVisibleOnScreenNotifier` off so nothing is culled, and the warning asks for that flag. It is expected, and it is why the first report of a log starts well below the top.
 
@@ -109,7 +113,7 @@ public partial class RopeStats : Node
 
 The profile is per step, so the cost of the whole field a tick is `GetMicroseconds(RopePhase.Total) * Steps / Ticks` microseconds - the same number the scene reports as `Field`, and the off-step phases add their own total on top.
 
-The switch is off by default, costs almost nothing while it is off, and is global: it measures every rope that steps, including the ones the benchmark scene would not have built.
+The switch is off by default for the addon, costs almost nothing while it is off, and is global: it measures every rope that steps, including the ones the benchmark scene would not have built. The benchmark HUD is the one place that turns it on: it enables the profiler in `_Ready` and restores the previous state when it leaves the tree, which is why the scene's `Profiling` row opens on `On` and its phases are measured without anyone switching them on.
 
 ### The sweep
 
@@ -117,20 +121,21 @@ The `Sweep` node measures every combination of two lists of counts, `RopeCounts`
 
 1. rebuilds the field for a combination and turns the per-window printing off,
 2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
- 3. writes one CSV line with the medians of its step, p95, field and tick p95, plus the steps it measured, to the console and, when `Output` is `Sweep`, to `res://.temp/verlet-rope-benchmark-sweep.csv` beside one object a case in the JSON array.
+3. prints one console line a case under a fixed compact header - the ropes, the particles, the reports it folded, the median step and its `p95` in microseconds, the median field in milliseconds, the tick `p95` and the steps - and, when `Output` is `Sweep`, writes the full `67`-column CSV row of that case to `res://.temp/verlet-rope-benchmark-sweep.csv` beside one object a case in the JSON array.
 
-While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default` and `Sweep` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with. The console closes the run with `sweep done`; with `Output` `Sweep`, the CSV holds the header and one row a case, and the JSON array holds one object a case, both flushed as each case completes. In `Off`/`Run`, the sweep measures and prints the rows but writes no CSV.
+While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default` and `Sweep` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with. The console closes the run with `sweep done`; with `Output` `Sweep`, the CSV holds the trimmed header and one row a case, and the JSON array holds one object a case. The array is closed again after every case, so a reader that opens it between cases finds valid JSON, while both files are released on `sweep done`. A sweep in `Off`/`Run` warns that it writes no files and measures anyway, and one whose CSV and JSON paths are equal warns and opens neither, since no single file holds a CSV and an array at once.
 
-`Sweep` stays off while either list is empty, and an entry that is not a positive count, or an empty field, keeps the list that is already there instead of measuring nothing.
+`Sweep` stays off while either list is empty, and an entry that is not a count in the rig's range (1..200 ropes, 3..100 particles), or an empty field, keeps the list that is already there instead of measuring nothing.
 
-The block below is one run with `RopeCounts` `8, 12`, `ParticleCounts` `10` and `ReportsPerCase` `1`, so every line is a single window:
+The block below is the console of a small run, `RopeCounts` `2`, `ParticleCounts` `4` and `ReportsPerCase` `1`, so its one line is what a single window folded:
 
 ```text
-ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps
-8, 10, 49.7, 104.9, 0.40, 0.49, 440
-12, 10, 47.3, 99.9, 0.57, 0.71, 672
+ropes,particles,reports,step_median_us,step_p95_us,field_median_ms,tick_p95_ms,steps
+2,4,1,38.960,57.900,0.078,0.276,20
 sweep done
 ```
+
+That console header is the compact one; the CSV file carries the full one, `67` columns in four groups: `run_*` (`19`, the engine, the machine and the settings every row was written under), `sweep_*` (`5`, the case out of the grid, the two count lists and the reports a case folds), `rig_*` (`25`, the field snapshot with `RopeWidth` and the three fixed flags included) and `case_*` (`18`, the counts, seconds, medians, extents and tails of the case). The column names carry no spaces, every list is joined with `;`, and every double is written at three decimals, the precision the JSON rounds to, so a row and the object of the same case read alike.
 
 With `Output` `Run` every window is an element of the JSON file; with `Sweep` each completed case is one object, so a sweep of six cases leaves six objects with their `rig.ropes` and `rig.particles` to group them by. A headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node (and `Output` to `Sweep` for the files), and it quits at the end when `IsQuittingWhenDone` is set.
 
@@ -254,18 +259,18 @@ The settings panel is built from the exposed properties of the four benchmark no
 
 ### Output
 
-| Row         | How it works                                                                                    | Where it shows                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `Printing`  | Whether every report is printed as well as drawn, off by default.                                | The console, beside the report the window draws.                  |
-| `Output`    | What the run writes to files: `Off` writes nothing, `Run` one report object a window, `Sweep` one object and one CSV row a case; `Off` by default. | The JSON array and the sweep CSV.                                 |
-| `JSON path` | Where the report file is written, `res://.temp/verlet-rope-benchmark.json` by default; blank leaves it unwritten. | The array a sweep, a spreadsheet or a diff of two runs reads back. |
-| `CSV path`  | Where the sweep file is written, `res://.temp/verlet-rope-benchmark-sweep.csv` by default; blank leaves it unwritten. | The header and the case rows of every sweep.                      |
+| Row         | How it works                                                                                                                                                                                                                                                              | Where it shows                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `Printing`  | Whether every report is printed as well as drawn, off by default; a headless run forces it on with one line saying so.                                                                                                                                                    | The console, beside the report the window draws.                   |
+| `Output`    | What the run writes to files: `Off` writes nothing, `Run` one report object a window, `Sweep` one object and one CSV row a case; `Off` by default. A report left on `Sweep` warns once and writes no window object, and a sweep outside it warns that it writes no files. | The JSON array and the sweep CSV.                                  |
+| `JSON path` | Where the report file is written, `res://.temp/verlet-rope-benchmark.json` by default; blank leaves it unwritten, and a `res://` path that cannot be written falls back to its `user://` copy with one warning.                                                           | The array a sweep, a spreadsheet or a diff of two runs reads back. |
+| `CSV path`  | Where the sweep file is written, `res://.temp/verlet-rope-benchmark-sweep.csv` by default; blank leaves it unwritten, with the same fallback, and its header is the `67` trimmed columns.                                                                                 | The header and the case rows of every sweep.                       |
 
 ### Sweep
 
 | Row         | How it works                                                                   | Where it shows                                                  |
 | ----------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `Ropes`     | Rope counts a sweep measures, written as a comma-separated list.               | One `sweep` line a case, and the status line above the buttons. |
+| `Ropes`     | Rope counts a sweep measures, written as a comma-separated list.               | One line a case under the console header, and the status line.  |
 | `Particles` | Particle counts the same sweep measures every rope count with.                 | The same lines, one case a pair of them.                        |
 | `Reports`   | Windows collected for a case, which are the samples its line is the median of. | The `steps` column, and how long a sweep takes.                 |
 
@@ -399,7 +404,7 @@ A field that is short on room is usually fixed in this order, cheapest change fi
 * `Mesh Type` back to `Ribbon` for ropes that are far away or thin on screen.
 
 > [!TIP]
-> Measure the thing you ship. The runs above are the editor's Debug assembly; a Release build runs the same scene with optimizations and without the editor-only per-tick work, and its numbers are the ones to plan with. To take one, export the project (the `Windows Desktop` preset builds the `ExportRelease` configuration) with `benchmark/benchmark.tscn` as its main scene and run the exported executable with `--headless`. The header of a report says which flavour it measured, and a game measures the same way through `RopeProfiler`, with the `Profiling` row switched off when the profiler's own cost matters.
+> Measure the thing you ship. The runs above are the editor's Debug assembly; a Release build runs the same scene with optimizations and without the editor-only per-tick work, and its numbers are the ones to plan with. To take one, export the project (the `Windows Desktop` preset builds the `ExportRelease` configuration) with `benchmark/benchmark.tscn` as its main scene and run the exported executable with `--headless`. The header of a report says which flavour it measured, and a game measures the same way through `RopeProfiler`, with the `Profiling` row switched off when the profiler's own cost matters. The project folder of an exported build is not writable, so a `res://` path there falls back to its `user://` copy with one warning, and the run still writes its JSON and CSV, just under the user data folder.
 
 ---
 

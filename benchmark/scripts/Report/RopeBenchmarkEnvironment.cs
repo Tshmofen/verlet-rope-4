@@ -17,6 +17,10 @@ public static class RopeBenchmarkEnvironment
     private const string EditorFlavor = string.Empty;
 #endif
 
+    private const string AddonPath = "res://addons/verlet_rope_4/plugin.cfg";
+
+    private static readonly string AddonVersionValue = ReadAddonVersion();
+
     public static string Build => BuildFlavor + EditorFlavor;
 
     public static string Version => Engine.GetVersionInfo()["string"].AsString();
@@ -26,4 +30,42 @@ public static class RopeBenchmarkEnvironment
     public static string Cpu => OS.GetProcessorName();
 
     public static bool IsHeadless => NodeUtility.IsHeadless;
+
+    /// <summary> Version the installed addon declares in its plugin.cfg, or <c>unknown</c> when that file cannot be read. </summary>
+    public static string AddonVersion => AddonVersionValue;
+
+    /// <summary> Rendering method the engine runs with, such as <c>forward_plus</c> or <c>gl_compatibility</c>. </summary>
+    public static string Renderer => RenderingServer.GetCurrentRenderingMethod();
+
+    /// <summary> Video adapter the engine runs on, or <c>unavailable</c> when a headless run reports none. </summary>
+    public static string Gpu
+    {
+        get
+        {
+            var adapter = RenderingServer.GetVideoAdapterName();
+
+            return string.IsNullOrEmpty(adapter) ? "unavailable" : adapter;
+        }
+    }
+
+    /// <summary> Vertical sync mode of the window, or <c>headless</c> when the run has no window. </summary>
+    public static string Vsync => NodeUtility.IsHeadless ? "headless" : DisplayServer.WindowGetVsyncMode().ToString();
+
+    /// <summary> Frame rate cap the run was measured under, where zero is uncapped. </summary>
+    public static int MaxFps => Engine.MaxFps;
+
+    /// <summary> Size of the window in pixels. </summary>
+    public static Vector2I WindowSize => DisplayServer.WindowGetSize();
+
+    private static string ReadAddonVersion()
+    {
+        var config = new ConfigFile();
+
+        if (config.Load(AddonPath) != Error.Ok)
+        {
+            return "unknown";
+        }
+
+        return config.GetValue("plugin", "version", "unknown").AsString();
+    }
 }

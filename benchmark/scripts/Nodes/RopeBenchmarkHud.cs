@@ -11,8 +11,9 @@ namespace VerletRope4.Benchmark.Nodes;
 /// <summary>
 /// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and,
 /// when <see cref="IsPrinting"/> is on, through <see cref="GD.Print(string)"/>, adding it to <see cref="JsonPath"/> when
-/// <see cref="Output"/> is `Run`. The per-phase part of a report comes from <see cref="RopeProfiler"/>, which this node
-/// enables for as long as it is in the tree.
+/// <see cref="Output"/> is `Run`. Printing is off by default and forced on in a headless run, and `Sweep` writes case
+/// files only while a sweep is running. The per-phase part of a report comes from <see cref="RopeProfiler"/>, which this
+/// node enables for as long as it is in the tree.
 /// </summary>
 public partial class RopeBenchmarkHud : CanvasLayer
 {
@@ -32,6 +33,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private Viewport _viewport;
     private RopeBenchmarkRig _rig;
     private double _copiedSeconds;
+    private bool _hasWarnedSweepWithoutSweep;
     private int _generation;
     private int _reportCount;
     private bool _isProfiling = true;
@@ -94,6 +96,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
+    /// <summary> Whether a sweep currently owns the window reports of this HUD, which suppresses the `Sweep` warning and is set by `RopeBenchmarkSweep`. </summary>
+    public bool IsSweeping { get; set; }
+
     /// <summary> File every report is added to as one element of a JSON array, which a sweep or a spreadsheet reads; blank leaves it unwritten. </summary>
     [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
 
@@ -136,6 +141,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
         if (NodeUtility.IsHeadless && QuitAfterReports <= 0)
         {
             QuitAfterReports = HeadlessReportCount;
+        }
+
+        if (NodeUtility.IsHeadless && !IsPrinting)
+        {
+            IsPrinting = true;
+            GD.Print($"`{Name}` runs headless and prints its reports to the console.");
         }
 
         ShowPlaceholder();
@@ -305,6 +316,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void WriteJson(RopeBenchmarkReport report)
     {
+        if (Output == RopeBenchmarkOutput.Sweep)
+        {
+            WarnSweepWithoutSweep();
+            return;
+        }
+
         if (Output != RopeBenchmarkOutput.Run)
         {
             return;
@@ -327,7 +344,21 @@ public partial class RopeBenchmarkHud : CanvasLayer
             return;
         }
 
-        _json.Append(RopeBenchmarkJson.Describe(report, _rig));
+        _json.Append(RopeBenchmarkJson.Describe(report, _rig, RopeBenchmarkRunInfo.Capture(this)));
+    }
+
+    /// <summary> Warns once that `Sweep` writes case files rather than the window reports this HUD would add to <see cref="JsonPath"/>. </summary>
+    private void WarnSweepWithoutSweep()
+    {
+        if (IsSweeping || _hasWarnedSweepWithoutSweep)
+        {
+            return;
+        }
+
+        _hasWarnedSweepWithoutSweep = true;
+        GD.PushWarning($"`{Name}` has `Output` set to `Sweep`, which writes one JSON object and one CSV row per completed "
+                       + "sweep case, so this window report is not written: set `Output` to `Run` for window objects, "
+                       + "or start a sweep.");
     }
 
     /// <summary> Opens <see cref="JsonPath"/> as an empty array, which is what every report of the run is added to. </summary>

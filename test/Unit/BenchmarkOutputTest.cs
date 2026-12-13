@@ -1,0 +1,379 @@
+﻿using GdUnit4;
+using Godot;
+using System;
+using System.Linq;
+using System.Text.Json.Nodes;
+using VerletRope4.Benchmark.Measurement;
+using VerletRope4.Benchmark.Nodes;
+using VerletRope4.Benchmark.Panel;
+using VerletRope4.Benchmark.Report;
+using VerletRope4.Profiling;
+using static GdUnit4.Assertions;
+
+namespace VerletRope4.Tests.Unit;
+
+/// <summary> The count lists, the write paths, the CSV row and the JSON object a sweep result is written as. </summary>
+[TestSuite]
+[RequireGodotRuntime]
+[Trait("lane", "unit")]
+public class BenchmarkOutputTest
+{
+    [TestCase]
+    public void CountsParseWithinTheirRange()
+    {
+        AssertThat(RopeBenchmarkCounts.TryParse("8, 16, 32", 1, 200, out var counts)).IsTrue();
+
+        AssertThat(counts.Length).IsEqual(3);
+        AssertThat(counts[0]).IsEqual(8);
+        AssertThat(counts[1]).IsEqual(16);
+        AssertThat(counts[2]).IsEqual(32);
+    }
+
+    [TestCase]
+    public void ACountOutsideTheRangeIsRejected()
+    {
+        AssertThat(RopeBenchmarkCounts.TryParse("0", 1, 200, out _)).IsFalse();
+        AssertThat(RopeBenchmarkCounts.TryParse("201", 1, 200, out _)).IsFalse();
+        AssertThat(RopeBenchmarkCounts.TryParse("a", 1, 200, out _)).IsFalse();
+        AssertThat(RopeBenchmarkCounts.TryParse(null, 1, 200, out _)).IsFalse();
+    }
+
+    [TestCase]
+    public void NullCountsAreNotUsable()
+    {
+        AssertThat(RopeBenchmarkCounts.IsUsable(null, 1, 200)).IsFalse();
+        AssertThat(RopeBenchmarkCounts.Describe(null)).IsEmpty();
+    }
+
+    [TestCase]
+    public void TheHighestCountOfTheRangeIsUsable()
+    {
+        AssertThat(RopeBenchmarkCounts.IsUsable([200], 1, 200)).IsTrue();
+    }
+
+    [TestCase]
+    public void AResourcePathIsTriedAgainAtItsUserCopy()
+    {
+        var candidates = RopeBenchmarkFile.Candidates("res://.temp/x.json");
+
+        AssertThat(candidates.Length).IsEqual(2);
+        AssertThat(candidates[0]).IsEqual("res://.temp/x.json");
+        AssertThat(candidates[1]).IsEqual("user://.temp/x.json");
+    }
+
+    [TestCase]
+    public void AUserPathIsItsOwnOnlyCandidate()
+    {
+        AssertThat(RopeBenchmarkFile.Candidates("user://.temp/x.json").Length).IsEqual(1);
+    }
+
+    [TestCase]
+    public void AnEmptyPathHasNoCandidate()
+    {
+        AssertThat(RopeBenchmarkFile.Candidates(string.Empty).Length).IsEqual(0);
+    }
+
+    [TestCase]
+    public void TheFourConstraintPhasesShareOneGroup()
+    {
+        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints)
+        {
+            AssertThat(RopeBenchmarkPhaseInfo.ParentName(phase)).IsEqual("Constraints");
+        }
+    }
+
+    [TestCase]
+    public void APhaseThatIsItsOwnRowHasNoGroup()
+    {
+        AssertThat(RopeBenchmarkPhaseInfo.ParentName(RopePhase.Total)).IsEmpty();
+        AssertThat(RopeBenchmarkPhaseInfo.ParentName(RopePhase.Forces)).IsEmpty();
+        AssertThat(RopeBenchmarkPhaseInfo.ParentName(RopePhase.Verlet)).IsEmpty();
+        AssertThat(RopeBenchmarkPhaseInfo.ParentName(RopePhase.Draw)).IsEmpty();
+    }
+
+    [TestCase]
+    public void AFoldedCaseSumsWhatItsReportsCounted()
+    {
+        var summary = FoldCase();
+
+        AssertThat(summary.Reports).IsEqual(2);
+        AssertThat(summary.Frames).IsEqual(30);
+        AssertThat(summary.Ticks).IsEqual(24);
+        AssertThat(summary.Steps).IsEqual(240L);
+        AssertThat(summary.Seconds).IsEqualApprox(1.2, 0.000001);
+    }
+
+    [TestCase]
+    public void AFoldedCaseMediansTheStatisticsOfItsWindows()
+    {
+        var summary = FoldCase();
+
+        AssertThat(summary.Step.Median).IsEqualApprox(150.0, 0.0001);
+        AssertThat(summary.Step.Min).IsEqualApprox(100.0, 0.0001);
+        AssertThat(summary.Step.Max).IsEqualApprox(200.0, 0.0001);
+        AssertThat(summary.Step.P95).IsEqualApprox(200.0, 0.0001);
+        AssertThat(summary.Step.P99).IsEqualApprox(230.0, 0.0001);
+
+        AssertThat(summary.Field.Median).IsEqualApprox(0.5, 0.0001);
+        AssertThat(summary.Field.Min).IsEqualApprox(0.4, 0.0001);
+        AssertThat(summary.Field.Max).IsEqualApprox(0.6, 0.0001);
+        AssertThat(summary.Field.P95).IsEqual(0.0);
+        AssertThat(summary.Field.P99).IsEqual(0.0);
+
+        AssertThat(summary.Tick.Median).IsEqualApprox(1.5, 0.0001);
+        AssertThat(summary.Tick.Min).IsEqualApprox(1.0, 0.0001);
+        AssertThat(summary.Tick.Max).IsEqualApprox(2.0, 0.0001);
+        AssertThat(summary.Tick.P95).IsEqualApprox(2.0, 0.0001);
+        AssertThat(summary.Tick.P99).IsEqualApprox(2.3, 0.0001);
+    }
+
+    [TestCase]
+    public void AFoldedCaseCopiesItsCountsAndKeepsOneReport()
+    {
+        var summary = FoldCase();
+
+        AssertThat(summary.Ropes).IsEqual(2);
+        AssertThat(summary.Particles).IsEqual(4);
+        AssertThat(summary.RopeCounts.Length).IsEqual(1);
+        AssertThat(summary.RopeCounts[0]).IsEqual(2);
+        AssertThat(summary.ParticleCounts.Length).IsEqual(1);
+        AssertThat(summary.ParticleCounts[0]).IsEqual(4);
+        AssertThat(summary.ReportsPerCase).IsEqual(1);
+    }
+
+    [TestCase]
+    public void TheCsvNamesEveryCellItWrites()
+    {
+        AssertThat(RopeBenchmarkCsv.Columns.Length).IsEqual(67);
+        AssertThat(RopeBenchmarkCsv.Header.Split(',').Length).IsEqual(67);
+        AssertThat(RopeBenchmarkCsv.Header.Contains(' ')).IsFalse();
+        AssertThat(RopeBenchmarkCsv.CompactHeader.Split(',').Length).IsEqual(8);
+    }
+
+    [TestCase]
+    public void ARowCarriesTheRunTheCaseAndItsMetrics()
+    {
+        var row = RopeBenchmarkCsv.Row(CreateSummary(), CreateRun(), null);
+
+        AssertThat(row.Contains("Sweep")).IsTrue();
+        AssertThat(row.Contains("123.456")).IsTrue();
+        AssertThat(row.Contains("\"GPU, Inc.\"")).IsTrue();
+    }
+
+    [TestCase]
+    public void ARowNamesEveryColumnItWrites()
+    {
+        var row = RopeBenchmarkCsv.Row(CreateSummary(), CreateRun("GPU"), null);
+
+        AssertThat(row.Split(',').Length).IsEqual(RopeBenchmarkCsv.Columns.Length);
+    }
+
+    [TestCase]
+    public void TheCompactRowHoldsOneCellPerConsoleColumn()
+    {
+        AssertThat(RopeBenchmarkCsv.CompactRow(CreateSummary()).Split(',').Length).IsEqual(8);
+    }
+
+    [TestCase]
+    public void ACaseObjectCarriesTheRunTheSweepAndItsMetrics()
+    {
+        var json = JsonNode.Parse(RopeBenchmarkJson.DescribeCase(CreateSummary(), null, CreateRun()));
+
+        AssertThat(json["schema"].GetValue<int>()).IsEqual(2);
+        AssertThat(json["run"]["addon_version"].GetValue<string>()).IsEqual("1.2.3");
+        AssertThat(json["run"]["sample_frames"].GetValue<int>()).IsEqual(10);
+        AssertThat(json["sweep"]["reports_per_case"].GetValue<int>()).IsEqual(2);
+        AssertThat(json["case"]["reports"].GetValue<int>()).IsEqual(2);
+        AssertThat(json["case"]["step"]["median_us"].GetValue<double>()).IsEqualApprox(123.456, 0.0001);
+        AssertThat(json["case"]["field"]["median_ms"].GetValue<double>()).IsEqualApprox(0.75, 0.0001);
+        AssertThat(json["case"]["tick"]["p95_ms"].GetValue<double>()).IsEqualApprox(1.25, 0.0001);
+        AssertThat(json["rig"].AsObject().Count).IsEqual(0);
+    }
+
+    [TestCase]
+    public void AWindowObjectCarriesItsWindowAndTheGroupOfEveryPhase()
+    {
+        var report = CreateReport(
+            frames: 120,
+            ticks: 120,
+            steps: 2400,
+            seconds: 2.0,
+            fieldMilliseconds: 0.4,
+            stepMean: 100.0,
+            stepP95: 150.0,
+            stepP99: 180.0,
+            tickMean: 1.0,
+            tickP95: 1.5,
+            tickP99: 1.8);
+        var json = JsonNode.Parse(RopeBenchmarkJson.Describe(report, null, CreateRun()));
+
+        AssertThat(json["schema"].GetValue<int>()).IsEqual(2);
+        AssertThat(json["run"]["output"].GetValue<string>()).IsEqual("Sweep");
+        AssertThat(json["window"]["frames"].GetValue<int>()).IsEqual(120);
+        AssertThat(json["phase_parents"]["Collision"].GetValue<string>()).IsEqual("Constraints");
+    }
+
+    [TestCase]
+    public void TheJsonFileKeepsTheArrayItsElementsAreAddedTo()
+    {
+        var path = $"user://.temp/verlet-rope-benchmark-{Guid.NewGuid():N}.json";
+
+        try
+        {
+            using (var file = new RopeBenchmarkJsonFile())
+            {
+                AssertThat(file.Open(path)).IsTrue();
+                file.Append(new JsonObject { ["case"] = 1 }.ToJsonString());
+                file.Append(new JsonObject { ["case"] = 2 }.ToJsonString());
+            }
+
+            var array = JsonNode.Parse(FileAccess.GetFileAsString(path)).AsArray();
+
+            AssertThat(array.Count).IsEqual(2);
+            AssertThat(array[0]["case"].GetValue<int>()).IsEqual(1);
+            AssertThat(array[1]["case"].GetValue<int>()).IsEqual(2);
+        }
+        finally
+        {
+            if (FileAccess.FileExists(path))
+            {
+                DirAccess.RemoveAbsolute(path);
+            }
+        }
+    }
+
+    [TestCase]
+    public void TheRigClampsTheCountsItIsGiven()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+
+        rig.RopeCount = 0;
+        AssertThat(rig.RopeCount).IsEqual(1);
+
+        rig.RopeCount = 999;
+        AssertThat(rig.RopeCount).IsEqual(200);
+
+        rig.SimulationParticles = 1;
+        AssertThat(rig.SimulationParticles).IsEqual(3);
+
+        rig.SimulationParticles = 999;
+        AssertThat(rig.SimulationParticles).IsEqual(100);
+    }
+
+    #region Utility
+
+    /// <summary> Two windows of one case, whose means, tails and counts every folded value can be read off. </summary>
+    private static RopeBenchmarkCaseSummary FoldCase()
+    {
+        return RopeBenchmarkCaseSummary.Create(
+            [
+                CreateReport(
+                    frames: 10,
+                    ticks: 8,
+                    steps: 80,
+                    seconds: 0.5,
+                    fieldMilliseconds: 0.4,
+                    stepMean: 100.0,
+                    stepP95: 150.0,
+                    stepP99: 180.0,
+                    tickMean: 1.0,
+                    tickP95: 1.5,
+                    tickP99: 1.8),
+                CreateReport(
+                    frames: 20,
+                    ticks: 16,
+                    steps: 160,
+                    seconds: 0.7,
+                    fieldMilliseconds: 0.6,
+                    stepMean: 200.0,
+                    stepP95: 250.0,
+                    stepP99: 280.0,
+                    tickMean: 2.0,
+                    tickP95: 2.5,
+                    tickP99: 2.8)
+            ],
+            ropes: 2,
+            particles: 4,
+            caseNumber: 1,
+            totalCases: 2,
+            ropeCounts: [2],
+            particleCounts: [4],
+            reportsPerCase: 0);
+    }
+
+    /// <summary> One window's report, with the statistics a case folds and the phase table every report carries. </summary>
+    private static RopeBenchmarkReport CreateReport(
+        int frames,
+        int ticks,
+        long steps,
+        double seconds,
+        double fieldMilliseconds,
+        double stepMean,
+        double stepP95,
+        double stepP99,
+        double tickMean,
+        double tickP95,
+        double tickP99)
+    {
+        return new RopeBenchmarkReport
+        {
+            Frames = frames,
+            Ticks = ticks,
+            Seconds = seconds,
+            Steps = steps,
+            FieldMillisecondsPerTick = fieldMilliseconds,
+            Frame = new RopeBenchmarkSpread { Mean = 16.0, P50 = 16.0, P95 = 17.0, P99 = 18.0, Samples = frames },
+            Step = new RopeBenchmarkSpread { Mean = stepMean, P50 = stepMean, P95 = stepP95, P99 = stepP99, Samples = (int)steps },
+            Tick = new RopeBenchmarkSpread { Mean = tickMean, P50 = tickMean, P95 = tickP95, P99 = tickP99, Samples = ticks },
+            PhaseMicroseconds = RopeBenchmarkPhaseInfo.All.ToDictionary(phase => phase, _ => 1.0)
+        };
+    }
+
+    /// <summary> One folded case, with a distinct number in every metric the row and the object print. </summary>
+    private static RopeBenchmarkCaseSummary CreateSummary()
+    {
+        return new RopeBenchmarkCaseSummary
+        {
+            Ropes = 2,
+            Particles = 4,
+            Reports = 2,
+            Frames = 240,
+            Ticks = 240,
+            Seconds = 4.0,
+            Steps = 14400,
+            Step = new RopeBenchmarkCaseMetric { Median = 123.456, Min = 100.0, Max = 150.0, P95 = 140.0, P99 = 145.0 },
+            Field = new RopeBenchmarkCaseMetric { Median = 0.75, Min = 0.5, Max = 1.0 },
+            Tick = new RopeBenchmarkCaseMetric { Median = 1.5, Min = 1.0, Max = 2.0, P95 = 1.25, P99 = 1.75 },
+            CaseNumber = 1,
+            TotalCases = 2,
+            ReportsPerCase = 2,
+            RopeCounts = [2],
+            ParticleCounts = [4]
+        };
+    }
+
+    /// <summary> The run both outputs of a case name, with a GPU string that needs a quoted CSV cell. </summary>
+    private static RopeBenchmarkRunInfo CreateRun(string gpu = "GPU, Inc.")
+    {
+        return new RopeBenchmarkRunInfo
+        {
+            AddonVersion = "1.2.3",
+            TimestampUtc = "2026-01-01T00:00:00.0000000Z",
+            Output = "Sweep",
+            IsHeadless = true,
+            SampleFrames = 10,
+            WarmupWindows = 0,
+            Repeats = 1,
+            TargetTickMilliseconds = 16.667,
+            PhysicsTicksPerSecond = 60,
+            Vsync = "headless",
+            MaxFps = 0,
+            Renderer = "forward_plus",
+            Gpu = gpu,
+            WindowWidth = 1152,
+            WindowHeight = 648
+        };
+    }
+
+    #endregion
+}

@@ -9,7 +9,9 @@ namespace VerletRope4.Benchmark.Report;
 /// <summary> Renders one window, or one completed sweep case, as one element of the JSON array a sweep, a spreadsheet or a diff of two runs reads. </summary>
 public static class RopeBenchmarkJson
 {
-    public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig)
+    private const int SchemaVersion = 2;
+
+    public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig, RopeBenchmarkRunInfo run)
     {
         var phases = new JsonObject();
 
@@ -39,8 +41,9 @@ public static class RopeBenchmarkJson
 
         var json = new JsonObject
         {
-            ["schema"] = 1,
+            ["schema"] = SchemaVersion,
             ["engine"] = DescribeEngine(),
+            ["run"] = DescribeRun(run),
             ["rig"] = DescribeRig(report.Ropes, report.Particles, rig),
             ["window"] = new JsonObject
             {
@@ -73,30 +76,40 @@ public static class RopeBenchmarkJson
                 ["step_max_us"] = Round(report.RepeatStepMaxMicroseconds),
                 ["field_median_ms"] = Round(report.RepeatFieldMedianMilliseconds)
             },
-            ["phases_us"] = phases
+            ["phases_us"] = phases,
+            ["phase_parents"] = DescribePhaseParents()
         };
 
         return json.ToJsonString();
     }
 
     /// <summary> Renders one completed sweep case as one element of the array, beside the CSV row that holds the same medians. </summary>
-    public static string DescribeCase(
-        (int Ropes, int Particles, int Reports, double StepUs, double StepP95Us, double FieldMs, double TickP95Ms, long Steps) summary,
-        RopeBenchmarkRig rig)
+    public static string DescribeCase(RopeBenchmarkCaseSummary summary, RopeBenchmarkRig rig, RopeBenchmarkRunInfo run)
     {
         var json = new JsonObject
         {
-            ["schema"] = 1,
+            ["schema"] = SchemaVersion,
             ["engine"] = DescribeEngine(),
+            ["run"] = DescribeRun(run),
             ["rig"] = DescribeRig(summary.Ropes, summary.Particles, rig),
+            ["sweep"] = new JsonObject
+            {
+                ["case"] = summary.CaseNumber,
+                ["cases"] = summary.TotalCases,
+                ["reports_per_case"] = summary.ReportsPerCase,
+                ["rope_counts"] = DescribeCounts(summary.RopeCounts),
+                ["particle_counts"] = DescribeCounts(summary.ParticleCounts)
+            },
             ["case"] = new JsonObject
             {
                 ["reports"] = summary.Reports,
-                ["step_us"] = Round(summary.StepUs),
-                ["step_p95_us"] = Round(summary.StepP95Us),
-                ["field_ms"] = Round(summary.FieldMs),
-                ["tick_p95_ms"] = Round(summary.TickP95Ms),
-                ["steps"] = summary.Steps
+                ["frames"] = summary.Frames,
+                ["ticks"] = summary.Ticks,
+                ["seconds"] = Round(summary.Seconds),
+                ["steps"] = summary.Steps,
+                ["step"] = DescribeStep(summary.Step),
+                ["field"] = DescribeField(summary.Field),
+                ["tick"] = DescribeTick(summary.Tick)
             }
         };
 
@@ -114,6 +127,28 @@ public static class RopeBenchmarkJson
             ["cpu"] = RopeBenchmarkEnvironment.Cpu,
             ["build"] = RopeBenchmarkEnvironment.Build,
             ["headless"] = RopeBenchmarkEnvironment.IsHeadless
+        };
+    }
+
+    private static JsonObject DescribeRun(RopeBenchmarkRunInfo run)
+    {
+        return new JsonObject
+        {
+            ["addon_version"] = run.AddonVersion,
+            ["timestamp_utc"] = run.TimestampUtc,
+            ["output"] = run.Output,
+            ["headless"] = run.IsHeadless,
+            ["sample_frames"] = run.SampleFrames,
+            ["warmup_windows"] = run.WarmupWindows,
+            ["repeats"] = run.Repeats,
+            ["target_tick_ms"] = Round(run.TargetTickMilliseconds),
+            ["physics_ticks_per_second"] = run.PhysicsTicksPerSecond,
+            ["vsync"] = run.Vsync,
+            ["max_fps"] = run.MaxFps,
+            ["renderer"] = run.Renderer,
+            ["gpu"] = run.Gpu,
+            ["window_width"] = run.WindowWidth,
+            ["window_height"] = run.WindowHeight
         };
     }
 
@@ -135,6 +170,7 @@ public static class RopeBenchmarkJson
             ["padding"] = Round(snapshot.FieldPadding),
             ["anchor"] = Round(snapshot.AnchorHeight),
             ["gap"] = Round(snapshot.AnchorGap),
+            ["rope_width"] = Round(snapshot.RopeWidth),
             ["mesh"] = snapshot.Mesh.ToString(),
             ["render"] = snapshot.Render.ToString(),
             ["collision"] = snapshot.Collision.ToString(),
@@ -148,7 +184,74 @@ public static class RopeBenchmarkJson
             ["box_size"] = Round(snapshot.BoxSize),
             ["preprocess"] = snapshot.Preprocess,
             ["dynamic_bodies"] = snapshot.DynamicBodies,
-            ["max_hits"] = snapshot.MaxDynamicCollisions
+            ["max_hits"] = snapshot.MaxDynamicCollisions,
+            ["simulation_behavior"] = snapshot.SimulationBehavior.ToString(),
+            ["visible_on_screen_notifier"] = snapshot.UseVisibleOnScreenNotifier,
+            ["disabled_when_invisible"] = snapshot.IsDisabledWhenInvisible
+        };
+    }
+
+    /// <summary> The grouping each phase that has one is listed under, keyed by the name `phases_us` gives it. </summary>
+    private static JsonObject DescribePhaseParents()
+    {
+        var parents = new JsonObject();
+
+        foreach (var phase in RopeBenchmarkPhaseInfo.All)
+        {
+            var parent = RopeBenchmarkPhaseInfo.ParentName(phase);
+
+            if (parent.Length > 0)
+            {
+                parents[phase.ToString()] = parent;
+            }
+        }
+
+        return parents;
+    }
+
+    private static JsonArray DescribeCounts(int[] counts)
+    {
+        var array = new JsonArray();
+
+        foreach (var count in counts)
+        {
+            array.Add(count);
+        }
+
+        return array;
+    }
+
+    private static JsonObject DescribeStep(RopeBenchmarkCaseMetric metric)
+    {
+        return new JsonObject
+        {
+            ["median_us"] = Round(metric.Median),
+            ["min_us"] = Round(metric.Min),
+            ["max_us"] = Round(metric.Max),
+            ["p95_us"] = Round(metric.P95),
+            ["p99_us"] = Round(metric.P99)
+        };
+    }
+
+    private static JsonObject DescribeField(RopeBenchmarkCaseMetric metric)
+    {
+        return new JsonObject
+        {
+            ["median_ms"] = Round(metric.Median),
+            ["min_ms"] = Round(metric.Min),
+            ["max_ms"] = Round(metric.Max)
+        };
+    }
+
+    private static JsonObject DescribeTick(RopeBenchmarkCaseMetric metric)
+    {
+        return new JsonObject
+        {
+            ["median_ms"] = Round(metric.Median),
+            ["min_ms"] = Round(metric.Min),
+            ["max_ms"] = Round(metric.Max),
+            ["p95_ms"] = Round(metric.P95),
+            ["p99_ms"] = Round(metric.P99)
         };
     }
 

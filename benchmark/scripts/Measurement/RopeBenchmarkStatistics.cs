@@ -7,20 +7,12 @@ namespace VerletRope4.Benchmark.Measurement;
 /// <summary> The mean, the median and the percentiles the report and a sweep summarise a window with. </summary>
 public static class RopeBenchmarkStatistics
 {
-    private const double P50 = 0.50;
     private const double P95 = 0.95;
     private const double P99 = 0.99;
 
     public static double Median(IEnumerable<double> samples)
     {
-        var sorted = Sorted(samples);
-        if (sorted.Length == 0)
-        {
-            return 0.0;
-        }
-
-        var middle = sorted.Length / 2;
-        return sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
+        return MedianOfSorted(Sorted(samples));
     }
 
     public static RopeBenchmarkSpread Spread(IEnumerable<double> samples)
@@ -40,6 +32,18 @@ public static class RopeBenchmarkStatistics
     private static double Mean(double[] samples)
     {
         return samples.Length > 0 ? samples.Sum() / samples.Length : 0.0;
+    }
+
+    /// <summary> The middle of <paramref name="sorted"/>, which is the average of the two middle values when it holds an even count. </summary>
+    private static double MedianOfSorted(double[] sorted)
+    {
+        if (sorted.Length == 0)
+        {
+            return 0.0;
+        }
+
+        var middle = sorted.Length / 2;
+        return sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
     }
 
     private static double[] Sorted(IEnumerable<double> samples)
@@ -67,7 +71,7 @@ public static class RopeBenchmarkStatistics
         return new RopeBenchmarkSpread
         {
             Mean = mean,
-            P50 = Percentile(sorted, P50),
+            P50 = MedianOfSorted(sorted),
             P95 = Percentile(sorted, P95),
             P99 = Percentile(sorted, P99),
             Samples = sorted.Length
