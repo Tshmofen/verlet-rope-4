@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using VerletRope4.Benchmark.Measurement;
 
@@ -80,12 +81,12 @@ public static partial class RopeBenchmarkFormat
 
     public static string Value(double value, string format)
     {
-        return Mark(value.ToString(format));
+        return Mark(value.ToString(format, CultureInfo.InvariantCulture));
     }
 
     public static string Count(long value)
     {
-        return Mark(value.ToString(), RopeBenchmarkTheme.CountColor);
+        return Mark(value.ToString(CultureInfo.InvariantCulture), RopeBenchmarkTheme.CountColor);
     }
 
     public static string Share(double value, double total)
@@ -121,7 +122,7 @@ public static partial class RopeBenchmarkFormat
     {
         var share = total > 0.0 ? value / total * 100.0 : 0.0;
 
-        return $"{share:F1}%";
+        return $"{share.ToString("F1", CultureInfo.InvariantCulture)}%";
     }
 
     private static string Unmark(string line)

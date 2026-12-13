@@ -6,9 +6,9 @@ using System.Diagnostics;
 namespace VerletRope4.Profiling;
 
 /// <summary>
-/// Times the phases of a rope step. Every scope, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that
-/// steps the ropes: a snapshot clears what the steps are still accumulating into, so a second thread races it rather than
-/// reading a stale number, and a mean it returns carries the cost of the bookkeeping that measured the step.
+/// Times the phases of a rope step. A scope, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that
+/// steps the ropes: a snapshot clears what the steps are still accumulating into, so a second thread would race it instead of
+/// reading a stale number, and the mean it returns carries the cost of the bookkeeping that measured the step.
 /// </summary>
 public static class RopeProfiler
 {
@@ -48,8 +48,8 @@ public static class RopeProfiler
 
     /// <summary>
     /// Starts measuring the phase, which is accumulated once the returned scope is disposed. A phase other than
-    /// <see cref="RopePhase.Total"/> or <see cref="RopePhase.DrawOutsideStep"/> is only measured inside one, so a scope closes
-    /// before the step it runs in does.
+    /// <see cref="RopePhase.Total"/> or <see cref="RopePhase.DrawOutsideStep"/> is only measured inside a step, so its scope
+    /// closes before the step's own scope does.
     /// </summary>
     public static RopePhaseScope Measure(RopePhase phase)
     {
@@ -96,9 +96,10 @@ public static class RopeProfiler
         return profile;
     }
 
+    /// <summary> Accumulates a finished scope, looking up the tick only for the step it has to be charged to. </summary>
     internal static void End(RopePhase phase, long startedAt)
     {
-        End(phase, startedAt, (long)Engine.GetPhysicsFrames());
+        End(phase, startedAt, phase is RopePhase.Total ? (long)Engine.GetPhysicsFrames() : 0);
     }
 
     /// <summary> Accumulates a finished scope, with the tick spelled out so a test can group the steps it starts itself. </summary>

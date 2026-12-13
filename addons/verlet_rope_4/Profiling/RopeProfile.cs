@@ -41,7 +41,7 @@ public readonly struct RopeProfile
         _outsideScopes = outsideScopes;
     }
 
-    /// <summary> Amount of rope steps every mean is divided by, which is more than <see cref="SpreadSteps"/> past the ring's length. </summary>
+    /// <summary> Amount of rope steps every mean is divided by; it exceeds <see cref="SpreadSteps"/> once the ring has wrapped. </summary>
     public long Steps { get; }
 
     /// <summary>

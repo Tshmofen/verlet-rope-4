@@ -2,7 +2,7 @@
 
 public enum RopePhase
 {
-    /// <summary> The whole rope step, which every other phase is measured inside. </summary>
+    /// <summary> The whole rope step, which the in-step phases are measured inside. </summary>
     Total,
 
     /// <summary> Every constraint solve of the step, which wraps the four passes that follow. </summary>

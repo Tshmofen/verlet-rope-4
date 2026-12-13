@@ -39,6 +39,7 @@ public static class RopeBenchmarkJson
 
         var json = new JsonObject
         {
+            ["schema"] = 1,
             ["engine"] = new JsonObject
             {
                 ["version"] = RopeBenchmarkEnvironment.Version,
@@ -69,7 +70,7 @@ public static class RopeBenchmarkJson
                 ["simulation_ms"] = Round(report.SimulationMillisecondsPerTick),
                 ["rebuild_ms"] = Round(report.RebuildMillisecondsPerTick),
                 ["off_step_ms"] = Round(report.OffStepMillisecondsPerTick),
-                ["limit_ropes"] = Round(report.LimitRopes)
+                ["limit_ropes"] = (long)Math.Floor(report.LimitRopes)
             },
             ["repeat"] = new JsonObject
             {
@@ -112,6 +113,9 @@ public static class RopeBenchmarkJson
             ["stiffness"] = Round(snapshot.Stiffness),
             ["passes"] = snapshot.StiffnessIterations,
             ["damping"] = Round(snapshot.DampingFactor),
+            ["length"] = Round(snapshot.Length),
+            ["box_size"] = Round(snapshot.BoxSize),
+            ["preprocess"] = snapshot.Preprocess,
             ["dynamic_bodies"] = snapshot.DynamicBodies,
             ["max_hits"] = snapshot.MaxDynamicCollisions
         };

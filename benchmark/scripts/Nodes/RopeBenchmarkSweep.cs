@@ -11,15 +11,17 @@ namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
 /// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
-/// as one CSV line under <see cref="HeaderLine"/>.
+/// as one CSV line under <see cref="HeaderLine"/> to the console and to <see cref="CsvPath"/>.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
-    private const string HeaderLine = "sweep ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
-    private const string RowFormat = "sweep {0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
+    private const string HeaderLine = "ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
+    private const string RowFormat = "{0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
+    private const string CsvPath = "user://verlet-rope-benchmark-sweep.csv";
 
     private readonly List<RopeBenchmarkReport> _reports = [];
 
+    private FileAccess _csv;
     private RopeBenchmarkRig _rig;
     private RopeBenchmarkHud _hud;
     private int _caseIndex;
@@ -147,6 +149,11 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
+        if (!_hud.IsProfiling)
+        {
+            GD.PushWarning($"`{Name}` measures with `IsProfiling` off, so every step column reads zero.");
+        }
+
         _savedRopeCount = _rig.RopeCount;
         _savedParticles = _rig.SimulationParticles;
         _savedIsPrinting = _hud.IsPrinting;
@@ -154,6 +161,16 @@ public partial class RopeBenchmarkSweep : Node
         _hud.QuitAfterReports = 0;
         _hud.IsPrinting = false;
         _hud.Reported += Collect;
+
+        _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
+        if (_csv == null)
+        {
+            GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
+        }
+        else
+        {
+            _csv.StoreString(HeaderLine + "\n");
+        }
 
         _isRunning = true;
         _caseIndex = 0;
@@ -210,8 +227,10 @@ public partial class RopeBenchmarkSweep : Node
         var field = RopeBenchmarkStatistics.Median(_reports.Select(report => report.FieldMillisecondsPerTick));
         var tickP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Tick.P95));
         var steps = _reports.Sum(report => report.Steps);
+        var row = string.Format(CultureInfo.InvariantCulture, RowFormat, _ropeCount, _particleCount, step, stepP95, field, tickP95, steps);
 
-        GD.Print(string.Format(CultureInfo.InvariantCulture, RowFormat, _ropeCount, _particleCount, step, stepP95, field, tickP95, steps));
+        GD.Print(row);
+        _csv?.StoreString(row + "\n");
     }
 
     private void Finish()
@@ -223,6 +242,8 @@ public partial class RopeBenchmarkSweep : Node
         _rig.RopeCount = _savedRopeCount;
         _hud.IsPrinting = _savedIsPrinting;
         _hud.QuitAfterReports = _savedQuitAfterReports;
+        _csv?.Dispose();
+        _csv = null;
         Changed?.Invoke();
         GD.Print("sweep done");
 

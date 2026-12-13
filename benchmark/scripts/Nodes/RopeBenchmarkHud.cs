@@ -17,6 +17,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 {
     private const int HeadlessReportCount = 2;
     private const double CopiedFeedbackSeconds = 1.0;
+    private const double MillisecondsPerSecond = 1000.0;
     private const double MicrosecondsPerMillisecond = 1000.0;
     private const string CopyText = "Copy";
     private const string CopiedText = "Copied";
@@ -90,7 +91,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Raised once per report, which is what a sweep or an external logger collects windows from. </summary>
     public event Action<RopeBenchmarkReport> Reported;
 
-    private double TickMilliseconds => TargetFrameMilliseconds > 0.0f ? TargetFrameMilliseconds : 1000.0 / Mathf.Max(1, Engine.PhysicsTicksPerSecond);
+    private double TickMilliseconds => TargetFrameMilliseconds > 0.0f ? TargetFrameMilliseconds : MillisecondsPerSecond / Mathf.Max(1, Engine.PhysicsTicksPerSecond);
 
     /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
     public string LastReport { get; private set; }
@@ -186,7 +187,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         var profile = RopeProfiler.TakeSnapshot();
         var frames = _sampler.Frames.Count;
         var ticks = _sampler.Ticks;
-        var seconds = _sampler.Frames.Sum() / 1000.0;
+        var seconds = _sampler.Frames.Sum() / MillisecondsPerSecond;
         var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
         var tick = TickMilliseconds;
         var hasSteps = _isProfiling && profile.Steps > 0;

@@ -34,6 +34,12 @@ public readonly struct RopeBenchmarkRigSnapshot
 
     public float DampingFactor { get; init; }
 
+    public int Preprocess { get; init; }
+
+    public float Length { get; init; }
+
+    public float BoxSize { get; init; }
+
     public int DynamicBodies { get; init; }
 
     public int MaxDynamicCollisions { get; init; }
@@ -56,6 +62,9 @@ public readonly struct RopeBenchmarkRigSnapshot
             Stiffness = rig.Stiffness,
             StiffnessIterations = rig.StiffnessIterations,
             DampingFactor = rig.DampingFactor,
+            Preprocess = rig.PreprocessIterations,
+            Length = rig.RopeLength,
+            BoxSize = rig.DynamicBodySize,
             DynamicBodies = rig.DynamicBodyCount,
             MaxDynamicCollisions = rig.MaxDynamicCollisions
         };

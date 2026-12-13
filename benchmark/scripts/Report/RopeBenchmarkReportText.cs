@@ -1,5 +1,7 @@
 ﻿using Godot;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Nodes;
@@ -46,6 +48,7 @@ public static class RopeBenchmarkReportText
             RopeBenchmarkFormat.AddRow(lines, "Ropes", DescribeField(report, snapshot));
             RopeBenchmarkFormat.AddRow(lines, "Setup", DescribeSetup(snapshot));
             RopeBenchmarkFormat.AddRow(lines, "Tuning", DescribeTuning(snapshot));
+            RopeBenchmarkFormat.AddRow(lines, "Build", DescribeBuild(snapshot));
         }
 
         AddBlank(lines);
@@ -53,7 +56,7 @@ public static class RopeBenchmarkReportText
             lines,
             "Field",
             hasCost
-                ? $"{RopeBenchmarkFormat.Value(report.FieldMillisecondsPerTick, "F2")} ms of a {tickMilliseconds:F2} ms tick ({RopeBenchmarkFormat.Share(report.FieldMillisecondsPerTick, tickMilliseconds)}) | "
+                ? $"{RopeBenchmarkFormat.Value(report.FieldMillisecondsPerTick, "F2")} ms of a {Milliseconds(tickMilliseconds)} ms tick ({RopeBenchmarkFormat.Share(report.FieldMillisecondsPerTick, tickMilliseconds)}) | "
                   + $"{RopeBenchmarkFormat.Count(report.Ticks)} ticks in {RopeBenchmarkFormat.Value(report.Seconds, "F2")} s ({RopeBenchmarkFormat.Count(report.Frames)} frames)"
                 : $"Nothing measured in this window | {RopeBenchmarkFormat.Count(report.Ticks)} ticks in {RopeBenchmarkFormat.Value(report.Seconds, "F2")} s ({RopeBenchmarkFormat.Count(report.Frames)} frames)"
         );
@@ -90,8 +93,9 @@ public static class RopeBenchmarkReportText
 
     private static string DescribeField(RopeBenchmarkReport report, RopeBenchmarkRigSnapshot rig)
     {
-        return $"{report.Ropes} x {report.Particles} particles | field {rig.FieldWidth:0.##}x{rig.FieldDepth:0.##} pad {rig.FieldPadding:0.##} | "
-               + $"anchor {rig.AnchorHeight:0.##} gap {rig.AnchorGap:0.##} | {rig.DynamicBodies} dynamic bodies";
+        return FormattableString.Invariant(
+            $"{report.Ropes} x {report.Particles} particles | field {rig.FieldWidth:0.##}x{rig.FieldDepth:0.##} pad {rig.FieldPadding:0.##} | anchor {rig.AnchorHeight:0.##} gap {rig.AnchorGap:0.##} | {rig.DynamicBodies} dynamic bodies"
+        );
     }
 
     private static string DescribeSetup(RopeBenchmarkRigSnapshot rig)
@@ -103,8 +107,14 @@ public static class RopeBenchmarkReportText
 
     private static string DescribeTuning(RopeBenchmarkRigSnapshot rig)
     {
-        return $"Stiffness {rig.Stiffness:0.00} x{rig.StiffnessIterations} | Damping {rig.DampingFactor:0.0#} | "
-               + $"Bodies {rig.MaxDynamicCollisions} | Radius {rig.SelfCollisionRadius:0.##}";
+        return FormattableString.Invariant(
+            $"Stiffness {rig.Stiffness:0.00} x{rig.StiffnessIterations} | Damping {rig.DampingFactor:0.0#} | Bodies {rig.MaxDynamicCollisions} | Radius {rig.SelfCollisionRadius:0.##}"
+        );
+    }
+
+    private static string DescribeBuild(RopeBenchmarkRigSnapshot rig)
+    {
+        return FormattableString.Invariant($"length {rig.Length:0.0#} | box {rig.BoxSize:0.0#} | preprocess {rig.Preprocess}");
     }
 
     private static void AddRopeStep(List<(string Plain, string Rich)> lines, RopeBenchmarkReport report, RopeBenchmarkRig rig, double tickMilliseconds, bool hasSteps, bool isProfiling)
@@ -160,7 +170,7 @@ public static class RopeBenchmarkReportText
 
             RopeBenchmarkFormat.AddRow(
                 lines,
-                "Split", $"{RopeBenchmarkFormat.Title("Simulation")} {RopeBenchmarkFormat.Value(simulation, "F1")} us {RopeBenchmarkFormat.Share(simulation, total)} | "
+                "Per step", $"{RopeBenchmarkFormat.Title("Simulation")} {RopeBenchmarkFormat.Value(simulation, "F1")} us {RopeBenchmarkFormat.Share(simulation, total)} | "
                 + $"{RopeBenchmarkFormat.Title(RopeBenchmarkPhaseInfo.Describe(RopePhase.Draw))} {RopeBenchmarkFormat.Value(meshRebuild, "F1")} us {RopeBenchmarkFormat.Share(meshRebuild, total)} | "
                 + $"{RopeBenchmarkFormat.Title("Other")} {RopeBenchmarkFormat.Value(other, "F1")} us {RopeBenchmarkFormat.Share(other, total)}"
             );
@@ -183,7 +193,7 @@ public static class RopeBenchmarkReportText
 
         RopeBenchmarkFormat.AddRow(
             lines,
-            "Budget", $"{RopeBenchmarkFormat.Count(report.Ropes)} ropes: "
+            "Per tick", $"{RopeBenchmarkFormat.Count(report.Ropes)} ropes: "
             + $"{RopeBenchmarkFormat.Value(report.SimulationMillisecondsPerTick, "F2")} ms simulation | "
             + $"{RopeBenchmarkFormat.Value(report.RebuildMillisecondsPerTick, "F2")} ms rebuild | "
             + $"{RopeBenchmarkFormat.Value(report.OffStepMillisecondsPerTick, "F2")} ms off-step a tick"
@@ -193,7 +203,7 @@ public static class RopeBenchmarkReportText
         {
             RopeBenchmarkFormat.AddRow(
                 lines,
-                "Limit", $"The whole step would fill a {tickMilliseconds:F2} ms tick "
+                "Limit", $"The whole step would fill a {Milliseconds(tickMilliseconds)} ms tick "
                 + $"with {RopeBenchmarkFormat.Count((long)report.LimitRopes)} ropes"
             );
         }
@@ -210,8 +220,8 @@ public static class RopeBenchmarkReportText
         }
 
         var remainder = Unattributed(
-            report.PhaseMicroseconds[RopePhase.Constraints],
-            RopeBenchmarkPhaseInfo.Constraints.Sum(phase => report.PhaseMicroseconds[phase]),
+            report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Constraints),
+            RopeBenchmarkPhaseInfo.Constraints.Sum(phase => report.PhaseMicroseconds.GetValueOrDefault(phase)),
             "constraints phase"
         );
 
@@ -225,9 +235,9 @@ public static class RopeBenchmarkReportText
         var rebuildNote = report.RebuildMicroseconds <= 0.0 && report.OffStepDraws > 0 ? "Drawn off the step, counted in `Off-step`" : null;
 
         RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Draw), report.RebuildMicroseconds, total, rebuildNote);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Constraints), report.PhaseMicroseconds[RopePhase.Constraints], total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Constraints), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Constraints), total);
 
-        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints.OrderByDescending(phase => report.PhaseMicroseconds[phase]))
+        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints.OrderByDescending(phase => report.PhaseMicroseconds.GetValueOrDefault(phase)))
         {
             if (RopeBenchmarkPhaseInfo.IsIdle(phase, rig))
             {
@@ -235,14 +245,19 @@ public static class RopeBenchmarkReportText
             }
             else
             {
-                RopeBenchmarkFormat.AddTreeRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase), report.PhaseMicroseconds[phase], total);
+                RopeBenchmarkFormat.AddTreeRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase), report.PhaseMicroseconds.GetValueOrDefault(phase), total);
             }
         }
 
         RopeBenchmarkFormat.AddTreeRow(lines, 2, "Remainder", remainder, total, "Timestamps and guards between the passes");
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Forces), report.PhaseMicroseconds[RopePhase.Forces], total);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Verlet), report.PhaseMicroseconds[RopePhase.Verlet], total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Forces), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Forces), total);
+        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Verlet), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Verlet), total);
         RopeBenchmarkFormat.AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal and the profiler");
+    }
+
+    private static string Milliseconds(double value)
+    {
+        return value.ToString("F2", CultureInfo.InvariantCulture);
     }
 
     /// <summary> Cost a phase leaves unattributed, floored at zero so a row never reports a negative cost. </summary>
@@ -255,7 +270,7 @@ public static class RopeBenchmarkReportText
             return rest;
         }
 
-        GD.PushWarning($"The phases add up to {-rest:F1} us more than the {container} they sit in.");
+        GD.PushWarning($"The phases add up to {(-rest).ToString("F1", CultureInfo.InvariantCulture)} us more than the {container} they sit in.");
 
         return 0.0;
     }
