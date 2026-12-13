@@ -188,14 +188,6 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         {
             var text = field.Text.Trim();
 
-            if (text.Length == 0)
-            {
-                GD.PushWarning($"`{label}` was left empty, so it keeps `{get()}`.");
-                field.Text = get();
-
-                return;
-            }
-
             if (!string.Equals(text, get(), StringComparison.Ordinal))
             {
                 set(text);

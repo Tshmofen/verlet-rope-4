@@ -9,9 +9,10 @@ using VerletRope4.Utility;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and
-/// through <see cref="GD.Print(string)"/>, so a headless run reads the same numbers an editor run shows. The per-phase part
-/// of a report comes from <see cref="RopeProfiler"/>, which this node enables for as long as it is in the tree.
+/// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and,
+/// when <see cref="IsPrinting"/> is on, through <see cref="GD.Print(string)"/>, adding it to <see cref="JsonPath"/> when
+/// <see cref="Output"/> is `Run`. The per-phase part of a report comes from <see cref="RopeProfiler"/>, which this node
+/// enables for as long as it is in the tree.
 /// </summary>
 public partial class RopeBenchmarkHud : CanvasLayer
 {
@@ -22,10 +23,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private const string CopyText = "Copy";
     private const string CopiedText = "Copied";
 
+    private readonly RopeBenchmarkJsonFile _json = new();
     private readonly RopeBenchmarkSampler _sampler = new();
 
     private Button _copyButton;
-    private FileAccess _json;
     private RichTextLabel _label;
     private RopeBenchmarkWindow _panel;
     private Viewport _viewport;
@@ -33,11 +34,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private double _copiedSeconds;
     private int _generation;
     private int _reportCount;
-    private ulong _jsonTailOffset;
     private bool _isProfiling = true;
-    private bool _isWritingFiles;
-    private bool _jsonHasEntries;
-    private string _jsonPath;
+    private RopeBenchmarkOutput _output;
+    private string _jsonFailurePath = string.Empty;
+    private string _jsonPath = string.Empty;
     private bool _wasProfilingEnabled;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
@@ -70,31 +70,31 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> Prints every report as well, which is the only way to read a headless run. </summary>
-    [Export] public bool IsPrinting { get; set; } = true;
+    /// <summary> Prints every report as well as drawing it, which is off by default so an ordinary run does not fill the console. </summary>
+    [Export] public bool IsPrinting { get; set; }
 
-    /// <summary> Writes the reports, and a sweep's rows, to files as well, which is off by default so an ordinary run leaves none behind. </summary>
+    /// <summary> What a run writes to files: nothing, the full report of every window, or one object per completed sweep case. </summary>
     [Export]
-    public bool IsWritingFiles
+    public RopeBenchmarkOutput Output
     {
-        get => _isWritingFiles;
+        get => _output;
         set
         {
-            if (_isWritingFiles == value)
+            if (_output == value)
             {
                 return;
             }
 
-            _isWritingFiles = value;
+            _output = value;
 
-            if (!value)
+            if (value != RopeBenchmarkOutput.Run)
             {
                 CloseJson();
             }
         }
     }
 
-    /// <summary> File every report is added to as one element of a JSON array, which is what a sweep or a spreadsheet reads. </summary>
+    /// <summary> File every report is added to as one element of a JSON array, which a sweep or a spreadsheet reads; blank leaves it unwritten. </summary>
     [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
@@ -305,73 +305,48 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void WriteJson(RopeBenchmarkReport report)
     {
-        if (!_isWritingFiles)
+        if (Output != RopeBenchmarkOutput.Run)
         {
             return;
         }
 
-        if (_json != null && !string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
+        if (_json.IsOpen && !string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
         {
             CloseJson();
         }
 
-        if (_json == null && !OpenJson())
+        if (JsonPath.Length == 0
+            || (_jsonFailurePath.Length > 0 && string.Equals(JsonPath, _jsonFailurePath, StringComparison.Ordinal)))
         {
-            IsWritingFiles = false;
             return;
         }
 
-        _json.Seek(_jsonTailOffset);
-        _json.StoreString(_jsonHasEntries ? ",\n" : "\n");
-        _json.StoreString(RopeBenchmarkJson.Describe(report, _rig));
-        _jsonTailOffset = _json.GetPosition();
-        _json.StoreString("\n]\n");
-        _json.Flush();
-        _jsonHasEntries = true;
+        if (!_json.IsOpen && !OpenJson())
+        {
+            _jsonFailurePath = JsonPath;
+            return;
+        }
+
+        _json.Append(RopeBenchmarkJson.Describe(report, _rig));
     }
 
     /// <summary> Opens <see cref="JsonPath"/> as an empty array, which is what every report of the run is added to. </summary>
     private bool OpenJson()
     {
-        var directory = JsonPath.GetBaseDir();
-
-        if (directory.Length > 0)
-        {
-            DirAccess.MakeDirRecursiveAbsolute(directory);
-        }
-
-        var file = FileAccess.Open(JsonPath, FileAccess.ModeFlags.Write);
-
-        if (file == null)
+        if (!_json.Open(JsonPath))
         {
             GD.PushWarning($"`{Name}` could not open `{JsonPath}` for the report: {FileAccess.GetOpenError()}.");
             return false;
         }
 
-        file.StoreString("[");
-        _json = file;
-        _jsonHasEntries = false;
         _jsonPath = JsonPath;
-        _jsonTailOffset = file.GetPosition();
         return true;
     }
 
-    /// <summary> Closes the array, which is already closed after every report; an empty run still leaves a valid one. </summary>
+    /// <summary> Releases the array file, which is already closed and valid after every report. </summary>
     private void CloseJson()
     {
-        if (_json == null)
-        {
-            return;
-        }
-
-        if (!_jsonHasEntries)
-        {
-            _json.Seek(_jsonTailOffset);
-            _json.StoreString("\n]\n");
-        }
-
         _json.Dispose();
-        _json = null;
     }
 
     #endregion

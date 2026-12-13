@@ -129,7 +129,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
             _rows.AddSection("Output");
             _rows.AddFlag("Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value);
-            _rows.AddFlag("Saving", () => _hud.IsWritingFiles, value => _hud.IsWritingFiles = value);
+            _rows.AddChoice("Output", () => _hud.Output, value => _hud.Output = value);
             _rows.AddString("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
 
             if (_sweep != null)

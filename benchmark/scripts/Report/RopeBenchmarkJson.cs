@@ -6,7 +6,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Report;
 
-/// <summary> Renders one window as one element of the JSON array a sweep, a spreadsheet or a diff of two runs reads. </summary>
+/// <summary> Renders one window, or one completed sweep case, as one element of the JSON array a sweep, a spreadsheet or a diff of two runs reads. </summary>
 public static class RopeBenchmarkJson
 {
     public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig)
@@ -40,15 +40,8 @@ public static class RopeBenchmarkJson
         var json = new JsonObject
         {
             ["schema"] = 1,
-            ["engine"] = new JsonObject
-            {
-                ["version"] = RopeBenchmarkEnvironment.Version,
-                ["os"] = RopeBenchmarkEnvironment.Os,
-                ["cpu"] = RopeBenchmarkEnvironment.Cpu,
-                ["build"] = RopeBenchmarkEnvironment.Build,
-                ["headless"] = RopeBenchmarkEnvironment.IsHeadless
-            },
-            ["rig"] = DescribeRig(report, rig),
+            ["engine"] = DescribeEngine(),
+            ["rig"] = DescribeRig(report.Ropes, report.Particles, rig),
             ["window"] = new JsonObject
             {
                 ["frames"] = report.Frames,
@@ -86,9 +79,45 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
+    /// <summary> Renders one completed sweep case as one element of the array, beside the CSV row that holds the same medians. </summary>
+    public static string DescribeCase(
+        (int Ropes, int Particles, int Reports, double StepUs, double StepP95Us, double FieldMs, double TickP95Ms, long Steps) summary,
+        RopeBenchmarkRig rig)
+    {
+        var json = new JsonObject
+        {
+            ["schema"] = 1,
+            ["engine"] = DescribeEngine(),
+            ["rig"] = DescribeRig(summary.Ropes, summary.Particles, rig),
+            ["case"] = new JsonObject
+            {
+                ["reports"] = summary.Reports,
+                ["step_us"] = Round(summary.StepUs),
+                ["step_p95_us"] = Round(summary.StepP95Us),
+                ["field_ms"] = Round(summary.FieldMs),
+                ["tick_p95_ms"] = Round(summary.TickP95Ms),
+                ["steps"] = summary.Steps
+            }
+        };
+
+        return json.ToJsonString();
+    }
+
     #region Utility
 
-    private static JsonObject DescribeRig(RopeBenchmarkReport report, RopeBenchmarkRig rig)
+    private static JsonObject DescribeEngine()
+    {
+        return new JsonObject
+        {
+            ["version"] = RopeBenchmarkEnvironment.Version,
+            ["os"] = RopeBenchmarkEnvironment.Os,
+            ["cpu"] = RopeBenchmarkEnvironment.Cpu,
+            ["build"] = RopeBenchmarkEnvironment.Build,
+            ["headless"] = RopeBenchmarkEnvironment.IsHeadless
+        };
+    }
+
+    private static JsonObject DescribeRig(int ropes, int particles, RopeBenchmarkRig rig)
     {
         if (rig == null)
         {
@@ -99,8 +128,8 @@ public static class RopeBenchmarkJson
 
         return new JsonObject
         {
-            ["ropes"] = report.Ropes,
-            ["particles"] = report.Particles,
+            ["ropes"] = ropes,
+            ["particles"] = particles,
             ["width"] = Round(snapshot.FieldWidth),
             ["depth"] = Round(snapshot.FieldDepth),
             ["padding"] = Round(snapshot.FieldPadding),

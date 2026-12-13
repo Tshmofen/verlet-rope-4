@@ -5,19 +5,22 @@ using System.Globalization;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Panel;
+using VerletRope4.Benchmark.Report;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
 /// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
-/// as one CSV line under <see cref="HeaderLine"/> to the console and, when the HUD writes files, to <see cref="CsvPath"/>.
+/// as one CSV line under <see cref="HeaderLine"/> to the console and, when the HUD's output is `Sweep`, to <see cref="CsvPath"/>
+/// beside one object a case in <see cref="RopeBenchmarkHud.JsonPath"/>.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
     private const string HeaderLine = "ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
     private const string RowFormat = "{0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
 
+    private readonly RopeBenchmarkJsonFile _json = new();
     private readonly List<RopeBenchmarkReport> _reports = [];
 
     private FileAccess _csv;
@@ -41,7 +44,7 @@ public partial class RopeBenchmarkSweep : Node
     [Export] public bool IsQuittingWhenDone { get; set; } = true;
     /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
-    /// <summary> File a sweep adds its header and case rows to, which is only opened when the HUD writes files. </summary>
+    /// <summary> File a sweep adds its header and case rows to, which is only opened when the HUD's output is `Sweep`; blank leaves it unwritten. </summary>
     [Export] public string CsvPath { get; set; } = "res://.temp/verlet-rope-benchmark-sweep.csv";
 
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
@@ -141,30 +144,60 @@ public partial class RopeBenchmarkSweep : Node
         _hud.IsPrinting = false;
         _hud.Reported += Collect;
 
-        if (_hud.IsWritingFiles)
+        if (_hud.Output == RopeBenchmarkOutput.Sweep)
         {
-            var directory = CsvPath.GetBaseDir();
-
-            if (directory.Length > 0)
-            {
-                DirAccess.MakeDirRecursiveAbsolute(directory);
-            }
-
-            _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
-            if (_csv == null)
-            {
-                GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
-            }
-            else
-            {
-                _csv.StoreString(HeaderLine + "\n");
-            }
+            OpenCsv();
+            OpenJson();
+        }
+        else
+        {
+            GD.PushWarning($"`{Name}` writes its files only when the HUD's `Output` is `Sweep`, "
+                           + $"and it is `{_hud.Output}`, so this sweep writes none.");
         }
 
         IsRunning = true;
         _caseIndex = 0;
         GD.Print(HeaderLine);
         BeginCase();
+    }
+
+    private void OpenCsv()
+    {
+        if (CsvPath.Length == 0)
+        {
+            return;
+        }
+
+        var directory = CsvPath.GetBaseDir();
+
+        if (directory.Length > 0)
+        {
+            DirAccess.MakeDirRecursiveAbsolute(directory);
+        }
+
+        _csv = FileAccess.Open(CsvPath, FileAccess.ModeFlags.Write);
+
+        if (_csv == null)
+        {
+            GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
+            return;
+        }
+
+        _csv.StoreString(HeaderLine + "\n");
+        _csv.Flush();
+    }
+
+    private void OpenJson()
+    {
+        if (_hud.JsonPath.Length == 0)
+        {
+            return;
+        }
+
+        if (!_json.Open(_hud.JsonPath))
+        {
+            GD.PushWarning($"`{Name}` could not open `{_hud.JsonPath}` for the sweep: {FileAccess.GetOpenError()}.");
+        }
     }
 
     private void BeginCase()
@@ -218,7 +251,23 @@ public partial class RopeBenchmarkSweep : Node
         var row = string.Format(CultureInfo.InvariantCulture, RowFormat, CaseRopes, CaseParticles, step, stepP95, field, tickP95, steps);
 
         GD.Print(row);
-        _csv?.StoreString(row + "\n");
+
+        if (_hud.Output != RopeBenchmarkOutput.Sweep)
+        {
+            return;
+        }
+
+        if (_json.IsOpen)
+        {
+            var summary = (CaseRopes, CaseParticles, _reports.Count, step, stepP95, field, tickP95, steps);
+            _json.Append(RopeBenchmarkJson.DescribeCase(summary, _rig));
+        }
+
+        if (_csv != null)
+        {
+            _csv.StoreString(row + "\n");
+            _csv.Flush();
+        }
     }
 
     private void Finish()
@@ -230,6 +279,7 @@ public partial class RopeBenchmarkSweep : Node
         _rig.RopeCount = _savedRopeCount;
         _hud.IsPrinting = _savedIsPrinting;
         _hud.QuitAfterReports = _savedQuitAfterReports;
+        _json.Dispose();
         _csv?.Dispose();
         _csv = null;
         Changed?.Invoke();
