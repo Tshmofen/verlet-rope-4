@@ -703,6 +703,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
         ShowPlaceholder();
     }
 
+    /// <summary> Re-fits the report after a row that sizes it changed, since it otherwise only refits on a resize or a report. </summary>
+    public void RefreshLayout()
+    {
+        Callable.From(ApplyScale).CallDeferred();
+    }
+
     private void ClearWindow()
     {
         _frameSamples.Clear();

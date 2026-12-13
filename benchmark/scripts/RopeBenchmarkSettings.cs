@@ -22,11 +22,19 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private VBoxContainer _window;
     private GridContainer _grid;
     private Button _applyButton;
+    private Button _defaultButton;
+    private Button _rebuildButton;
+    private Button _sweepButton;
+    private Label _sweepStatus;
+    private SpinBox _particlesField;
+    private SpinBox _ropesField;
     private Theme _theme;
     private Viewport _viewport;
     private RopeBenchmarkRig _rig;
     private RopeBenchmarkHud _hud;
     private RopeBenchmarkSweep _sweep;
+    private bool _isStaged;
+    private bool _wasSweeping;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
@@ -57,6 +65,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _viewport.SizeChanged += FitPanel;
         FitPanel();
+
+        _sweep?.Changed += UpdateSweep;
+        UpdateSweep();
     }
 
     public override void _Input(InputEvent @event)
@@ -72,6 +83,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     public override void _ExitTree()
     {
+        _sweep?.Changed -= UpdateSweep;
         if (_panel == null)
         {
             return;
@@ -85,7 +97,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void BuildRows()
     {
         AddSection("Field");
-        AddInt(_rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value);
+        _ropesField = AddInt(_rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value);
         AddFloat(_rig, "Width", nameof(RopeBenchmarkRig.FieldWidth), () => _rig.FieldWidth, value => _rig.FieldWidth = value);
         AddFloat(_rig, "Depth", nameof(RopeBenchmarkRig.FieldDepth), () => _rig.FieldDepth, value => _rig.FieldDepth = value);
         AddFloat(_rig, "Padding", nameof(RopeBenchmarkRig.FieldPadding), () => _rig.FieldPadding, value => _rig.FieldPadding = value);
@@ -93,9 +105,10 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         AddFloat(_rig, "Gap", nameof(RopeBenchmarkRig.AnchorGap), () => _rig.AnchorGap, value => _rig.AnchorGap = value);
 
         AddSection("Rope");
-        AddInt(_rig, "Particles", nameof(RopeBenchmarkRig.SimulationParticles), () => _rig.SimulationParticles, value => _rig.SimulationParticles = value);
+        _particlesField = AddInt(_rig, "Particles", nameof(RopeBenchmarkRig.SimulationParticles), () => _rig.SimulationParticles, value => _rig.SimulationParticles = value);
         AddInt(_rig, "Preprocess", nameof(RopeBenchmarkRig.PreprocessIterations), () => _rig.PreprocessIterations, value => _rig.PreprocessIterations = value);
         AddFloat(_rig, "Length", nameof(RopeBenchmarkRig.RopeLength), () => _rig.RopeLength, value => _rig.RopeLength = value);
+        AddFloat(_rig, "Rope width", nameof(RopeBenchmarkRig.RopeWidth), () => _rig.RopeWidth, value => _rig.RopeWidth = value);
         AddInt(_rig, "Passes", nameof(RopeBenchmarkRig.StiffnessIterations), () => _rig.StiffnessIterations, value => _rig.StiffnessIterations = value);
         AddFloat(_rig, "Stiffness", nameof(RopeBenchmarkRig.Stiffness), () => _rig.Stiffness, value => _rig.Stiffness = value);
         AddFloat(_rig, "Damping", nameof(RopeBenchmarkRig.DampingFactor), () => _rig.DampingFactor, value => _rig.DampingFactor = value);
@@ -111,16 +124,36 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         AddInt(_rig, "Box count", nameof(RopeBenchmarkRig.DynamicBodyCount), () => _rig.DynamicBodyCount, value => _rig.DynamicBodyCount = value);
         AddFloat(_rig, "Box size", nameof(RopeBenchmarkRig.DynamicBodySize), () => _rig.DynamicBodySize, value => _rig.DynamicBodySize = value);
 
-        if (_hud == null)
+        if (_hud != null)
         {
-            return;
+            AddSection("Measure");
+            AddInt(_hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value);
+            AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
+            AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
+            AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
+            AddFloat(_hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds, value => _hud.TargetFrameMilliseconds = value);
+            AddInt(_hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value);
+
+            AddSection("Output");
+            AddFlag("Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value);
+            AddFlag("JSON", () => _hud.IsWritingJson, value => _hud.IsWritingJson = value);
+            AddString("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
         }
 
-        AddSection("Measure");
-        AddInt(_hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value);
-        AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
-        AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
-        AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
+        if (_sweep != null)
+        {
+            AddSection("Sweep");
+            AddCounts("Ropes", nameof(RopeBenchmarkSweep.RopeCounts), () => _sweep.RopeCounts, value => _sweep.RopeCounts = value);
+            AddCounts("Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value);
+            AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
+        }
+
+        if (_hud != null)
+        {
+            AddSection("Display");
+            AddInt(_hud, "Font size", nameof(RopeBenchmarkHud.FontSize), () => _hud.FontSize, value => _hud.FontSize = value);
+            AddInt(_hud, "Ref width", nameof(RopeBenchmarkHud.ReferenceWidth), () => _hud.ReferenceWidth, value => _hud.ReferenceWidth = value);
+        }
     }
 
     private void AddSection(string title)
@@ -145,7 +178,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _grid.AddChild(control);
     }
 
-    private void AddInt(Node source, string label, string property, Func<int> get, Action<int> set)
+    private SpinBox AddInt(Node source, string label, string property, Func<int> get, Action<int> set)
     {
         var spin = CreateNumber(source, label, property, get(), true);
         var initial = get();
@@ -166,6 +199,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _rows.Add((Apply, Restore));
         AddRow(label, spin);
+
+        return spin;
     }
 
     private void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set)
@@ -275,6 +310,100 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         field.Text = field.ButtonPressed ? "On" : "Off";
     }
 
+    private void AddString(string label, string name, Func<string> get, Action<string> set)
+    {
+        var field = CreateText(name, get());
+        var initial = get();
+
+        void Apply()
+        {
+            var text = field.Text.Trim();
+
+            if (text.Length == 0)
+            {
+                GD.PushWarning($"`{label}` was left empty, so it keeps `{get()}`.");
+                field.Text = get();
+
+                return;
+            }
+
+            if (!string.Equals(text, get(), StringComparison.Ordinal))
+            {
+                set(text);
+            }
+        }
+
+        void Restore()
+        {
+            field.Text = initial;
+        }
+
+        field.TextChanged += _ => Stage();
+        _rows.Add((Apply, Restore));
+        AddRow(label, field);
+    }
+
+    private void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set)
+    {
+        var field = CreateText(name, DescribeCounts(get()));
+        var initial = DescribeCounts(get());
+
+        void Apply()
+        {
+            var text = field.Text.Trim();
+
+            if (string.Equals(text, DescribeCounts(get()), StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (text.Length == 0)
+            {
+                GD.PushWarning($"`{label}` was left empty, so it keeps `{DescribeCounts(get())}`.");
+                field.Text = DescribeCounts(get());
+
+                return;
+            }
+
+            if (!TryParseCounts(text, out var counts))
+            {
+                GD.PushWarning($"`{label}` reads `{text}`, which is not a list of positive counts, so it keeps `{DescribeCounts(get())}`.");
+                field.Text = DescribeCounts(get());
+
+                return;
+            }
+
+            set(counts);
+        }
+
+        void Restore()
+        {
+            field.Text = initial;
+        }
+
+        field.TextChanged += _ => Stage();
+        _rows.Add((Apply, Restore));
+        AddRow(label, field);
+    }
+
+    private LineEdit CreateText(string name, string text)
+    {
+        var inputStyle = RopeBenchmarkFormat.CreateInputStyle();
+        var field = new LineEdit
+        {
+            Name = name,
+            Text = text,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+
+        _inputStyles.Add(inputStyle);
+        field.AddThemeStyleboxOverride("normal", inputStyle);
+        field.AddThemeStyleboxOverride("focus", inputStyle);
+        field.AddThemeStyleboxOverride("read_only", inputStyle);
+
+        return field;
+    }
+
     private SpinBox CreateNumber(Node source, string label, string property, double value, bool isRounded)
     {
         var range = ReadRange(source, property, isRounded);
@@ -320,14 +449,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         };
         _applyButton.Pressed += ApplySettings;
 
-        actions.AddChild(CreateAction("Rebuild", () => _rig.Regenerate()));
-        actions.AddChild(CreateAction("Default", RestoreDefaults));
-        actions.AddChild(CreateAction("Sweep", StartSweep));
+        _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
+        _defaultButton = CreateAction("Default", RestoreDefaults);
+        _sweepButton = CreateAction("Sweep", StartSweep);
+        _sweepStatus = RopeBenchmarkFormat.CreateHint(string.Empty);
+        _sweepStatus.ClipText = true;
+
+        actions.AddChild(_rebuildButton);
+        actions.AddChild(_defaultButton);
+        actions.AddChild(_sweepButton);
 
         keys.AddChild(RopeBenchmarkFormat.CreateHint("F1 settings | F2 report"));
         keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
 
         footer.AddChild(new HSeparator());
+        footer.AddChild(_sweepStatus);
         footer.AddChild(_applyButton);
         footer.AddChild(actions);
         footer.AddChild(keys);
@@ -336,7 +472,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void Stage()
     {
-        _applyButton.Disabled = false;
+        _isStaged = true;
+        UpdateActions();
     }
 
     private void ApplySettings()
@@ -346,8 +483,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             row.Apply();
         }
 
-        _applyButton.Disabled = true;
+        _isStaged = false;
+        UpdateActions();
         _hud?.RestartMeasurement();
+        _hud?.RefreshLayout();
+        FitPanel();
+        UpdateSweep();
     }
 
     private void RestoreDefaults()
@@ -370,6 +511,51 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _sweep.StartSweep();
+    }
+
+    private void UpdateSweep()
+    {
+        if (_sweep == null)
+        {
+            return;
+        }
+
+        if (_sweep.IsRunning || _wasSweeping)
+        {
+            // The sweep writes the field's own counts, so the two rows above it follow it until it puts them back.
+            _ropesField.SetValueNoSignal(_rig.RopeCount);
+            _particlesField.SetValueNoSignal(_rig.SimulationParticles);
+        }
+
+        _wasSweeping = _sweep.IsRunning;
+        _sweepStatus.Text = DescribeSweep();
+        UpdateActions();
+    }
+
+    private void UpdateActions()
+    {
+        var isSweeping = _sweep != null && _sweep.IsRunning;
+
+        _applyButton.Disabled = isSweeping || !_isStaged;
+        _rebuildButton.Disabled = isSweeping;
+        _defaultButton.Disabled = isSweeping;
+        _sweepButton.Disabled = isSweeping || (_sweep != null && !_sweep.HasCounts);
+    }
+
+    private string DescribeSweep()
+    {
+        if (_sweep.IsRunning)
+        {
+            return $"Sweep {_sweep.CaseNumber}/{_sweep.TotalCases} | {_sweep.CaseRopes}x{_sweep.CaseParticles} | window "
+                   + $"{_sweep.CaseReports}/{Mathf.Max(1, _sweep.ReportsPerCase)}";
+        }
+
+        if (!_sweep.HasCounts)
+        {
+            return "Sweep needs rope and particle counts";
+        }
+
+        return $"Sweep {DescribeCounts(_sweep.RopeCounts)} x {DescribeCounts(_sweep.ParticleCounts)}";
     }
 
     private static Button CreateAction(string text, Action action, bool isExpanding = true)
@@ -460,6 +646,33 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     #endregion
 
     #region Utility
+
+    private static string DescribeCounts(int[] counts)
+    {
+        return string.Join(", ", counts);
+    }
+
+    private static bool TryParseCounts(string text, out int[] counts)
+    {
+        var values = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parsed = new List<int>(values.Length);
+
+        foreach (var value in values)
+        {
+            if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
+            {
+                counts = [];
+
+                return false;
+            }
+
+            parsed.Add(count);
+        }
+
+        counts = [.. parsed];
+
+        return parsed.Count > 0;
+    }
 
     private static (double Min, double Max, double Step) ReadRange(Node source, string property, bool isRounded)
     {

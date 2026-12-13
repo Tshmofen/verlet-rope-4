@@ -29,8 +29,12 @@ public partial class RopeBenchmarkSweep : Node
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
 
-    [Export] public int[] RopeCounts { get; set; } = [];
-    [Export] public int[] ParticleCounts { get; set; } = [];
+    /// <summary> Rope counts a sweep measures, opened at a small grid so the panel's `Sweep` button measures something
+    /// without the scene being edited first. </summary>
+    [Export] public int[] RopeCounts { get; set; } = [8, 16, 32];
+
+    /// <summary> Particle counts the same sweep measures every rope count with. </summary>
+    [Export] public int[] ParticleCounts { get; set; } = [10, 20];
 
     [Export(PropertyHint.Range, "1,10")] public int ReportsPerCase { get; set; } = 3;
 
@@ -39,6 +43,27 @@ public partial class RopeBenchmarkSweep : Node
 
     /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
+
+    /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
+    public event Action Changed;
+
+    /// <summary> Whether a sweep is running, which holds the panel's rows and actions still while it does. </summary>
+    public bool IsRunning => _isRunning;
+
+    /// <summary> Cases the two lists make, which the panel reports before a sweep starts. </summary>
+    public int TotalCases => RopeCounts.Length * ParticleCounts.Length;
+
+    /// <summary> One-based case the sweep is measuring. </summary>
+    public int CaseNumber => Mathf.Min(_caseIndex + 1, TotalCases);
+
+    public int CaseRopes => _ropeCount;
+
+    public int CaseParticles => _particleCount;
+
+    public int CaseReports => _reports.Count;
+
+    /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
+    public bool HasCounts => IsUsable(RopeCounts) && IsUsable(ParticleCounts);
 
     public override void _Ready()
     {
@@ -95,7 +120,7 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        if (RopeCounts.Length == 0 || ParticleCounts.Length == 0)
+        if (!HasCounts)
         {
             GD.PushWarning($"`{Name}` has no rope or particle count to sweep, so nothing was measured.");
 
@@ -135,7 +160,7 @@ public partial class RopeBenchmarkSweep : Node
 
     private void BeginCase()
     {
-        if (_caseIndex >= RopeCounts.Length * ParticleCounts.Length)
+        if (_caseIndex >= TotalCases)
         {
             Finish();
 
@@ -155,6 +180,8 @@ public partial class RopeBenchmarkSweep : Node
             // Both values already built this field, so no rebuild is queued and the generation waited for never arrives.
             _rig.Regenerate();
         }
+
+        Changed?.Invoke();
     }
 
     private void Collect(RopeBenchmarkReport report)
@@ -165,6 +192,7 @@ public partial class RopeBenchmarkSweep : Node
         }
 
         _reports.Add(report);
+        Changed?.Invoke();
     }
 
     private void PrintCase()
@@ -190,12 +218,18 @@ public partial class RopeBenchmarkSweep : Node
         _rig.RopeCount = _savedRopeCount;
         _hud.IsPrinting = _savedIsPrinting;
         _hud.QuitAfterReports = _savedQuitAfterReports;
+        Changed?.Invoke();
         GD.Print("sweep done");
 
         if (IsQuittingWhenDone && NodeUtility.IsHeadless)
         {
             GetTree().Quit();
         }
+    }
+
+    private static bool IsUsable(int[] counts)
+    {
+        return counts.Length > 0 && counts.All(count => count > 0);
     }
 
     private static double Median(IEnumerable<double> samples)

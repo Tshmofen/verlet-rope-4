@@ -109,13 +109,17 @@ The switch is off by default, costs almost nothing while it is off, and is globa
 
 ### The sweep
 
-The `Sweep` node takes two lists, `RopeCounts` and `ParticleCounts`, and measures every combination of them. The lists are empty by default; set them in the inspector and press **Sweep** in the settings panel. A sweep:
+The `Sweep` node measures every combination of two lists of counts, `RopeCounts` and `ParticleCounts`, which open at `8, 16, 32` and `10, 20`. Both are edited from the panel like every other setting, as a comma-separated list, and the line above the buttons names the grid that will run: `Sweep 8, 16, 32 x 10, 20`. A sweep:
 
 1. rebuilds the field for a combination and turns the per-window printing off,
 2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
  3. prints one CSV-shaped line with the medians of its step, p95, field and tick p95, plus the steps it measured.
 
-The block below is one run with `RopeCounts` `[8, 12]`, `ParticleCounts` `[10]` and `ReportsPerCase` `1`, so every line is a single window:
+That line is also what reports the progress: while a sweep runs it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default` and `Sweep` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with.
+
+`Sweep` stays off while either list is empty, and an entry that is not a positive count, or an empty field, keeps the list that is already there instead of measuring nothing.
+
+The block below is one run with `RopeCounts` `8, 12`, `ParticleCounts` `10` and `ReportsPerCase` `1`, so every line is a single window:
 
 ```text
 sweep ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps
@@ -124,7 +128,7 @@ sweep 12, 10, 47.3, 99.9, 0.57, 0.71, 672
 sweep done
 ```
 
-Every window is also in the JSON file, so a sweep of six cases leaves eighteen lines there with their `rig.ropes` and `rig.particles` to group them by. The sweep restores the field it opened with and keeps running windowed; a headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node, and it quits at the end when `IsQuittingWhenDone` is set.
+Every window is also in the JSON file, so a sweep of six cases leaves eighteen lines there with their `rig.ropes` and `rig.particles` to group them by. A headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node, and it quits at the end when `IsQuittingWhenDone` is set.
 
 ### Controls
 
@@ -135,7 +139,7 @@ Every window is also in the JSON file, so a sweep of six cases leaves eighteen l
 | `Apply`   | Writes the staged rows as one batch and starts the warm-up over.                                                     |
 | `Rebuild` | Rebuilds the field from the values the nodes already carry.                                                          |
 | `Default` | Returns every row to the value it opened at, and rebuilds only if one of them differs.                               |
-| `Sweep`   | Runs the rope/particle sweep described above.                                                                        |
+| `Sweep`   | Runs the rope/particle sweep described above, and is off while a list is empty or a sweep is running.                |
 | `Quit`    | Ends the run.                                                                                                        |
 | `Copy`    | Copies the last report to the clipboard - the report is also printed to the console, so a run can be logged instead. |
 
@@ -190,10 +194,10 @@ A pass that the setup leaves idle reads `n/a` instead of `0.0 us`, e.g. a rope w
 
 ## 4. What Each Setting Changes
 
-The settings panel is built from the benchmark rig exposed properties, so every row below is a property of `RopeBenchmarkRig` or `RopeBenchmarkHud`.
+The settings panel is built from the exposed properties of the four benchmark nodes, so every row below is a property of `RopeBenchmarkRig`, `RopeBenchmarkHud` or `RopeBenchmarkSweep` - the node paths and the two flags a headless run sets (`IsStartingOnReady`, `IsQuittingWhenDone`) are the only exports it leaves out. Nothing about a run needs the inspector.
 
-<img width="440" alt="The Field and Rope sections of the settings panel" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings.png"/>
-<img width="440" alt="The Collision and Measure sections of the settings panel" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings_more.png"/>
+<img width="440" alt="The top of the settings panel, with the Field and Rope rows above the footer" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings.png"/>
+<img width="440" alt="The bottom of the settings panel, with the Measure, Output, Sweep and Display rows" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings_more.png"/>
 
 ### Field
 
@@ -213,6 +217,7 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 | `Particles`  | Particles per rope, one segment less.                                                                               | Everything per step: `Verlet`, `Forces`, `Stiffness`, `Collision`, `Self-collision` and `Mesh rebuild` all grow with it. |
 | `Preprocess` | Steps every rope is pre-processed with when the field is built, so it starts hanging instead of stretched straight. | How long a rebuild takes, not the measured step.                                                                         |
 | `Length`     | Length of the rope laid between the two anchors.                                                                    | The shape: a shorter rope hangs tighter and touches less.                                                                |
+| `Rope width` | Visual width of the rope mesh, which the simulation never reads.                                                    | Nothing - a wider ribbon draws the same particles in the same places.                                                    |
 | `Passes`     | How many times the stiffness solver runs per step.                                                                  | `Stiffness`, and `Constraints` with it.                                                                                  |
 | `Stiffness`  | Share of the correction the stiffness pass applies, where a lower value gives a softer rope.                        | It changes how the rope moves, no affect on costs.                                                                       |
 | `Damping`    | Velocity damping of the whole rope.                                                                                 | `Forces`, where the damping is applied.                                                                                  |
@@ -233,12 +238,37 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 
 ### Measure
 
-| Row         | How it works                                                       | Where it shows                                                                          |
-| ----------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `Warmup`    | Windows discarded before the first report.                         | Nothing - it decides when the first report lands, and applying a change starts it over. |
-| `Frames`    | Frames per window.                                                 | How many samples every mean covers, and how many ticks the window holds.                |
-| `Repeats`   | Windows the `Repeat` row looks back over.                          | `Repeat`, which needs at least two windows to show anything.                            |
-| `Profiling` | Whether the phases are measured at all.                            | `Step`, `Tick`, `Split`, `Off-step` and the tree; `Field` reads "Nothing measured" off. |
+| Row           | How it works                                                                                                  | Where it shows                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `Warmup`      | Windows discarded before the first report.                                                                    | Nothing - it decides when the first report lands, and applying a change starts it over. |
+| `Frames`      | Frames per window.                                                                                            | How many samples every mean covers, and how many ticks the window holds.                |
+| `Repeats`     | Windows the `Repeat` row looks back over.                                                                     | `Repeat`, which needs at least two windows to show anything.                            |
+| `Profiling`   | Whether the phases are measured at all.                                                                       | `Step`, `Tick`, `Split`, `Off-step` and the tree; `Field` reads "Nothing measured" off. |
+| `Target tick` | Tick a report compares the field against, where `0` follows the physics rate instead of a hardcoded `16.67`.  | `Field` and `Off-step` read against it, and the rope count `Limit` turns it into.       |
+| `Quit after`  | Reports after which the scene quits, where `0` keeps it running. A headless run starts at `2` instead of `0`. | Nothing - it decides when the run ends.                                                 |
+
+### Output
+
+| Row         | How it works                                                                                    | Where it shows                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `Printing`  | Whether every report is printed as well as drawn, which is the only way to read a headless run. | The console, beside the report the window draws.                  |
+| `JSON`      | Whether every report is also appended to the JSON file.                                         | The JSON file, one line a window.                                 |
+| `JSON path` | Where that file is written, `user://verlet-rope-benchmark.jsonl` by default.                    | The file a sweep, a spreadsheet or a diff of two runs reads back. |
+
+### Sweep
+
+| Row         | How it works                                                                   | Where it shows                                                  |
+| ----------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `Ropes`     | Rope counts a sweep measures, written as a comma-separated list.               | One `sweep` line a case, and the status line above the buttons. |
+| `Particles` | Particle counts the same sweep measures every rope count with.                 | The same lines, one case a pair of them.                        |
+| `Reports`   | Windows collected for a case, which are the samples its line is the median of. | The `steps` column, and how long a sweep takes.                 |
+
+### Display
+
+| Row         | How it works                                                                   | Where it shows                           |
+| ----------- | ------------------------------------------------------------------------------ | ---------------------------------------- |
+| `Font size` | Font size at `Ref width`, which both windows scale from.                       | Both windows - applying it re-fits them. |
+| `Ref width` | Window width that font size is meant for, so a wider screen draws larger text. | Both windows, the same way.              |
 
 ---
 
