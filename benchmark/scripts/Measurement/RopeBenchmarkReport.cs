@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using VerletRope4.Profiling;
 
-namespace VerletRope4.Benchmark;
+namespace VerletRope4.Benchmark.Measurement;
 
 /// <summary> One measured window, which the report text, the JSON line and a sweep read the same numbers from. </summary>
 public sealed class RopeBenchmarkReport
@@ -12,13 +12,7 @@ public sealed class RopeBenchmarkReport
 
     public double Seconds { get; init; }
 
-    public double FrameMeanMilliseconds { get; init; }
-
-    public double FrameP50Milliseconds { get; init; }
-
-    public double FrameP95Milliseconds { get; init; }
-
-    public double FrameP99Milliseconds { get; init; }
+    public RopeBenchmarkSpread Frame { get; init; }
 
     public double AllocatedBytesPerFrame { get; init; }
 
@@ -26,25 +20,9 @@ public sealed class RopeBenchmarkReport
 
     public long Steps { get; init; }
 
-    public double StepMeanMicroseconds { get; init; }
+    public RopeBenchmarkSpread Step { get; init; }
 
-    public double StepP50Microseconds { get; init; }
-
-    public double StepP95Microseconds { get; init; }
-
-    public double StepP99Microseconds { get; init; }
-
-    public int StepSamples { get; init; }
-
-    public double TickMeanMilliseconds { get; init; }
-
-    public double TickP50Milliseconds { get; init; }
-
-    public double TickP95Milliseconds { get; init; }
-
-    public double TickP99Milliseconds { get; init; }
-
-    public int TickSamples { get; init; }
+    public RopeBenchmarkSpread Tick { get; init; }
 
     public double SimulationMicroseconds { get; init; }
 

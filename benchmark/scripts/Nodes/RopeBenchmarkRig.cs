@@ -1,10 +1,10 @@
 ﻿using Godot;
 using System.Collections.Generic;
 using System.Linq;
+using VerletRope4.Benchmark.Field;
 using VerletRope4.Data;
-using VerletRope4.Physics;
 
-namespace VerletRope4.Benchmark;
+namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
 /// Builds the field of ropes the benchmark scene measures. Every setting rebuilds the field when it is written, so the
@@ -12,8 +12,6 @@ namespace VerletRope4.Benchmark;
 /// </summary>
 public partial class RopeBenchmarkRig : Node3D
 {
-    private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);
-
     private readonly List<Node3D> _field = [];
 
     private int _ropeCount = 24;
@@ -134,9 +132,11 @@ public partial class RopeBenchmarkRig : Node3D
         }
 
         _field.Clear();
-        BuiltRopeCount = 0;
 
-        BuildField();
+        var (nodes, ropes) = RopeBenchmarkFieldBuilder.Build(this);
+
+        _field.AddRange(nodes);
+        BuiltRopeCount = ropes;
         Generation++;
     }
 
@@ -145,94 +145,8 @@ public partial class RopeBenchmarkRig : Node3D
         Regenerate();
     }
 
-    #region Field Building
-
-    private void BuildField()
-    {
-        var grid = RopeBenchmarkField.Measure(RopeCount, FieldWidth, FieldDepth, FieldPadding);
-
-        for (var i = 0; i < RopeCount; i++)
-        {
-            var center = RopeBenchmarkField.Center(i, RopeCount, grid, AnchorHeight);
-            var start = AddFieldNode(new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (AnchorGap * 0.5f)) });
-            var end = AddFieldNode(new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (AnchorGap * 0.5f)) });
-
-            var rope = new VerletRopeSimulated
-            {
-                Name = $"Rope{i}",
-                SimulationParticles = SimulationParticles,
-                PreprocessIterations = PreprocessIterations,
-                RopeLength = RopeLength,
-                RopeWidth = RopeWidth,
-                MeshType = MeshType,
-                StiffnessIterations = StiffnessIterations,
-                Stiffness = Stiffness,
-                DampingFactor = DampingFactor,
-                RenderMode = RenderMode,
-                IsSelfColliding = IsSelfColliding,
-                SelfCollisionRadius = SelfCollisionRadius,
-                RopeCollisionBehavior = CollisionBehavior,
-                RopeCollisionType = CollisionType,
-                MaxDynamicCollisions = MaxDynamicCollisions,
-                SimulationBehavior = RopeSimulationBehavior.Editor,
-                UseVisibleOnScreenNotifier = false,
-                IsDisabledWhenInvisible = false
-            };
-
-            // Both ends anchored, so every run of the scene hangs the same field instead of unfolding each rope from its clump.
-            rope.SetAttachmentPoints(null, start, null, end);
-
-            AddChild(rope);
-            _field.Add(rope);
-            BuiltRopeCount++;
-        }
-
-        BuildDynamicBodies(grid);
-    }
-
-    private void BuildDynamicBodies(RopeBenchmarkField.Grid grid)
-    {
-        if (DynamicBodyCount <= 0)
-        {
-            return;
-        }
-
-        var material = new StandardMaterial3D { AlbedoColor = DynamicBodyColor };
-        var box = new BoxMesh { Size = Vector3.One * DynamicBodySize };
-        var shape = new BoxShape3D { Size = Vector3.One * DynamicBodySize };
-
-        for (var i = 0; i < DynamicBodyCount; i++)
-        {
-            // Laid out in the cells of the ropes, so every box is dropped under a rope;
-            var center = RopeBenchmarkField.Center(i % Mathf.Max(1, RopeCount), RopeCount, grid, AnchorHeight);
-            var body = new RigidBody3D
-            {
-                Name = $"DynamicBody{i}",
-                Position = new Vector3(center.X, DynamicBodySize * 0.5f, center.Z),
-
-                // A sleeping body stops moving, and a rope only collides with what moves through it.
-                CanSleep = false
-            };
-
-            body.AddChild(new MeshInstance3D { Mesh = box, MaterialOverride = material });
-            body.AddChild(new CollisionShape3D { Shape = shape });
-            AddFieldNode(body);
-        }
-    }
-
-    private TNode AddFieldNode<TNode>(TNode node) where TNode : Node3D
-    {
-        AddChild(node);
-        _field.Add(node);
-
-        return node;
-    }
-
-    #endregion
-
     #region Utility
 
-    // ReSharper disable once RedundantAssignment
     private void SetSetting<T>(ref T setting, T value)
     {
         if (EqualityComparer<T>.Default.Equals(setting, value))

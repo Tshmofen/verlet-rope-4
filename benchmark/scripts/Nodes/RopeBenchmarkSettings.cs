@@ -1,0 +1,326 @@
+﻿using Godot;
+using System;
+using VerletRope4.Benchmark.Panel;
+using VerletRope4.Benchmark.Report;
+using VerletRope4.Utility;
+
+namespace VerletRope4.Benchmark.Nodes;
+
+/// <summary> Runtime settings for the rig, the report and the sweep, so a run never needs the inspector. </summary>
+public partial class RopeBenchmarkSettings : CanvasLayer
+{
+    private const int RowColumns = 2;
+
+    private RopeBenchmarkWindow _panel;
+    private RopeBenchmarkRows _rows;
+    private GridContainer _grid;
+    private Button _applyButton;
+    private Button _defaultButton;
+    private Button _rebuildButton;
+    private Button _sweepButton;
+    private Label _sweepStatus;
+    private SpinBox _particlesField;
+    private SpinBox _ropesField;
+    private Viewport _viewport;
+    private RopeBenchmarkRig _rig;
+    private RopeBenchmarkHud _hud;
+    private RopeBenchmarkSweep _sweep;
+    private bool _isStaged;
+    private bool _wasSweeping;
+
+    [Export] public NodePath RigPath { get; set; } = new("../Ropes");
+    [Export] public NodePath HudPath { get; set; } = new("../Hud");
+    [Export] public NodePath SweepPath { get; set; } = new("../Sweep");
+
+    public override void _Ready()
+    {
+        _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
+        _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
+        _sweep = GetNodeOrNull<RopeBenchmarkSweep>(SweepPath);
+
+        if (_rig == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkRig` at `{RigPath}`, so there is nothing to configure.");
+            return;
+        }
+
+        CreatePanel();
+        _rows = new RopeBenchmarkRows(_grid, Stage);
+        BuildRows();
+        CreateActions();
+
+        _viewport = GetViewport();
+
+        if (NodeUtility.IsHeadless)
+        {
+            _panel.Panel.Visible = false;
+        }
+
+        _viewport.SizeChanged += FitPanel;
+        FitPanel();
+
+        _sweep?.Changed += UpdateSweep;
+        UpdateSweep();
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (_panel == null || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F1 })
+        {
+            return;
+        }
+
+        _panel.Toggle();
+        GetViewport().SetInputAsHandled();
+    }
+
+    public override void _ExitTree()
+    {
+        _sweep?.Changed -= UpdateSweep;
+        if (_panel == null)
+        {
+            return;
+        }
+
+        _viewport.SizeChanged -= FitPanel;
+    }
+
+    #region Rows
+
+    private void BuildRows()
+    {
+        _rows.AddSection("Field");
+        _ropesField = _rows.AddInt(_rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value);
+        _rows.AddFloat(_rig, "Width", nameof(RopeBenchmarkRig.FieldWidth), () => _rig.FieldWidth, value => _rig.FieldWidth = value);
+        _rows.AddFloat(_rig, "Depth", nameof(RopeBenchmarkRig.FieldDepth), () => _rig.FieldDepth, value => _rig.FieldDepth = value);
+        _rows.AddFloat(_rig, "Padding", nameof(RopeBenchmarkRig.FieldPadding), () => _rig.FieldPadding, value => _rig.FieldPadding = value);
+        _rows.AddFloat(_rig, "Anchors", nameof(RopeBenchmarkRig.AnchorHeight), () => _rig.AnchorHeight, value => _rig.AnchorHeight = value);
+        _rows.AddFloat(_rig, "Gap", nameof(RopeBenchmarkRig.AnchorGap), () => _rig.AnchorGap, value => _rig.AnchorGap = value);
+
+        _rows.AddSection("Rope");
+        _particlesField = _rows.AddInt(_rig, "Particles", nameof(RopeBenchmarkRig.SimulationParticles), () => _rig.SimulationParticles, value => _rig.SimulationParticles = value);
+        _rows.AddInt(_rig, "Preprocess", nameof(RopeBenchmarkRig.PreprocessIterations), () => _rig.PreprocessIterations, value => _rig.PreprocessIterations = value);
+        _rows.AddFloat(_rig, "Length", nameof(RopeBenchmarkRig.RopeLength), () => _rig.RopeLength, value => _rig.RopeLength = value);
+        _rows.AddFloat(_rig, "Rope width", nameof(RopeBenchmarkRig.RopeWidth), () => _rig.RopeWidth, value => _rig.RopeWidth = value);
+        _rows.AddInt(_rig, "Passes", nameof(RopeBenchmarkRig.StiffnessIterations), () => _rig.StiffnessIterations, value => _rig.StiffnessIterations = value);
+        _rows.AddFloat(_rig, "Stiffness", nameof(RopeBenchmarkRig.Stiffness), () => _rig.Stiffness, value => _rig.Stiffness = value);
+        _rows.AddFloat(_rig, "Damping", nameof(RopeBenchmarkRig.DampingFactor), () => _rig.DampingFactor, value => _rig.DampingFactor = value);
+        _rows.AddChoice("Mesh", () => _rig.MeshType, value => _rig.MeshType = value);
+        _rows.AddChoice("Render", () => _rig.RenderMode, value => _rig.RenderMode = value);
+
+        _rows.AddSection("Collision");
+        _rows.AddFlag("Self collide", () => _rig.IsSelfColliding, value => _rig.IsSelfColliding = value);
+        _rows.AddFloat(_rig, "Radius", nameof(RopeBenchmarkRig.SelfCollisionRadius), () => _rig.SelfCollisionRadius, value => _rig.SelfCollisionRadius = value);
+        _rows.AddChoice("Collision", () => _rig.CollisionBehavior, value => _rig.CollisionBehavior = value);
+        _rows.AddChoice("Type", () => _rig.CollisionType, value => _rig.CollisionType = value);
+        _rows.AddInt(_rig, "Max hits", nameof(RopeBenchmarkRig.MaxDynamicCollisions), () => _rig.MaxDynamicCollisions, value => _rig.MaxDynamicCollisions = value);
+        _rows.AddInt(_rig, "Box count", nameof(RopeBenchmarkRig.DynamicBodyCount), () => _rig.DynamicBodyCount, value => _rig.DynamicBodyCount = value);
+        _rows.AddFloat(_rig, "Box size", nameof(RopeBenchmarkRig.DynamicBodySize), () => _rig.DynamicBodySize, value => _rig.DynamicBodySize = value);
+
+        if (_hud != null)
+        {
+            _rows.AddSection("Measure");
+            _rows.AddInt(_hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value);
+            _rows.AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
+            _rows.AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
+            _rows.AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
+            _rows.AddFloat(_hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds, value => _hud.TargetFrameMilliseconds = value);
+            _rows.AddInt(_hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value);
+
+            _rows.AddSection("Output");
+            _rows.AddFlag("Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value);
+            _rows.AddFlag("JSON", () => _hud.IsWritingJson, value => _hud.IsWritingJson = value);
+            _rows.AddString("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
+        }
+
+        if (_sweep != null)
+        {
+            _rows.AddSection("Sweep");
+            _rows.AddCounts("Ropes", nameof(RopeBenchmarkSweep.RopeCounts), () => _sweep.RopeCounts, value => _sweep.RopeCounts = value);
+            _rows.AddCounts("Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value);
+            _rows.AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
+        }
+
+        if (_hud != null)
+        {
+            _rows.AddSection("Display");
+            _rows.AddInt(_hud, "Font size", nameof(RopeBenchmarkHud.FontSize), () => _hud.FontSize, value => _hud.FontSize = value);
+            _rows.AddInt(_hud, "Ref width", nameof(RopeBenchmarkHud.ReferenceWidth), () => _hud.ReferenceWidth, value => _hud.ReferenceWidth = value);
+        }
+    }
+
+    #endregion
+
+    #region Actions
+
+    private void CreateActions()
+    {
+        var footer = new VBoxContainer { Name = "Footer" };
+        var actions = new HBoxContainer { Name = "Actions" };
+        var keys = new HBoxContainer { Name = "Keys" };
+
+        _applyButton = new Button
+        {
+            Name = "Apply",
+            Text = "Apply",
+            Disabled = true,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        _applyButton.Pressed += ApplySettings;
+
+        _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
+        _defaultButton = CreateAction("Default", RestoreDefaults);
+        _sweepButton = CreateAction("Sweep", StartSweep);
+        _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
+        _sweepStatus.ClipText = true;
+
+        actions.AddChild(_rebuildButton);
+        actions.AddChild(_defaultButton);
+        actions.AddChild(_sweepButton);
+
+        keys.AddChild(RopeBenchmarkTheme.CreateHint("F1 settings | F2 report"));
+        keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
+
+        footer.AddChild(new HSeparator());
+        footer.AddChild(_sweepStatus);
+        footer.AddChild(_applyButton);
+        footer.AddChild(actions);
+        footer.AddChild(keys);
+        _panel.Box.AddChild(footer);
+    }
+
+    private void Stage()
+    {
+        _isStaged = true;
+        UpdateActions();
+    }
+
+    private void ApplySettings()
+    {
+        _rows.Apply();
+        _isStaged = false;
+        UpdateActions();
+        _hud?.RestartMeasurement();
+        _hud?.RefreshLayout();
+        FitPanel();
+        UpdateSweep();
+    }
+
+    private void RestoreDefaults()
+    {
+        _rows.Restore();
+        ApplySettings();
+    }
+
+    private void StartSweep()
+    {
+        if (_sweep == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkSweep` at `{SweepPath}`, so there is nothing to sweep.");
+
+            return;
+        }
+
+        _sweep.StartSweep();
+    }
+
+    private void UpdateSweep()
+    {
+        if (_sweep == null)
+        {
+            return;
+        }
+
+        if (_sweep.IsRunning || _wasSweeping)
+        {
+            // The sweep writes the field's own counts, so the two rows above it follow it until it puts them back.
+            _ropesField.SetValueNoSignal(_rig.RopeCount);
+            _particlesField.SetValueNoSignal(_rig.SimulationParticles);
+        }
+
+        _wasSweeping = _sweep.IsRunning;
+        _sweepStatus.Text = DescribeSweep();
+        UpdateActions();
+    }
+
+    private void UpdateActions()
+    {
+        var isSweeping = _sweep != null && _sweep.IsRunning;
+
+        _applyButton.Disabled = isSweeping || !_isStaged;
+        _rebuildButton.Disabled = isSweeping;
+        _defaultButton.Disabled = isSweeping;
+        _sweepButton.Disabled = isSweeping || (_sweep != null && !_sweep.HasCounts);
+    }
+
+    private string DescribeSweep()
+    {
+        if (_sweep.IsRunning)
+        {
+            return $"Sweep {_sweep.CaseNumber}/{_sweep.TotalCases} | {_sweep.CaseRopes}x{_sweep.CaseParticles} | window "
+                   + $"{_sweep.CaseReports}/{Mathf.Max(1, _sweep.ReportsPerCase)}";
+        }
+
+        if (!_sweep.HasCounts)
+        {
+            return "Sweep needs rope and particle counts";
+        }
+
+        return $"Sweep {RopeBenchmarkCounts.Describe(_sweep.RopeCounts)} x {RopeBenchmarkCounts.Describe(_sweep.ParticleCounts)}";
+    }
+
+    private static Button CreateAction(string text, Action action, bool isExpanding = true)
+    {
+        var button = new Button { Name = text, Text = text };
+
+        if (isExpanding)
+        {
+            button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        }
+
+        button.Pressed += action;
+
+        return button;
+    }
+
+    #endregion
+
+    #region Panel
+
+    private void CreatePanel()
+    {
+        var scroll = new ScrollContainer
+        {
+            Name = "Scroll",
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill
+        };
+
+        _panel = new RopeBenchmarkWindow("Panel", "Settings");
+        _grid = new GridContainer { Name = "Rows", Columns = RowColumns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+
+        scroll.AddChild(_grid);
+        _panel.Box.AddChild(scroll);
+        _panel.Panel.MinimumSizeChanged += _panel.Panel.ResetSize;
+        AddChild(_panel.Panel);
+    }
+
+    private void FitPanel()
+    {
+        var viewportSize = _viewport.GetVisibleRect().Size;
+        var (fontSize, margin, padding, left, settingsWidth) = RopeBenchmarkTheme.FitSettings(
+            _hud?.FontSize ?? RopeBenchmarkTheme.DefaultFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
+        );
+
+        _panel.Theme.DefaultFontSize = fontSize;
+        _panel.Style.SetContentMarginAll(padding);
+        _panel.Panel.CustomMinimumSize = new Vector2(settingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, margin));
+        _panel.Place(left, margin);
+        _grid.AddThemeConstantOverride("h_separation", padding);
+        _grid.AddThemeConstantOverride("v_separation", RopeBenchmarkTheme.RowGap(padding));
+        _rows.Fit(fontSize, padding);
+    }
+
+    #endregion
+}

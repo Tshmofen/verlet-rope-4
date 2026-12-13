@@ -3,14 +3,21 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using VerletRope4.Benchmark.Measurement;
+using VerletRope4.Benchmark.Panel;
 using VerletRope4.Utility;
 
-namespace VerletRope4.Benchmark;
+namespace VerletRope4.Benchmark.Nodes;
 
-/// <summary> Measures every rope count against every particle count and prints one line per case, the median of the
-/// reports it collected for that field. </summary>
+/// <summary>
+/// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
+/// as one CSV line under <see cref="HeaderLine"/>.
+/// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
+    private const string HeaderLine = "sweep ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps";
+    private const string RowFormat = "sweep {0}, {1}, {2:F1}, {3:F1}, {4:F2}, {5:F2}, {6}";
+
     private readonly List<RopeBenchmarkReport> _reports = [];
 
     private RopeBenchmarkRig _rig;
@@ -29,11 +36,9 @@ public partial class RopeBenchmarkSweep : Node
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
 
-    /// <summary> Rope counts a sweep measures, opened at a small grid so the panel's `Sweep` button measures something
-    /// without the scene being edited first. </summary>
+    /// <summary> Rope counts a sweep measures. Opened at a small grid, so the panel's `Sweep` button measures something. </summary>
     [Export] public int[] RopeCounts { get; set; } = [8, 16, 32];
 
-    /// <summary> Particle counts the same sweep measures every rope count with. </summary>
     [Export] public int[] ParticleCounts { get; set; } = [10, 20];
 
     [Export(PropertyHint.Range, "1,10")] public int ReportsPerCase { get; set; } = 3;
@@ -47,13 +52,11 @@ public partial class RopeBenchmarkSweep : Node
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
     public event Action Changed;
 
-    /// <summary> Whether a sweep is running, which holds the panel's rows and actions still while it does. </summary>
     public bool IsRunning => _isRunning;
 
-    /// <summary> Cases the two lists make, which the panel reports before a sweep starts. </summary>
     public int TotalCases => RopeCounts.Length * ParticleCounts.Length;
 
-    /// <summary> One-based case the sweep is measuring. </summary>
+    /// <summary> One-based case the sweep is measuring, which stays on the last one once a sweep ends. </summary>
     public int CaseNumber => Mathf.Min(_caseIndex + 1, TotalCases);
 
     public int CaseRopes => _ropeCount;
@@ -63,7 +66,7 @@ public partial class RopeBenchmarkSweep : Node
     public int CaseReports => _reports.Count;
 
     /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
-    public bool HasCounts => IsUsable(RopeCounts) && IsUsable(ParticleCounts);
+    public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts) && RopeBenchmarkCounts.IsUsable(ParticleCounts);
 
     public override void _Ready()
     {
@@ -154,7 +157,7 @@ public partial class RopeBenchmarkSweep : Node
 
         _isRunning = true;
         _caseIndex = 0;
-        GD.Print("sweep ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps");
+        GD.Print(HeaderLine);
         BeginCase();
     }
 
@@ -167,8 +170,7 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        _ropeCount = RopeCounts[_caseIndex % RopeCounts.Length];
-        _particleCount = ParticleCounts[_caseIndex / RopeCounts.Length];
+        (_ropeCount, _particleCount) = CaseAt(_caseIndex);
         _reports.Clear();
         _isCollecting = false;
         _rig.SimulationParticles = _particleCount;
@@ -184,6 +186,12 @@ public partial class RopeBenchmarkSweep : Node
         Changed?.Invoke();
     }
 
+    /// <summary> The case a sweep index names, which walks the particle counts once per rope count. </summary>
+    private (int Ropes, int Particles) CaseAt(int index)
+    {
+        return (RopeCounts[index % RopeCounts.Length], ParticleCounts[index / RopeCounts.Length]);
+    }
+
     private void Collect(RopeBenchmarkReport report)
     {
         if (!_isCollecting || _reports.Count >= ReportsPerCase)
@@ -197,16 +205,13 @@ public partial class RopeBenchmarkSweep : Node
 
     private void PrintCase()
     {
-        var step = Median(_reports.Select(report => report.StepMeanMicroseconds));
-        var stepP95 = Median(_reports.Select(report => report.StepP95Microseconds));
-        var field = Median(_reports.Select(report => report.FieldMillisecondsPerTick));
-        var tickP95 = Median(_reports.Select(report => report.TickP95Milliseconds));
+        var step = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Step.Mean));
+        var stepP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Step.P95));
+        var field = RopeBenchmarkStatistics.Median(_reports.Select(report => report.FieldMillisecondsPerTick));
+        var tickP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Tick.P95));
         var steps = _reports.Sum(report => report.Steps);
 
-        GD.Print(string.Create(
-            CultureInfo.InvariantCulture,
-            $"sweep {_ropeCount}, {_particleCount}, {step:F1}, {stepP95:F1}, {field:F2}, {tickP95:F2}, {steps}"
-        ));
+        GD.Print(string.Format(CultureInfo.InvariantCulture, RowFormat, _ropeCount, _particleCount, step, stepP95, field, tickP95, steps));
     }
 
     private void Finish()
@@ -225,24 +230,5 @@ public partial class RopeBenchmarkSweep : Node
         {
             GetTree().Quit();
         }
-    }
-
-    private static bool IsUsable(int[] counts)
-    {
-        return counts.Length > 0 && counts.All(count => count > 0);
-    }
-
-    private static double Median(IEnumerable<double> samples)
-    {
-        var sorted = samples.Order().ToArray();
-
-        if (sorted.Length == 0)
-        {
-            return 0.0;
-        }
-
-        var middle = sorted.Length / 2;
-
-        return sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
     }
 }

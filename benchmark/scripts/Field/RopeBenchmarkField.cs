@@ -1,6 +1,6 @@
 ﻿using Godot;
 
-namespace VerletRope4.Benchmark;
+namespace VerletRope4.Benchmark.Field;
 
 /// <summary> The rectangle a benchmark field is spread over, divided into the cells its ropes are anchored in. </summary>
 public static class RopeBenchmarkField

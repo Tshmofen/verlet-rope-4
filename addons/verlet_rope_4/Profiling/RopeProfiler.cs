@@ -19,19 +19,14 @@ public static class RopeProfiler
     public const int TickCapacity = 4096;
 
     private static readonly RopePhase[] Phases = Enum.GetValues<RopePhase>();
-    private static readonly Dictionary<RopePhase, long> ElapsedTicks = new(Phases.Length);
-    private static readonly Dictionary<RopePhase, long> OutsideElapsedTicks = new(Phases.Length);
-    private static readonly Dictionary<RopePhase, long> OutsideScopes = new(Phases.Length);
-    private static readonly long[] StepTicks = new long[StepCapacity];
-    private static readonly long[] TickTicks = new long[TickCapacity];
+    private static readonly Dictionary<RopePhase, PhaseTotals> Totals = new(Phases.Length);
+    private static readonly Ring StepRing = new(StepCapacity);
+    private static readonly Ring TickRing = new(TickCapacity);
     private static readonly double MicrosecondsPerTick = 1_000_000.0 / Stopwatch.Frequency;
 
-    private static long _steps;
-    private static int _sampleIndex;
-    private static long _ticks;
-    private static int _tickSampleIndex;
-    private static long _tickFrame = -1;
+    private static long _offStepScopes;
     private static long _tickElapsed;
+    private static long _tickFrame = -1;
     private static int _openSteps;
     private static bool _isEnabled;
 
@@ -76,7 +71,7 @@ public static class RopeProfiler
     /// </summary>
     public static RopeProfile TakeSnapshot()
     {
-        if (!_isEnabled || (_steps == 0 && OutsideScopes.Count == 0))
+        if (!_isEnabled || (StepRing.Count == 0 && _offStepScopes == 0))
         {
             Reset();
             return RopeProfile.Empty;
@@ -84,21 +79,16 @@ public static class RopeProfiler
 
         StoreOpenTick();
 
-        var microsecondsPerStep = new Dictionary<RopePhase, double>(Phases.Length);
-
-        foreach (var phase in Phases)
-        {
-            microsecondsPerStep[phase] = _steps > 0 ? ElapsedTicks.GetValueOrDefault(phase) * MicrosecondsPerTick / _steps : 0.0;
-        }
+        var steps = StepRing.Count;
 
         var profile = new RopeProfile(
-            _steps,
-            microsecondsPerStep,
-            ToMicroseconds(StepTicks, (int)Math.Min(_steps, StepCapacity)),
-            ToMicroseconds(TickTicks, (int)Math.Min(_ticks, TickCapacity)),
-            _ticks,
-            OutsideMicroseconds(),
-            OutsideScopeCounts()
+            steps,
+            Project(totals => steps > 0 ? totals.InStepTicks * MicrosecondsPerTick / steps : 0.0),
+            StepRing.ToMicroseconds(MicrosecondsPerTick),
+            TickRing.ToMicroseconds(MicrosecondsPerTick),
+            TickRing.Count,
+            Project(totals => totals.OffStepTicks * MicrosecondsPerTick),
+            Project(totals => totals.OffStepScopes)
         );
 
         Reset();
@@ -118,47 +108,39 @@ public static class RopeProfiler
 
         if (phase is RopePhase.DrawOutsideStep)
         {
-            OutsideElapsedTicks[phase] = OutsideElapsedTicks.GetValueOrDefault(phase) + elapsed;
-            OutsideScopes[phase] = OutsideScopes.GetValueOrDefault(phase) + 1;
-
+            AddOffStep(phase, elapsed);
             return;
         }
 
-        ElapsedTicks[phase] = ElapsedTicks.GetValueOrDefault(phase) + elapsed;
+        var totals = Totals.GetValueOrDefault(phase);
+        totals.InStepTicks += elapsed;
+        Totals[phase] = totals;
 
-        if (phase is not RopePhase.Total)
+        if (phase is RopePhase.Total)
         {
-            return;
+            CloseStep(elapsed, tick);
         }
-
-        _openSteps = Math.Max(0, _openSteps - 1);
-        _steps++;
-        StepTicks[_sampleIndex] = elapsed;
-        _sampleIndex = (_sampleIndex + 1) % StepCapacity;
-
-        if (tick != _tickFrame)
-        {
-            StoreOpenTick();
-            _tickFrame = tick;
-            _tickElapsed = 0;
-        }
-
-        _tickElapsed += elapsed;
     }
 
     /// <summary> Drops whatever was accumulated and not yet taken. </summary>
     internal static void Reset()
     {
-        ElapsedTicks.Clear();
-        OutsideElapsedTicks.Clear();
-        OutsideScopes.Clear();
-        _steps = 0;
-        _sampleIndex = 0;
-        _ticks = 0;
-        _tickSampleIndex = 0;
-        _tickFrame = -1;
+        Totals.Clear();
+        StepRing.Clear();
+        TickRing.Clear();
+        _offStepScopes = 0;
         _tickElapsed = 0;
+        _tickFrame = -1;
         _openSteps = 0;
+    }
+
+    private static void AddOffStep(RopePhase phase, long elapsed)
+    {
+        var totals = Totals.GetValueOrDefault(phase);
+        totals.OffStepTicks += elapsed;
+        totals.OffStepScopes++;
+        Totals[phase] = totals;
+        _offStepScopes++;
     }
 
     /// <summary>
@@ -172,44 +154,78 @@ public static class RopeProfiler
             return;
         }
 
-        TickTicks[_tickSampleIndex] = _tickElapsed;
-        _tickSampleIndex = (_tickSampleIndex + 1) % TickCapacity;
-        _ticks++;
+        TickRing.Add(_tickElapsed);
+        _tickElapsed = 0;
     }
 
-    private static double[] ToMicroseconds(long[] ticks, int count)
+    private static void CloseStep(long elapsed, long tick)
     {
-        var microseconds = new double[count];
+        _openSteps = Math.Max(0, _openSteps - 1);
+        StepRing.Add(elapsed);
 
-        for (var i = 0; i < count; i++)
+        if (tick != _tickFrame)
         {
-            microseconds[i] = ticks[i] * MicrosecondsPerTick;
+            StoreOpenTick();
+            _tickFrame = tick;
         }
 
-        return microseconds;
+        _tickElapsed += elapsed;
     }
 
-    private static Dictionary<RopePhase, double> OutsideMicroseconds()
+    private static Dictionary<RopePhase, T> Project<T>(Func<PhaseTotals, T> select)
     {
-        var microseconds = new Dictionary<RopePhase, double>(Phases.Length);
+        var projected = new Dictionary<RopePhase, T>(Phases.Length);
 
         foreach (var phase in Phases)
         {
-            microseconds[phase] = OutsideElapsedTicks.GetValueOrDefault(phase) * MicrosecondsPerTick;
+            projected[phase] = select(Totals.GetValueOrDefault(phase));
         }
 
-        return microseconds;
+        return projected;
     }
 
-    private static Dictionary<RopePhase, long> OutsideScopeCounts()
+    /// <summary> What one phase accumulated: time inside a step, and time and scope count outside one. </summary>
+    private struct PhaseTotals
     {
-        var scopes = new Dictionary<RopePhase, long>(Phases.Length);
+        public long InStepTicks { get; set; }
 
-        foreach (var phase in Phases)
+        public long OffStepTicks { get; set; }
+
+        public long OffStepScopes { get; set; }
+    }
+
+    /// <summary> The last <c>capacity</c> samples, in arrival order until the ring wraps. </summary>
+    private sealed class Ring(int capacity)
+    {
+        private readonly long[] _slots = new long[capacity];
+        private int _index;
+
+        public long Count { get; private set; }
+
+        public void Add(long sample)
         {
-            scopes[phase] = OutsideScopes.GetValueOrDefault(phase);
+            _slots[_index] = sample;
+            _index = (_index + 1) % _slots.Length;
+            Count++;
         }
 
-        return scopes;
+        public double[] ToMicroseconds(double microsecondsPerTick)
+        {
+            var count = (int)Math.Min(Count, _slots.Length);
+            var microseconds = new double[count];
+
+            for (var i = 0; i < count; i++)
+            {
+                microseconds[i] = _slots[i] * microsecondsPerTick;
+            }
+
+            return microseconds;
+        }
+
+        public void Clear()
+        {
+            _index = 0;
+            Count = 0;
+        }
     }
 }

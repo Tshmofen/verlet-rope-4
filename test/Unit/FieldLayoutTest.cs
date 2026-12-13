@@ -1,7 +1,7 @@
 ﻿using GdUnit4;
 using Godot;
 using System.Collections.Generic;
-using VerletRope4.Benchmark;
+using VerletRope4.Benchmark.Field;
 using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;

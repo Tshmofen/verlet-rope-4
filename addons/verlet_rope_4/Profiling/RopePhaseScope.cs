@@ -15,7 +15,6 @@ public readonly ref struct RopePhaseScope
         _startedAt = isMeasuring ? Stopwatch.GetTimestamp() : 0;
     }
 
-    /// <summary> Adds the elapsed time of this scope to its phase. </summary>
     public void Dispose()
     {
         if (_isMeasuring)

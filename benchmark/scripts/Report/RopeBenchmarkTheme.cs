@@ -1,0 +1,190 @@
+﻿using Godot;
+
+namespace VerletRope4.Benchmark.Report;
+
+/// <summary>
+/// Font, colours, styles and the metrics both windows are laid out with, so their tops, bottoms and text sizes stay in step
+/// whatever the viewport is resized to.
+/// </summary>
+public static class RopeBenchmarkTheme
+{
+    public const int DefaultFontSize = 20;
+    public const int Margin = 16;
+
+    public const string CountColor = "#8ce99a";
+    public const string EnumColor = "#ffa9c9";
+    public const string HeaderColor = "#7d8792";
+    public const string IdleColor = "#78828c";
+    public const string NoteColor = "#a9b2bb";
+    public const string ShareColor = "#ffc861";
+    public const string TitleColor = "#c4b0ff";
+    public const string ValueColor = "#7cd0ff";
+
+    // Column budgets
+    private const int ReportColumns = 90;
+    private const int SettingsColumns = 38;
+    private const int SettingsLabelColumns = 12;
+
+    // The scroll container draws the vertical scrollbar beside its child, so the settings budget carries that width as well;
+    // without it the panel's own minimum wins the layout with a width the pair of windows knows nothing about.
+    private const int ScrollBarWidth = 8;
+
+    private const int PaddingPerMargin = 2;
+    private const int MinFontSize = 10;
+    private const float MaxScale = 3.0f;
+
+    private static readonly SystemFont ConsoleFont = new() { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] };
+    private static readonly Color PanelBackground = new(0.0f, 0.0f, 0.0f, 0.75f);
+    private static readonly Color InputBackground = new(0.0f, 0.0f, 0.0f, 0.35f);
+
+    #region Window
+
+    public static StyleBoxFlat CreatePanelStyle()
+    {
+        return new StyleBoxFlat { BgColor = PanelBackground };
+    }
+
+    public static Theme CreateTheme(int fontSize)
+    {
+        return new Theme { DefaultFont = ConsoleFont, DefaultFontSize = fontSize };
+    }
+
+    public static RichTextLabel CreateLabel()
+    {
+        var label = new RichTextLabel
+        {
+            Name = "Text",
+            BbcodeEnabled = true,
+            FitContent = false,
+            ScrollActive = false,
+            AutowrapMode = TextServer.AutowrapMode.Off,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+
+        label.AddThemeFontOverride("normal_font", ConsoleFont);
+        label.AddThemeColorOverride("default_color", Colors.White);
+
+        return label;
+    }
+
+    public static Label CreateCaption(string text)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeColorOverride("font_color", new Color(HeaderColor));
+
+        return label;
+    }
+
+    public static Label CreateSectionTitle(string text)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeColorOverride("font_color", new Color(TitleColor));
+
+        return label;
+    }
+
+    public static Label CreateHint(string text)
+    {
+        var label = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        label.AddThemeColorOverride("font_color", new Color(NoteColor));
+
+        return label;
+    }
+
+    public static StyleBoxFlat CreateInputStyle()
+    {
+        return new StyleBoxFlat { BgColor = InputBackground };
+    }
+
+    #endregion
+
+    #region Layout
+
+    public static int ScaleFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        return Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
+    }
+
+    public static (int FontSize, int Margin, int Padding) MeasureWindow(int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
+        var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)Mathf.Max(1, fontSize));
+
+        return (scaledFontSize, margin, margin / PaddingPerMargin);
+    }
+
+    public static float WindowHeight(Vector2 viewportSize, int margin)
+    {
+        return Mathf.Max(0.0f, viewportSize.Y - (2 * margin));
+    }
+
+    public static float SettingsWidth(int fontSize, int padding)
+    {
+        return TextWidth(SettingsColumns, fontSize) + (2 * padding) + ScrollBarWidth;
+    }
+
+    public static float ReportWidth(int fontSize, int padding)
+    {
+        return TextWidth(ReportColumns, fontSize) + (2 * padding);
+    }
+
+    public static (float Settings, float Report) WindowLefts(float settingsWidth, float reportWidth, int margin, Vector2 viewportSize)
+    {
+        var left = Mathf.Max(margin, Mathf.Round((viewportSize.X - (settingsWidth + margin + reportWidth)) * 0.5f));
+
+        return (left, left + settingsWidth + margin);
+    }
+
+    public static float RowLabelWidth(int fontSize)
+    {
+        return TextWidth(SettingsLabelColumns, fontSize);
+    }
+
+    public static float ControlHeight(int fontSize, int padding)
+    {
+        return ConsoleFont.GetHeight(fontSize) + (2 * padding);
+    }
+
+    /// <summary> Gap between a row of a window and the one under it, which is the padding halved but never zero. </summary>
+    public static int RowGap(int padding)
+    {
+        return Mathf.Max(1, padding / 2);
+    }
+
+    /// <summary>
+    /// Sizes the report text and places the pair of windows. The label is measured against the box less the footer row the
+    /// copy button draws in, so the footer cannot push the text past the height the two windows share.
+    /// </summary>
+    public static (int FontSize, int Margin, int Padding, float Left) FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
+        var footerHeight = ControlHeight(scaledFontSize, padding) + RowGap(padding);
+        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding) - footerHeight);
+
+        label.AddThemeFontSizeOverride("normal_font_size", scaledFontSize);
+        label.CustomMinimumSize = new Vector2(TextWidth(ReportColumns, scaledFontSize), innerHeight);
+        label.ScrollActive = label.GetContentHeight() > innerHeight;
+        style.SetContentMarginAll(padding);
+
+        var (_, left) = WindowLefts(SettingsWidth(scaledFontSize, padding), ReportWidth(scaledFontSize, padding), margin, viewportSize);
+
+        return (scaledFontSize, margin, padding, left);
+    }
+
+    /// <summary> Sizes the settings panel against the report it sits beside, and returns where the pair starts. </summary>
+    public static (int FontSize, int Margin, int Padding, float Left, float Width) FitSettings(int fontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
+        var settingsWidth = SettingsWidth(scaledFontSize, padding);
+        var (left, _) = WindowLefts(settingsWidth, ReportWidth(scaledFontSize, padding), margin, viewportSize);
+
+        return (scaledFontSize, margin, padding, left, settingsWidth);
+    }
+
+    private static float TextWidth(int columns, int fontSize)
+    {
+        return ConsoleFont.GetStringSize(new string('0', Mathf.Max(1, columns)), HorizontalAlignment.Left, -1, fontSize).X;
+    }
+
+    #endregion
+}

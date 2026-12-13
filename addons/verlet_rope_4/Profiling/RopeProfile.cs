@@ -8,7 +8,15 @@ namespace VerletRope4.Profiling;
 /// </summary>
 public readonly struct RopeProfile
 {
-    public static RopeProfile Empty { get; } = new(0, [], [], [], 0, [], []);
+    public static RopeProfile Empty { get; } = new(
+        steps: 0,
+        microsecondsPerStep: [],
+        stepMicroseconds: [],
+        tickMicroseconds: [],
+        ticks: 0,
+        microsecondsOutsideStep: [],
+        outsideScopes: []
+    );
 
     private readonly Dictionary<RopePhase, double> _microsecondsPerStep;
     private readonly Dictionary<RopePhase, double> _microsecondsOutsideStep;
@@ -60,7 +68,6 @@ public readonly struct RopeProfile
     /// </summary>
     public int SpreadSteps => StepMicroseconds.Length;
 
-    /// <summary> Returns the microseconds the phase takes per step, which is a mean over <see cref="Steps"/>. </summary>
     public double GetMicroseconds(RopePhase phase)
     {
         return _microsecondsPerStep.GetValueOrDefault(phase);
