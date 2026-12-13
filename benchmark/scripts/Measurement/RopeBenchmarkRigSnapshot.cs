@@ -3,45 +3,27 @@ using VerletRope4.Data;
 
 namespace VerletRope4.Benchmark.Measurement;
 
-/// <summary> The rig configuration a window was measured with, read once for the rows and the JSON line of its report. </summary>
+/// <summary> The rig configuration a window was measured with. </summary>
 public readonly struct RopeBenchmarkRigSnapshot
 {
     public float FieldWidth { get; init; }
-
     public float FieldDepth { get; init; }
-
     public float FieldPadding { get; init; }
-
     public float AnchorHeight { get; init; }
-
     public float AnchorGap { get; init; }
-
     public RopeMeshType Mesh { get; init; }
-
     public RopeRenderMode Render { get; init; }
-
     public RopeCollisionBehavior Collision { get; init; }
-
     public RopeCollisionType CollisionType { get; init; }
-
     public bool IsSelfColliding { get; init; }
-
     public float SelfCollisionRadius { get; init; }
-
     public float Stiffness { get; init; }
-
     public int StiffnessIterations { get; init; }
-
     public float DampingFactor { get; init; }
-
     public int Preprocess { get; init; }
-
     public float Length { get; init; }
-
     public float BoxSize { get; init; }
-
     public int DynamicBodies { get; init; }
-
     public int MaxDynamicCollisions { get; init; }
 
     public static RopeBenchmarkRigSnapshot Capture(RopeBenchmarkRig rig)

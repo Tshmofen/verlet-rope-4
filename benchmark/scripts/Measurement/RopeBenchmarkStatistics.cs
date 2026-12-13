@@ -14,29 +14,28 @@ public static class RopeBenchmarkStatistics
     public static double Median(IEnumerable<double> samples)
     {
         var sorted = Sorted(samples);
-
         if (sorted.Length == 0)
         {
             return 0.0;
         }
 
         var middle = sorted.Length / 2;
-
         return sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
     }
 
     public static RopeBenchmarkSpread Spread(IEnumerable<double> samples)
     {
         var sorted = Sorted(samples);
-
         return Summarize(sorted, Mean(sorted));
     }
 
-    /// <summary> Summarises the window by a mean already known - the step row reports the profiler's, which covers every step. </summary>
+    /// <summary> Summarises the window by a mean already known. </summary>
     public static RopeBenchmarkSpread Spread(IEnumerable<double> samples, double mean)
     {
         return Summarize(Sorted(samples), mean);
     }
+
+    #region Utils
 
     private static double Mean(double[] samples)
     {
@@ -74,4 +73,6 @@ public static class RopeBenchmarkStatistics
             Samples = sorted.Length
         };
     }
+
+    #endregion
 }

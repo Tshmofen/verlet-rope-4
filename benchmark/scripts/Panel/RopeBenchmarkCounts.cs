@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Globalization;
+using System.Linq;
 
 namespace VerletRope4.Benchmark.Panel;
 
@@ -16,18 +17,13 @@ public static class RopeBenchmarkCounts
         var values = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var parsed = new int[values.Length];
 
-        for (var i = 0; i < values.Length; i++)
+        if (values.Where((t, i) => !int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed[i])).Any())
         {
-            if (!int.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed[i]))
-            {
-                counts = [];
-
-                return false;
-            }
+            counts = [];
+            return false;
         }
 
         counts = IsUsable(parsed) ? parsed : [];
-
         return counts.Length > 0;
     }
 

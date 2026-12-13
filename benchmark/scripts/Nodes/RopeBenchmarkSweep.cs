@@ -26,47 +26,33 @@ public partial class RopeBenchmarkSweep : Node
     private RopeBenchmarkHud _hud;
     private int _caseIndex;
     private int _expectedGeneration;
-    private int _particleCount;
-    private int _ropeCount;
     private int _savedParticles;
     private int _savedQuitAfterReports;
     private int _savedRopeCount;
     private bool _savedIsPrinting;
     private bool _isCollecting;
-    private bool _isRunning;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
-
     /// <summary> Rope counts a sweep measures. Opened at a small grid, so the panel's `Sweep` button measures something. </summary>
     [Export] public int[] RopeCounts { get; set; } = [8, 16, 32];
-
     [Export] public int[] ParticleCounts { get; set; } = [10, 20];
-
     [Export(PropertyHint.Range, "1,10")] public int ReportsPerCase { get; set; } = 3;
-
     /// <summary> Ends a headless run after the last case, since there is nothing drawn there to follow the next one from. </summary>
     [Export] public bool IsQuittingWhenDone { get; set; } = true;
-
     /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
 
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
     public event Action Changed;
 
-    public bool IsRunning => _isRunning;
-
+    public bool IsRunning { get; private set; }
     public int TotalCases => RopeCounts.Length * ParticleCounts.Length;
-
     /// <summary> One-based case the sweep is measuring, which stays on the last one once a sweep ends. </summary>
     public int CaseNumber => Mathf.Min(_caseIndex + 1, TotalCases);
-
-    public int CaseRopes => _ropeCount;
-
-    public int CaseParticles => _particleCount;
-
+    public int CaseRopes { get; private set; }
+    public int CaseParticles { get; private set; }
     public int CaseReports => _reports.Count;
-
     /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
     public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts) && RopeBenchmarkCounts.IsUsable(ParticleCounts);
 
@@ -80,7 +66,7 @@ public partial class RopeBenchmarkSweep : Node
 
     public override void _Process(double delta)
     {
-        if (!_isRunning || _rig == null || _rig.IsRebuildPending)
+        if (!IsRunning || _rig == null || _rig.IsRebuildPending)
         {
             return;
         }
@@ -89,20 +75,16 @@ public partial class RopeBenchmarkSweep : Node
         {
             if (_rig.Generation > _expectedGeneration)
             {
-                // A rebuild the sweep did not ask for replaced the field, so its collected windows are not comparable.
                 _expectedGeneration = _rig.Generation;
                 _isCollecting = false;
                 _reports.Clear();
             }
-
             return;
         }
 
         if (!_isCollecting)
         {
-            // The HUD restarts its own warm-up on the generation change, so the first report after it is a measured one.
             _isCollecting = true;
-
             return;
         }
 
@@ -118,17 +100,15 @@ public partial class RopeBenchmarkSweep : Node
 
     public void StartSweep()
     {
-        if (_isRunning)
+        if (IsRunning)
         {
             GD.PushWarning($"`{Name}` is already sweeping.");
-
             return;
         }
 
         if (!HasCounts)
         {
             GD.PushWarning($"`{Name}` has no rope or particle count to sweep, so nothing was measured.");
-
             return;
         }
 
@@ -138,14 +118,12 @@ public partial class RopeBenchmarkSweep : Node
         if (_rig == null)
         {
             GD.PushWarning($"`{Name}` found no `RopeBenchmarkRig` at `{RigPath}`, so there is nothing to sweep.");
-
             return;
         }
 
         if (_hud == null)
         {
             GD.PushWarning($"`{Name}` found no `RopeBenchmarkHud` at `{HudPath}`, so there is nothing to sweep.");
-
             return;
         }
 
@@ -172,7 +150,7 @@ public partial class RopeBenchmarkSweep : Node
             _csv.StoreString(HeaderLine + "\n");
         }
 
-        _isRunning = true;
+        IsRunning = true;
         _caseIndex = 0;
         GD.Print(HeaderLine);
         BeginCase();
@@ -183,15 +161,14 @@ public partial class RopeBenchmarkSweep : Node
         if (_caseIndex >= TotalCases)
         {
             Finish();
-
             return;
         }
 
-        (_ropeCount, _particleCount) = CaseAt(_caseIndex);
+        (CaseRopes, CaseParticles) = CaseAt(_caseIndex);
         _reports.Clear();
         _isCollecting = false;
-        _rig.SimulationParticles = _particleCount;
-        _rig.RopeCount = _ropeCount;
+        _rig.SimulationParticles = CaseParticles;
+        _rig.RopeCount = CaseRopes;
         _expectedGeneration = _rig.Generation + 1;
 
         if (!_rig.IsRebuildPending)
@@ -227,7 +204,7 @@ public partial class RopeBenchmarkSweep : Node
         var field = RopeBenchmarkStatistics.Median(_reports.Select(report => report.FieldMillisecondsPerTick));
         var tickP95 = RopeBenchmarkStatistics.Median(_reports.Select(report => report.Tick.P95));
         var steps = _reports.Sum(report => report.Steps);
-        var row = string.Format(CultureInfo.InvariantCulture, RowFormat, _ropeCount, _particleCount, step, stepP95, field, tickP95, steps);
+        var row = string.Format(CultureInfo.InvariantCulture, RowFormat, CaseRopes, CaseParticles, step, stepP95, field, tickP95, steps);
 
         GD.Print(row);
         _csv?.StoreString(row + "\n");
@@ -236,7 +213,7 @@ public partial class RopeBenchmarkSweep : Node
     private void Finish()
     {
         _hud.Reported -= Collect;
-        _isRunning = false;
+        IsRunning = false;
         _isCollecting = false;
         _rig.SimulationParticles = _savedParticles;
         _rig.RopeCount = _savedRopeCount;

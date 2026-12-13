@@ -71,7 +71,6 @@ public static class RopeBenchmarkTheme
     {
         var label = new Label { Text = text };
         label.AddThemeColorOverride("font_color", new Color(HeaderColor));
-
         return label;
     }
 
@@ -79,7 +78,6 @@ public static class RopeBenchmarkTheme
     {
         var label = new Label { Text = text };
         label.AddThemeColorOverride("font_color", new Color(TitleColor));
-
         return label;
     }
 
@@ -87,7 +85,6 @@ public static class RopeBenchmarkTheme
     {
         var label = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         label.AddThemeColorOverride("font_color", new Color(NoteColor));
-
         return label;
     }
 

@@ -36,12 +36,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private bool _wasProfilingEnabled;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
-
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
-
     /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
-
     /// <summary> Windows the `Repeat` row looks back over, which is the spread a single window cannot show. </summary>
     [Export(PropertyHint.Range, "1,10")] public int Repeats { get; set; } = 3;
 
@@ -70,24 +67,18 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Prints every report as well, which is the only way to read a headless run. </summary>
     [Export] public bool IsPrinting { get; set; } = true;
-
     /// <summary> Appends one JSON line per report to <see cref="JsonPath"/>, which is what a sweep or a spreadsheet reads. </summary>
     [Export] public bool IsWritingJson { get; set; } = true;
-
     [Export] public string JsonPath { get; set; } = "user://verlet-rope-benchmark.jsonl";
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float TargetFrameMilliseconds { get; set; }
-
     /// <summary> Font size at <see cref="ReferenceWidth"/>, which the rest of the report scales from. </summary>
     [Export(PropertyHint.Range, "8,48")] public int FontSize { get; set; } = RopeBenchmarkTheme.DefaultFontSize;
-
     /// <summary> Window width the report is sized for, since a wider window is read from further away. </summary>
     [Export(PropertyHint.Range, "640,3840")] public int ReferenceWidth { get; set; } = 1536;
-
     /// <summary> Reports after which the scene quits, so a headless run ends by itself. Zero keeps it running, and a headless run defaults to two. </summary>
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
-
     /// <summary> Raised once per report, which is what a sweep or an external logger collects windows from. </summary>
     public event Action<RopeBenchmarkReport> Reported;
 
@@ -144,7 +135,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
 
         var physicsFrames = Engine.GetPhysicsFrames();
-
         if (_sampler.IsStarting)
         {
             _sampler.Begin(physicsFrames);
@@ -183,7 +173,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void Report()
     {
         // Read before the snapshot, so the arrays it allocates are not counted as a cost of the window.
-        var allocated = _sampler.Allocated;
+        var allocated = _sampler.AllocatedBytes;
         var profile = RopeProfiler.TakeSnapshot();
         var frames = _sampler.Frames.Count;
         var ticks = _sampler.Ticks;
@@ -276,7 +266,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void ShowPlaceholder()
     {
         var lines = RopeBenchmarkReportText.ComposePlaceholder((long)(WarmupWindows + 1) * SampleFrames);
-
         _copyButton.Disabled = true;
         _label.Text = string.Join("\n", lines.Select(line => line.Rich));
         Callable.From(ApplyScale).CallDeferred();
@@ -302,7 +291,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         {
             GD.PushWarning($"`{Name}` could not open `{JsonPath}` for the report: {FileAccess.GetOpenError()}.");
             IsWritingJson = false;
-
             return;
         }
 
@@ -382,7 +370,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         ShowPlaceholder();
     }
 
-    /// <summary> Re-fits the report after a row that sizes it changed, since it otherwise only refits on a resize or a report. </summary>
     public void RefreshLayout()
     {
         Callable.From(ApplyScale).CallDeferred();

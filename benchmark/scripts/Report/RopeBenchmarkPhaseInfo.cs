@@ -8,7 +8,6 @@ namespace VerletRope4.Benchmark.Report;
 /// <summary> What a report calls each phase, where it sits under the step, and when it is reported idle instead of measured. </summary>
 public static class RopeBenchmarkPhaseInfo
 {
-    /// <summary> The passes the constraint solve wraps, which a report lists under `Constraints` from the costliest down. </summary>
     public static readonly RopePhase[] Constraints =
     [
         RopePhase.Collision,

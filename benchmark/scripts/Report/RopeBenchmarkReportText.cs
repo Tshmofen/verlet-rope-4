@@ -12,7 +12,7 @@ namespace VerletRope4.Benchmark.Report;
 /// <summary> The text one window is reported as, which the label draws, the console prints and the copy button hands over. </summary>
 public static class RopeBenchmarkReportText
 {
-    private const double BytesPerKilobyte = 1024.0;
+    private const double Kilobyte = 1024.0;
     private const int MinRepeatWindows = 2;
 
     public static List<(string Plain, string Rich)> Compose(RopeBenchmarkReport report, RopeBenchmarkRig rig, double tickMilliseconds, bool hasSteps, bool isProfiling)
@@ -32,8 +32,8 @@ public static class RopeBenchmarkReportText
         );
         RopeBenchmarkFormat.AddRow(
             lines,
-            "Alloc", $"{RopeBenchmarkFormat.Value(report.AllocatedBytesPerFrame / BytesPerKilobyte, "F1")} kB/frame | "
-            + $"{RopeBenchmarkFormat.Value(report.AllocatedBytesPerTick / BytesPerKilobyte, "F1")} kB/tick", "Managed heap allocations only"
+            "Alloc", $"{RopeBenchmarkFormat.Value(report.AllocatedBytesPerFrame / Kilobyte, "F1")} kB/frame | "
+            + $"{RopeBenchmarkFormat.Value(report.AllocatedBytesPerTick / Kilobyte, "F1")} kB/tick", "Managed heap allocations only"
         );
         AddBlank(lines);
 
@@ -44,7 +44,6 @@ public static class RopeBenchmarkReportText
         else
         {
             var snapshot = RopeBenchmarkRigSnapshot.Capture(rig);
-
             RopeBenchmarkFormat.AddRow(lines, "Ropes", DescribeField(report, snapshot));
             RopeBenchmarkFormat.AddRow(lines, "Setup", DescribeSetup(snapshot));
             RopeBenchmarkFormat.AddRow(lines, "Tuning", DescribeTuning(snapshot));
@@ -69,11 +68,9 @@ public static class RopeBenchmarkReportText
     public static List<(string Plain, string Rich)> ComposePlaceholder(long pendingFrames)
     {
         var lines = new List<(string Plain, string Rich)>();
-
         AddEnvironment(lines);
         AddBlank(lines);
         RopeBenchmarkFormat.AddRow(lines, "Status", $"Measuring, the first report lands after {pendingFrames} frames");
-
         return lines;
     }
 
@@ -122,14 +119,12 @@ public static class RopeBenchmarkReportText
         if (!isProfiling)
         {
             RopeBenchmarkFormat.AddRow(lines, "Step", "Profiling is off, set `IsProfiling` on this node to measure a rope step");
-
             return;
         }
 
         if (!hasSteps && report.OffStepDraws == 0)
         {
             RopeBenchmarkFormat.AddRow(lines, "Step", "No rope step ran in this window");
-
             return;
         }
 
@@ -264,14 +259,12 @@ public static class RopeBenchmarkReportText
     public static double Unattributed(double whole, double parts, string container)
     {
         var rest = whole - parts;
-
         if (rest >= 0.0)
         {
             return rest;
         }
 
         GD.PushWarning($"The phases add up to {(-rest).ToString("F1", CultureInfo.InvariantCulture)} us more than the {container} they sit in.");
-
         return 0.0;
     }
 }

@@ -7,10 +7,9 @@ using VerletRope4.Benchmark.Report;
 namespace VerletRope4.Benchmark.Panel;
 
 /// <summary> The settings grid: one row per exported property, which holds a staged value until Apply writes it. </summary>
-public sealed class RopeBenchmarkRows
+public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
 {
     private const int SectionGap = 2;
-
     private static readonly string[] FlagStates = ["normal", "hover", "pressed", "focus"];
 
     private readonly List<(Action Apply, Action Restore)> _rows = [];
@@ -18,27 +17,19 @@ public sealed class RopeBenchmarkRows
     private readonly List<Label> _rowLabels = [];
     private readonly List<StyleBox> _inputStyles = [];
     private readonly List<Button> _flagFields = [];
-    private readonly GridContainer _grid;
-    private readonly Action _onStaged;
-
-    public RopeBenchmarkRows(GridContainer grid, Action onStaged)
-    {
-        _grid = grid;
-        _onStaged = onStaged;
-    }
 
     public void AddSection(string title)
     {
-        if (_grid.GetChildCount() > 0)
+        if (grid.GetChildCount() > 0)
         {
             var spacer = new Control();
             _spacers.Add(spacer);
-            _grid.AddChild(spacer);
-            _grid.AddChild(new Control());
+            grid.AddChild(spacer);
+            grid.AddChild(new Control());
         }
 
-        _grid.AddChild(RopeBenchmarkTheme.CreateSectionTitle(title));
-        _grid.AddChild(new Control());
+        grid.AddChild(RopeBenchmarkTheme.CreateSectionTitle(title));
+        grid.AddChild(new Control());
     }
 
     public void Apply()
@@ -124,9 +115,9 @@ public sealed class RopeBenchmarkRows
         }
 
         options.Select(Array.IndexOf(values, initial));
-        options.ItemSelected += _ => _onStaged();
+        options.ItemSelected += _ => onStaged();
 
-        void Apply()
+        void ApplyChoice()
         {
             var value = values[options.GetSelectedId()];
 
@@ -136,12 +127,12 @@ public sealed class RopeBenchmarkRows
             }
         }
 
-        void Restore()
+        void RestoreChoice()
         {
             options.Select(Array.IndexOf(values, initial));
         }
 
-        _rows.Add((Apply, Restore));
+        _rows.Add((ApplyChoice, RestoreChoice));
         AddRow(label, options);
     }
 
@@ -170,10 +161,10 @@ public sealed class RopeBenchmarkRows
         field.Toggled += _ =>
         {
             UpdateFlagText(field);
-            _onStaged();
+            onStaged();
         };
 
-        void Apply()
+        void ApplyChoice()
         {
             if (field.ButtonPressed != get())
             {
@@ -181,13 +172,13 @@ public sealed class RopeBenchmarkRows
             }
         }
 
-        void Restore()
+        void RestoreChoice()
         {
             field.SetPressedNoSignal(initial);
             UpdateFlagText(field);
         }
 
-        _rows.Add((Apply, Restore));
+        _rows.Add((ApplyChoice, RestoreChoice));
         AddRow(label, field);
     }
 
@@ -248,22 +239,21 @@ public sealed class RopeBenchmarkRows
     {
         var title = new Label { Text = label, VerticalAlignment = VerticalAlignment.Center };
         _rowLabels.Add(title);
-        _grid.AddChild(title);
-        _grid.AddChild(control);
+        grid.AddChild(title);
+        grid.AddChild(control);
     }
 
     private SpinBox AddNumber(Node source, string label, string property, double initial, bool isRounded, Action<SpinBox> apply)
     {
         var spin = CreateNumber(source, label, property, initial, isRounded);
 
-        void Restore()
+        void RestoreChoice()
         {
             spin.SetValueNoSignal(initial);
         }
 
-        _rows.Add((() => apply(spin), Restore));
+        _rows.Add((() => apply(spin), RestoreChoice));
         AddRow(label, spin);
-
         return spin;
     }
 
@@ -271,15 +261,14 @@ public sealed class RopeBenchmarkRows
     {
         var field = CreateText(name, initial);
 
-        void Restore()
+        void RestoreChoice()
         {
             field.Text = initial;
         }
 
-        _rows.Add((() => apply(field), Restore));
-        field.TextChanged += _ => _onStaged();
+        _rows.Add((() => apply(field), RestoreChoice));
+        field.TextChanged += _ => onStaged();
         AddRow(label, field);
-
         return field;
     }
 
@@ -324,10 +313,10 @@ public sealed class RopeBenchmarkRows
         spin.GetLineEdit().AddThemeStyleboxOverride("normal", inputStyle);
         spin.GetLineEdit().AddThemeStyleboxOverride("focus", inputStyle);
         spin.SetValueNoSignal(value);
-        spin.ValueChanged += _ => _onStaged();
+        spin.ValueChanged += _ => onStaged();
 
         // A typed number only reaches the value when the field is committed, so the row is staged on the keystroke too.
-        spin.GetLineEdit().TextChanged += _ => _onStaged();
+        spin.GetLineEdit().TextChanged += _ => onStaged();
 
         return spin;
     }
@@ -361,7 +350,6 @@ public sealed class RopeBenchmarkRows
         }
 
         GD.PushWarning($"`{source.Name}` exports no `Range` hint for `{property}`, so its row falls back to a range of 0 to 1000000.");
-
         return (0.0, 1000000.0, fallbackStep);
     }
 }

@@ -86,6 +86,8 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
+    #region Utility
+
     private static JsonObject DescribeRig(RopeBenchmarkReport report, RopeBenchmarkRig rig)
     {
         if (rig == null)
@@ -136,4 +138,6 @@ public static class RopeBenchmarkJson
             [$"p99_{suffix}"] = Round(spread.P99)
         };
     }
+
+    #endregion
 }

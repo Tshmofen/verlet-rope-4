@@ -11,8 +11,6 @@ public static class RopeBenchmarkFieldBuilder
 {
     private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);
 
-    private const float Half = 0.5f;
-
     public static (List<Node3D> Nodes, int Ropes) Build(RopeBenchmarkRig owner)
     {
         var grid = RopeBenchmarkField.Measure(owner.RopeCount, owner.FieldWidth, owner.FieldDepth, owner.FieldPadding);
@@ -22,8 +20,8 @@ public static class RopeBenchmarkFieldBuilder
         for (var i = 0; i < owner.RopeCount; i++)
         {
             var center = RopeBenchmarkField.Center(i, owner.RopeCount, grid, owner.AnchorHeight);
-            var start = Add(owner, nodes, new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (owner.AnchorGap * Half)) });
-            var end = Add(owner, nodes, new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (owner.AnchorGap * Half)) });
+            var start = Add(owner, nodes, new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (owner.AnchorGap * 0.5f)) });
+            var end = Add(owner, nodes, new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (owner.AnchorGap * 0.5f)) });
 
             var rope = new VerletRopeSimulated
             {
@@ -42,16 +40,12 @@ public static class RopeBenchmarkFieldBuilder
                 RopeCollisionBehavior = owner.CollisionBehavior,
                 RopeCollisionType = owner.CollisionType,
                 MaxDynamicCollisions = owner.MaxDynamicCollisions,
-
-                // Stepped from the editor and never culled, so a rope the camera does not see costs what a visible one does.
                 SimulationBehavior = RopeSimulationBehavior.Editor,
                 UseVisibleOnScreenNotifier = false,
                 IsDisabledWhenInvisible = false
             };
 
-            // Both ends anchored, so every run of the scene hangs the same field instead of unfolding each rope from its clump.
             rope.SetAttachmentPoints(null, start, null, end);
-
             Add(owner, nodes, rope);
             ropes++;
         }
@@ -79,9 +73,7 @@ public static class RopeBenchmarkFieldBuilder
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
-                Position = new Vector3(center.X, owner.DynamicBodySize * Half, center.Z),
-
-                // A sleeping body stops moving, and a rope only collides with what moves through it.
+                Position = new Vector3(center.X, owner.DynamicBodySize * 0.5f, center.Z),
                 CanSleep = false
             };
 
@@ -95,7 +87,6 @@ public static class RopeBenchmarkFieldBuilder
     {
         owner.AddChild(node);
         nodes.Add(node);
-
         return node;
     }
 }

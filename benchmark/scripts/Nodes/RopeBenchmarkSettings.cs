@@ -245,12 +245,11 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void UpdateActions()
     {
-        var isSweeping = _sweep != null && _sweep.IsRunning;
-
+        var isSweeping = _sweep is { IsRunning: true };
         _applyButton.Disabled = isSweeping || !_isStaged;
         _rebuildButton.Disabled = isSweeping;
         _defaultButton.Disabled = isSweeping;
-        _sweepButton.Disabled = isSweeping || (_sweep != null && !_sweep.HasCounts);
+        _sweepButton.Disabled = isSweeping || _sweep is { HasCounts: false };
     }
 
     private string DescribeSweep()
@@ -272,14 +271,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private static Button CreateAction(string text, Action action, bool isExpanding = true)
     {
         var button = new Button { Name = text, Text = text };
-
         if (isExpanding)
         {
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         }
 
         button.Pressed += action;
-
         return button;
     }
 
