@@ -1,12 +1,12 @@
 # Performance
 
 **This page covers how to measure what ropes cost, and what each setting of the bundled benchmark changes about that cost.**
-The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its per-step cost, and a runtime profiler (`RopeProfiler`) that the report is built from, so a shipped game can take the same measurements without the scene.
+The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its cost per tick, and the runtime profiler (`RopeProfiler`) that the report is built from ships with the addon, so a game can take the same measurements without the scene.
 
 The reference runs at the end were taken on a single machine and are there to show what the numbers look like, not to be copied as budgets: every project, build and CPU produces its own.
 
 > [!TIP]
-> The benchmark and the profiler are part of this repository, not of the addon archive - only `addons/verlet_rope_4` ships in the release, so the scene is a demo-side tool that lives next to the demo scenes.
+> The scene, the rig, the report and the settings panel are demo-side tools that live next to the demo scenes; the profiler they use is part of `addons/verlet_rope_4` and ships with the addon.
 
 ---
 
@@ -25,11 +25,24 @@ The reference runs at the end were taken on a single machine and are there to sh
 
 The benchmark hangs a field of `VerletRopeSimulated` ropes between two anchors each and steps all of them every physics tick.
 
-**The scene reports means over a window of `Frames` frames**, and skips the first `Warmup` windows since a run is slower before it settles - the field is still hanging into its sag, the shaders are still compiling and the JIT is still busy.
+**The scene reports one window at a time**, defaulting to `120` frames, and skips the first `3` windows since a run is slower before it settles - the field is still hanging into its sag, the shaders are still compiling and the JIT is still busy. A report carries how many ticks and seconds its window actually held, because the same number of frames is a different window at 60, 160 or an uncapped headless rate.
 
-Every mean is taken over the window, the percentiles (`p50` and `p95`) come from the same samples, and both are worth measuring to make sure no stutters are present.
+Two numbers describe the field together:
 
-**The profiler is not free**: every phase costs a pair of `Stopwatch.GetTimestamp()` calls, a couple of percent of a step spread through the tree and inside the `Other` row.
+* **`Field`** - the whole field's rope cost per physics tick: every measured step added up, divided by the ticks of the window, plus the rebuilds that ran outside a step.
+* **`Tick`** - the distribution of that per-tick cost (`p50`, `p95`, `p99`), which a single mean hides. The profiler groups each step into the tick it ran in, so `Tick` is measured rather than extrapolated from one rope.
+
+The three distribution rows (`Frame`, `Step` and `Tick`) report a mean, `p50`, `p95` and `p99` from the same window: frames from the frames it held, steps and ticks from the last `4096` the profiler kept, while the means still cover every step. A window that holds more than the ring prints a line under the row, so a spread is never quoted for a count it does not cover.
+
+**The profiler is not free**: every phase costs a pair of `Stopwatch.GetTimestamp()` calls and a dictionary update, and every step one physics tick lookup. That cost sits inside `Other` and is part of every `Field`. The `Profiling` row switches it off, which leaves the frame timing of a run without the profiler to compare against.
+
+**A rope that draws outside the step is still counted.** `Render` `Process`, and a `PhysicsAndMovement` rope whose anchor moved between ticks, rebuild their mesh in the process frame instead of the physics tick. Those rebuilds are timed as `DrawOutsideStep`, summed over the window and divided by the ticks, so `Field` and `Limit` still include the most expensive part of the field. The `Off-step` row prints their cost per draw and per tick, and the in-step `Mesh rebuild` reads `0.0 us` when that is what happened.
+
+**`Repeat`** prints the median of the last `Repeats` windows and the range the step moved between them, which is the only row that shows how much a single window is worth.
+
+**Each report is also one JSON line**, appended to `user://verlet-rope-benchmark.jsonl` (on Windows under `%APPDATA%\Godot\app_userdata\VerletRope\`). The line carries the engine, the rig, the window, every row above and every per-step phase, with the off-step rebuild on `step.off_step_us`, which is what a sweep, a spreadsheet or a diff of two runs reads.
+
+The profiler is process-wide and belongs to the thread that steps the ropes: a snapshot clears what the steps are still accumulating into, so a game that steps ropes from a second thread needs the profiler on that thread alone.
 
 ---
 
@@ -53,7 +66,7 @@ godot --path <path-to-repo> --resolution 1920x1080 res://benchmark/benchmark.tsc
 godot --headless --path <path-to-repo> res://benchmark/benchmark.tscn
 ```
 
-The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it prints two reports and ends by itself.
+The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it prints two reports and ends by itself. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
 
 ### In different project
 
@@ -84,14 +97,34 @@ public partial class RopeStats : Node
 
         _lastWindow = frames;
         var profile = RopeProfiler.TakeSnapshot();
-        GD.Print($"{profile.GetMicroseconds(RopePhase.Total):F1} us a step over {profile.Steps} steps");
+        GD.Print($"{profile.GetMicroseconds(RopePhase.Total):F1} us a step, {profile.Ticks} ticks, "
+                 + $"{profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep):F1} us drawn off-step");
     }
 }
 ```
 
-`TakeSnapshot()` returns the mean of every phase since the previous snapshot and clears what it counted, so the node above reports a window of about ten seconds.
+`TakeSnapshot()` returns the mean per step of every phase, the per-tick totals and what the off-step phases took, then clears what it counted, so the node above reports a window of about ten seconds.
 
 The switch is off by default, costs almost nothing while it is off, and is global: it measures every rope that steps, including the ones the benchmark scene would not have built.
+
+### The sweep
+
+The `Sweep` node takes two lists, `RopeCounts` and `ParticleCounts`, and measures every combination of them. The lists are empty by default; set them in the inspector and press **Sweep** in the settings panel. A sweep:
+
+1. rebuilds the field for a combination and turns the per-window printing off,
+2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
+ 3. prints one CSV-shaped line with the medians of its step, p95, field and tick p95, plus the steps it measured.
+
+The block below is one run with `RopeCounts` `[8, 12]`, `ParticleCounts` `[10]` and `ReportsPerCase` `1`, so every line is a single window:
+
+```text
+sweep ropes, particles, step us, step p95 us, field ms, tick p95 ms, steps
+sweep 8, 10, 49.7, 104.9, 0.40, 0.49, 440
+sweep 12, 10, 47.3, 99.9, 0.57, 0.71, 672
+sweep done
+```
+
+Every window is also in the JSON file, so a sweep of six cases leaves eighteen lines there with their `rig.ropes` and `rig.particles` to group them by. The sweep restores the field it opened with and keeps running windowed; a headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node, and it quits at the end when `IsQuittingWhenDone` is set.
 
 ### Controls
 
@@ -102,6 +135,7 @@ The switch is off by default, costs almost nothing while it is off, and is globa
 | `Apply`   | Writes the staged rows as one batch and starts the warm-up over.                                                     |
 | `Rebuild` | Rebuilds the field from the values the nodes already carry.                                                          |
 | `Default` | Returns every row to the value it opened at, and rebuilds only if one of them differs.                               |
+| `Sweep`   | Runs the rope/particle sweep described above.                                                                        |
 | `Quit`    | Ends the run.                                                                                                        |
 | `Copy`    | Copies the last report to the clipboard - the report is also printed to the console, so a run can be logged instead. |
 
@@ -119,17 +153,19 @@ The first two lines are the header: engine version, OS, CPU and build flavour. T
 
 | Row        | What it reports                                                                                                                                           |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Frame`    | Mean, `p50` and `p95` of the process frame time, and the frame rate the mean implies. With VSync on it sits at the display's rate.                        |
+| `Frame`    | Mean, `p50`, `p95` and `p99` of the process frame time, and the frame rate the mean implies. With VSync on it sits at the display's rate.                 |
 | `Alloc`    | Managed heap allocated per frame and per tick, measured with `GC.GetTotalAllocatedBytes` - the garbage a step creates.                                    |
 | `Ropes`    | The field: rope count \* particle count, the rectangle it is spread over and its padding, the anchor height and gap, and the amount of dynamic bodies.    |
 | `Setup`    | The mesh type, the render mode, the collision behavior and type, and whether self-collision is on.                                                        |
 | `Tuning`   | The remaining rope knobs the numbers were measured with: stiffness and its pass count, damping, the dynamic body cap and the self-collision radius.       |
-| `Field`    | What the whole field costs per tick against the tick it has to fit in, and how many ticks the window contained.                                           |
-| `Step`     | A single rope step: mean, `p50`, `p95` and how many steps the window counted. A grey note appears once the window holds more steps than the spread keeps. |
-| `Split`    | The step split into simulation, mesh rebuild and the rest.                                                                                                |
-| `Budget`   | The split scaled by the steps per tick, which is what the field costs one tick in milliseconds.                                                           |
-| `Limit`    | How many ropes of the measured step would fill a whole tick, which is the same budget read as a rope count.                                               |
-| Phase tree | The microseconds of every phase and its share of the step.                                                                                                |
+| `Field`    | What the whole field costs a tick against the tick it has to fit in, plus how many ticks and seconds the window held.                                    |
+| `Tick`     | The same cost as a distribution: mean, `p50`, `p95` and `p99` of the ticks measured. Ticks no rope stepped in are not sampled.                            |
+| `Step`     | A single rope step: mean, `p50`, `p95`, `p99` and how many steps the window counted.                                                                      |
+| `Split`    | The step split into simulation, the in-step mesh rebuild and the rest.                                                                                    |
+| `Off-step` | The mesh rebuild that ran in the process frame: microseconds a draw, milliseconds a tick, and how many draws it counted. Printed only when it happened.   |
+| `Budget`   | The same split scaled to a tick: milliseconds of simulation, of in-step rebuild and of off-step rebuild.                                                  |
+| `Limit`    | How many ropes of the measured field would fill a whole tick, which is the same budget read as a rope count.                                              |
+| `Repeat`   | Median of the last `Repeats` windows and the range the step moved between them. Printed once there are two windows.                                       |
 
 ### The phase tree
 
@@ -147,6 +183,8 @@ The first two lines are the header: engine version, OS, CPU and build flavour. T
 | `Remainder`      | The timestamps and guards between the constraint passes.                                 |
 
 A pass that the setup leaves idle reads `n/a` instead of `0.0 us`, e.g. a rope with `Collision` set to `None` has no `Collision` phase to report, etc.
+
+`Mesh rebuild` reads `0.0 us` in `Process` mode, and the row then notes that the rebuild is counted by `Off-step` instead.
 
 ---
 
@@ -179,7 +217,7 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 | `Stiffness`  | Share of the correction the stiffness pass applies, where a lower value gives a softer rope.                        | It changes how the rope moves, no affect on costs.                                                                       |
 | `Damping`    | Velocity damping of the whole rope.                                                                                 | `Forces`, where the damping is applied.                                                                                  |
 | `Mesh`       | Ribbon or tube mesh.                                                                                                | `Mesh rebuild`, which is most of the step at the default field.                                                          |
-| `Render`     | When the mesh is rebuilt: on the physics tick, on the physics tick plus movement, or every process frame.           | `Mesh rebuild` and `Frame` - `Process` moves the rebuild out of the step, see the run below.                             |
+| `Render`     | When the mesh is rebuilt: on the physics tick, on the physics tick plus movement, or every process frame.           | `Off-step` and `Field` - `Process` moves the rebuild to the process frame, where `Off-step` counts it.                   |
 
 ### Collision
 
@@ -195,10 +233,12 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 
 ### Measure
 
-| Row      | How it works                               | Where it shows                                                                          |
-| -------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `Warmup` | Windows discarded before the first report. | Nothing - it decides when the first report lands, and applying a change starts it over. |
-| `Frames` | Frames per window.                         | How many samples every mean covers.                                                     |
+| Row         | How it works                                                       | Where it shows                                                                          |
+| ----------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `Warmup`    | Windows discarded before the first report.                         | Nothing - it decides when the first report lands, and applying a change starts it over. |
+| `Frames`    | Frames per window.                                                 | How many samples every mean covers, and how many ticks the window holds.                |
+| `Repeats`   | Windows the `Repeat` row looks back over.                          | `Repeat`, which needs at least two windows to show anything.                            |
+| `Profiling` | Whether the phases are measured at all.                            | `Step`, `Tick`, `Split`, `Off-step` and the tree; `Field` reads "Nothing measured" off. |
 
 ---
 
@@ -207,7 +247,8 @@ The settings panel is built from the benchmark rig exposed properties, so every 
 The runs below were taken on one machine, so they say how the settings move a number rather than what a rope costs in general:
 
 * **Machine**: Intel Core i5-14600KF, Windows, Godot `4.8-stable` (.NET), `1080p`, `160 Hz`.
-* **Method**: Every run starts from `Default` with the described change on top.
+* **Build**: the editor's `Debug` assembly, which is what `--path` and the editor run. A Release build is leaner, see the tip at the end.
+* **Method**: every run starts from `Default` with the described change on top, and every row is a single 120-frame window after the warm-up. The `Repeat` row of a later window is where the run-to-run spread shows.
 
 The field itself is `24` ropes of `20` particles hanging between two anchors `0.6 m` apart at `1.5 m` height, laid out on a `20 × 20 m` rectangle: the loops rest on the ground.
 
@@ -217,83 +258,89 @@ The field itself is `24` ropes of `20` particles hanging between two anchors `0.
 
 ```text
 VerletRope benchmark | Godot 4.8-stable (official) | Windows
-Intel(R) Core(TM) i5-14600KF | Editor Build
+Intel(R) Core(TM) i5-14600KF | Debug Build | editor code
 
-Frame   Mean 6.24 ms | p50 6.25 ms | p95 6.40 ms | 160 fps
-Alloc   5.9 kB/frame | 15.7 kB/tick   Managed heap allocations only
+Frame    Mean 6.25 ms | p50 6.29 ms | p95 6.86 ms | p99 7.05 ms | 160 fps
+Alloc    5.8 kB/frame | 15.6 kB/tick   Managed heap allocations only
 
-Ropes   24 x 20 particles | field 20x20 pad 1 | anchor 1.5 gap 0.6 | 0 dynamic bodies
-Setup   Ribbon mesh | PhysicsAndMovement | SlideStretch/StaticOnly | self off
-Tuning  Stiffness 0.90 x2 | Damping 1.0 | Bodies 4 | Radius 0.12
+Ropes    24 x 20 particles | field 20x20 pad 1 | anchor 1.5 gap 0.6 | 0 dynamic bodies
+Setup    Ribbon mesh | PhysicsAndMovement | SlideStretch/StaticOnly | self off
+Tuning   Stiffness 0.90 x2 | Damping 1.0 | Bodies 4 | Radius 0.12
 
-Field   1.60 ms of a 16.67 ms tick (9.6%) | 45 ticks per 120 frames
-Step    Mean 66.8 us | p50 61.0 us | p95 82.5 us | 1080 steps
-Split   Simulation 12.4 us 18.5% | Mesh rebuild 52.9 us 79.1% | Other 1.6 us 2.3%
-Budget  24 ropes at 24.0 steps per tick: 0.30 ms simulation + 1.27 ms rebuild
-Limit   The whole step would fill a 16.67 ms tick with 249 ropes
+Field    1.67 ms of a 16.67 ms tick (10.0%) | 45 ticks in 0.75 s (120 frames)
+Tick     Mean 1.67 ms | p50 1.66 ms | p95 1.74 ms | p99 1.78 ms | 45 ticks
+Step     Mean 69.6 us | p50 62.9 us | p95 91.0 us | p99 151.0 us | 1080 steps
+Split    Simulation 12.8 us 18.3% | Mesh rebuild 55.1 us 79.1% | Other 1.8 us 2.5%
+Budget   24 ropes: 0.31 ms simulation | 1.32 ms rebuild | 0.00 ms off-step a tick
+Limit    The whole step would fill a 16.67 ms tick with 239 ropes
 
                        us  of step
-  Mesh rebuild       52.9  79.1%
-  Constraints        10.7  16.1%
-    Collision           7.4  11.1%
-    Stiffness           3.0   4.6%
+  Mesh rebuild       55.1  79.1%
+  Constraints        11.1  16.0%
+    Collision           7.7  11.0%
+    Stiffness           3.1   4.5%
     Tracking            n/a
     Self-collision      n/a
-    Remainder           0.3   0.4%   Timestamps and guards between the passes
-  Forces              1.1   1.6%
+    Remainder           0.4   0.5%   Timestamps and guards between the passes
+  Forces              1.1   1.5%
   Verlet              0.6   0.8%
-  Other               1.6   2.3%   Attachments, the step signal and the profiler
+  Other               1.8   2.5%   Attachments, the step signal and the profiler
 ```
 
 The first thing the baseline says is that this field is **not** simulation-bound: `79%` of a step is the mesh rebuild, and the constraint solve that makes the rope a rope is `16%` of it.
 
-`Frame` sits at the display rate because a whole tick of this field is `1.60 ms` of a `16.67 ms` budget, and the `45 ticks per 120 frames` beside it is the same fact seen from the other side: the window counted `120` frames at `160 fps`, which is `0.75 s` and therefore `45` physics ticks.
+`Frame` sits at the display rate because a whole tick of this field is `1.67 ms` of a `16.67 ms` budget, and the `45 ticks in 0.75 s` beside `Field` is the same fact seen from the other side: the window counted `120` frames at `160 fps`, which is `0.75 s` and therefore `45` physics ticks. At `60 Hz` the same window would hold `2 s` and `120` ticks, so the tick count, not the frame count, is what makes two windows comparable.
 
 ### A denser field
 
 <img width="880" alt="One hundred ropes filling the same twenty by twenty field" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_dense_field.png"/>
 
-`Ropes` `100` packs the same rectangle four times as densely, and the cost follows the count: `Field` goes from `1.60 ms` to `6.45 ms` of the tick (`38.7%`).
+`Ropes` `100` packs the same rectangle four times as densely, and the cost follows the count: `Field` goes from `1.67 ms` to `6.49 ms` of the tick (`39.0%`), and `Limit` reads `256` ropes because `Field` is already two-fifths of the budget.
 
 ### Dynamic bodies
 
 <img width="880" alt="The same field with red boxes dropped under the ropes" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_dynamic_bodies.png"/>
 
-`Box count` `40` drops boxes under the ropes, and `Type` `All` makes each rope track them: `Tracking` appears at `10.7 us` a step, `Collision` goes from `7.4 us` to `29.8 us`, and the simulation part of the step goes from `12.4 us` to `45.7 us` - close to four times the simulation cost for the same field.
+`Box count` `40` drops boxes under the ropes, and `Type` `All` makes each rope track them: `Tracking` appears at `11.1 us` a step, `Collision` goes from `7.7 us` to `30.4 us`, and the simulation part of the step goes from `12.8 us` to `46.8 us` - over three times the simulation cost for the same field.
 
-The phase tree says where the extra went and `Field` says how much: the rebuild barely moves (`52.9 us` to `59.3 us`), so the tick grows from `1.60 ms` to `2.56 ms`.
+The phase tree says where the extra went and `Field` says how much: the rebuild barely moves (`55.1 us` to `59.6 us`), so the tick grows from `1.67 ms` to `2.60 ms`.
 
 ### Self-collision
 
 <img width="880" alt="The field with self-collision on, where every loop is pushed open into a wide U" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_self_collision.png"/>
 
-`Self collide` `On` with a `Radius` of `0.3` costs `2.9 us` a step here (`Self-collision`), one of the smaller rows in the tree and the one that changes the rope the most: the loops that hung as narrow V shapes are pushed open into wide U shapes, and their bottoms lift off the ground.
+`Self collide` `On` with a `Radius` of `0.3` costs `2.8 us` a step here (`Self-collision`), one of the smaller rows in the tree and the one that changes the rope the most: the loops that hung as narrow V shapes are pushed open into wide U shapes, and their bottoms lift off the ground.
 
 That pass compares the particles of one rope with each other, so its cost grows with the square of the particle count: barely visible at `20` particles, but this is the row to watch at really smooth ropes, where many more pairs find each other.
 
+### Process rendering
+
+`Render` `Process` moves the rebuild out of the physics step: `Mesh rebuild` reads `0.0 us`, `Step` reads `18.4 us`, and `Field` **grows** from `1.67 ms` to `3.97 ms` (`23.8%`) because the rebuild now runs every process frame, about `2.7` times a tick, and `Off-step` counts all `3.53 ms` of it. `Alloc` goes from `5.8 kB/frame` to `8.1 kB/frame` and `Limit` drops from `239` to `100` ropes. `Tick` `p99` reads `8.13 ms` because one tick in the window stalled; the off-step cost is the same on every tick, so it moves the whole distribution rather than its tail.
+
+That is the run to remember when a frame looks cheap: moving work out of the step does not remove it from the frame, it only moves it out of `Step`.
+
 ### The runs whose picture does not change
 
-The remaining four runs look like the baseline in the viewport, and all of their difference is in the numbers:
+The remaining runs look like the baseline in the viewport, and all of their difference is in the numbers:
 
-| Run             | What changed                   | What the report says                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Process drawing | `Render` `Process`             | `Mesh rebuild` reads `0.0 us` and `Step` drops from `66.8 us` to `14.4 us`, but the rebuild did not disappear: it moved to the process frame, which runs faster than the physics tick, so it now happens about `2.7` times as often. `Alloc` goes from `5.9 kB/frame` to `8.1 kB/frame`, since every rebuild allocates its arrays, and `Frame` stays at `6.25 ms` only because the frame still has room for them.  |
-| More particles  | `Particles` `60`               | `Step` `176.3 us` against `66.8 us`, of which `Mesh rebuild` is `137.6 us`, the rebuild expectedly scales with the particle count.                                                                                                                                                                                                                                                                                 |
-| Collisions off  | `Collision` `None`             | `Collision` and `Tracking` read `n/a`, the simulation part of the step drops from `12.4 us` to `4.8 us`, and the rebuild is untouched at `53.5 us`.                                                                                                                                                                                                                                                                |
-| Tube mesh       | `Mesh` `Tube` and `Passes` `4` | `Mesh rebuild` `108.6 us` against `52.9 us`, and `Stiffness` `6.0 us` against `3.0 us`: a tube costs about twice a ribbon, and four stiffness passes cost about twice.                                                                                                                                                                                                                                             |
+| Run             | What changed                   | What the report says                                                                                                                                                                                                                                                                                                        |
+| --------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| More particles  | `Particles` `60`               | `Step` `178.7 us` against `69.6 us`, of which `Mesh rebuild` is `139.4 us`, the rebuild expectedly scales with the particle count. `Field` reads `4.29 ms` (`25.7%`) and `Limit` `93`.                                                                                                                                      |
+| Collisions off  | `Collision` `None`             | `Collision` and `Tracking` read `n/a`, the simulation part of the step drops from `12.8 us` to `4.8 us`, and the rebuild is untouched at `54.9 us`. `Field` reads `1.47 ms` (`8.8%`).                                                                                                                                      |
+| Tube mesh       | `Mesh` `Tube` and `Passes` `4` | `Mesh rebuild` `108.8 us` against `55.1 us`, and `Stiffness` `6.1 us` against `3.1 us`: a tube costs about twice a ribbon, and four stiffness passes cost about twice. `Field` reads `3.03 ms` (`18.2%`).                                                                                                                    |
 
 ### All runs at a glance
 
 | Run                            | Step       | Rebuild    | Simulation | `Field`               | `Alloc`         | `Limit`         |
 | ------------------------------ | ---------- | ---------- | ---------- | --------------------- | --------------- | --------------- |
-| Baseline                       | `66.8 us`  | `52.9 us`  | `12.4 us`  | `1.60 ms` (`9.6%`)    | `5.9 kB/frame`  | `249` ropes     |
-| `Render` `Process`             | `14.4 us`  | `0.0 us`   | `12.9 us`  | `0.35 ms` (`2.1%`)    | `8.1 kB/frame`  | `1156` ropes    |
-| `Ropes` `100`                  | `63.1 us`  | `49.8 us`  | `12.1 us`  | `6.45 ms` (`38.7%`)   | `24.9 kB/frame` | `258` ropes     |
-| `Particles` `60`               | `176.3 us` | `137.6 us` | `37.2 us`  | `4.23 ms` (`25.4%`)   | `14.3 kB/frame` | `94` ropes      |
-| `Collision` `None`             | `59.8 us`  | `53.5 us`  | `4.8 us`   | `1.47 ms` (`8.8%`)    | `5.7 kB/frame`  | `272` ropes     |
-| `Box count` `40`, `All`        | `106.6 us` | `59.3 us`  | `45.7 us`  | `2.56 ms` (`15.3%`)   | `16.3 kB/frame` | `156` ropes     |
-| `Self collide`, `Radius` `0.3` | `71.0 us`  | `54.0 us`  | `15.4 us`  | `1.74 ms` (`10.5%`)   | `6.0 kB/frame`  | `229` ropes     |
-| `Mesh` `Tube`, `Passes` `4`    | `125.9 us` | `108.6 us` | `15.6 us`  | `3.02 ms` (`18.1%`)   | `10.3 kB/frame` | `132` ropes     |
+| Baseline                       | `69.6 us`  | `55.1 us`  | `12.8 us`  | `1.67 ms` (`10.0%`)   | `5.8 kB/frame`  | `239` ropes     |
+| `Render` `Process`             | `18.4 us`  | `0.0 us`   | `16.7 us`  | `3.97 ms` (`23.8%`)   | `8.1 kB/frame`  | `100` ropes     |
+| `Ropes` `100`                  | `64.9 us`  | `51.2 us`  | `12.2 us`  | `6.49 ms` (`39.0%`)   | `24.3 kB/frame` | `256` ropes     |
+| `Particles` `60`               | `178.7 us` | `139.4 us` | `37.5 us`  | `4.29 ms` (`25.7%`)   | `14.3 kB/frame` | `93` ropes      |
+| `Collision` `None`             | `61.4 us`  | `54.9 us`  | `4.8 us`   | `1.47 ms` (`8.8%`)    | `5.6 kB/frame`  | `271` ropes     |
+| `Box count` `40`, `All`        | `108.2 us` | `59.6 us`  | `46.8 us`  | `2.60 ms` (`15.6%`)   | `16.3 kB/frame` | `154` ropes     |
+| `Self collide`, `Radius` `0.3` | `73.8 us`  | `56.2 us`  | `15.8 us`  | `1.77 ms` (`10.6%`)   | `5.8 kB/frame`  | `225` ropes     |
+| `Mesh` `Tube`, `Passes` `4`    | `126.4 us` | `108.8 us` | `15.8 us`  | `3.03 ms` (`18.2%`)   | `10.3 kB/frame` | `131` ropes     |
 
 ---
 
@@ -301,9 +348,9 @@ The remaining four runs look like the baseline in the viewport, and all of their
 
 A run answers one question: how much of a tick does this field cost. Read it in this order.
 
-1. **`Field`** - is the field run inside the tick at all? The row already compares it against `Engine.PhysicsTicksPerSecond`, so `16.67 ms` is one tick at `60 Hz`. Past it, the game is losing physics ticks (and lags a lot).
+1. **`Field`** - is the field run inside the tick at all? The row already compares it against `Engine.PhysicsTicksPerSecond`, so `16.67 ms` is one tick at `60 Hz`. Past it, the game is losing physics ticks (and lags a lot). `Field` includes the off-step rebuild, which is what makes the `Process` row bigger than the baseline instead of smaller.
 2. **`Limit`** - how much room is left. It is the same budget read as a rope count, so the default field of `24` ropes has room for about ten times as many before the tick is full.
-3. **`Split`** - where the tick goes. If `Mesh rebuild` dominates, the cheap wins are the mesh and not the physics: `Mesh` `Ribbon` before `Tube`, `Render` `Physics` before `Process`, and fewer `Particles` before anything on the collision side. If `Simulation` dominates, the pass that grew is in the phase tree, and the setting that owns it is in [What Each Setting Changes](#4-what-each-setting-changes).
+3. **`Split`** and **`Off-step`** - where the tick goes. If `Mesh rebuild` dominates, the cheap wins are the mesh and not the physics: `Mesh` `Ribbon` before `Tube`, `Render` `Physics` before `Process`, and fewer `Particles` before anything on the collision side. If `Simulation` dominates, the pass that grew is in the phase tree, and the setting that owns it is in [What Each Setting Changes](#4-what-each-setting-changes).
 4. **`Step`** - what one rope costs, which is the number to carry into a real scene: the per-rope step times the ropes per tick, plus whatever the rest of the game costs.
 
 A field that is short on room is usually fixed in this order, cheapest change first:
@@ -315,7 +362,7 @@ A field that is short on room is usually fixed in this order, cheapest change fi
 * `Mesh Type` back to `Ribbon` for ropes that are far away or thin on screen.
 
 > [!TIP]
-> Measure the thing you ship. A field of identical ropes measured with the profiler off, a Release build and the same render mode as the game is a number you can plan with; an editor build with a debugger is less reliable.
+> Measure the thing you ship. The runs above are the editor's Debug assembly; a Release build runs the same scene with optimizations and without the editor-only per-tick work, and its numbers are the ones to plan with. To take one, export the project (the `Windows Desktop` preset builds the `ExportRelease` configuration) with `benchmark/benchmark.tscn` as its main scene and run the exported executable with `--headless`. The header of a report says which flavour it measured, and a game measures the same way through `RopeProfiler`, with the `Profiling` row switched off when the profiler's own cost matters.
 
 ---
 

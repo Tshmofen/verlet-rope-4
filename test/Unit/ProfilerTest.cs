@@ -106,6 +106,8 @@ public class ProfilerTest
         foreach (var phase in Enum.GetValues<RopePhase>())
         {
             AssertThat(RopeProfile.Empty.GetMicroseconds(phase)).IsEqual(0.0);
+            AssertThat(RopeProfile.Empty.GetOutsideMicroseconds(phase)).IsEqual(0.0);
+            AssertThat(RopeProfile.Empty.GetOutsideScopes(phase)).IsEqual(0);
         }
     }
 
@@ -186,6 +188,173 @@ public class ProfilerTest
         AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsGreaterEqual(profile.GetMicroseconds(RopePhase.Constraints));
     }
 
+    [TestCase]
+    public void TheMeanOfAPhaseIsPerStepAndNotPerWindow()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        for (var i = 0; i < 3; i++)
+        {
+            using (RopeProfiler.Measure(RopePhase.Total))
+            {
+                using (RopeProfiler.Measure(RopePhase.Forces))
+                {
+                    BusyWait();
+                }
+            }
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Steps).IsEqual(3);
+        AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsGreater(BusyMicroseconds / 2.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsLess(BusyMicroseconds * 1.5);
+        AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsGreater(BusyMicroseconds / 2.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsLess(BusyMicroseconds * 1.5);
+    }
+
+    [TestCase]
+    public void EveryScopeOfAPhaseAddsUp()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                using (RopeProfiler.Measure(RopePhase.Forces))
+                {
+                    BusyWait();
+                }
+            }
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsGreater(BusyMicroseconds * 1.5);
+        AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsLess(profile.GetMicroseconds(RopePhase.Total));
+    }
+
+    [TestCase]
+    public void StepsAreGroupedIntoTheTickTheyRanIn()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        RopeProfiler.End(RopePhase.Total, StartedMicrosecondsAgo(BusyMicroseconds), 10);
+        RopeProfiler.End(RopePhase.Total, StartedMicrosecondsAgo(BusyMicroseconds), 10);
+        RopeProfiler.End(RopePhase.Total, StartedMicrosecondsAgo(BusyMicroseconds), 11);
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Steps).IsEqual(3);
+        AssertThat(profile.Ticks).IsEqual(2);
+        AssertThat(profile.TickMicroseconds.Length).IsEqual(2);
+        AssertThat(profile.TickMicroseconds.Sum()).IsGreater(3.0 * BusyMicroseconds * 0.5);
+    }
+
+    [TestCase]
+    public void AWindowStoresTheTickItEndsIn()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        RopeProfiler.End(RopePhase.Total, StartedMicrosecondsAgo(BusyMicroseconds), 7);
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Ticks).IsEqual(1);
+        AssertThat(profile.TickMicroseconds.Length).IsEqual(1);
+        AssertThat(profile.TickMicroseconds[0]).IsGreater(BusyMicroseconds * 0.5);
+    }
+
+    [TestCase]
+    public void APhaseOutsideAStepIsMeasuredOnItsOwn()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        using (RopeProfiler.Measure(RopePhase.DrawOutsideStep))
+        {
+            BusyWait();
+        }
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            BusyWait();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Steps).IsEqual(1);
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(1);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsGreater(BusyMicroseconds / 2.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.DrawOutsideStep)).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public void OutsideStepScopesAddUpAcrossTheWindow()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        for (var i = 0; i < 2; i++)
+        {
+            using (RopeProfiler.Measure(RopePhase.DrawOutsideStep))
+            {
+                BusyWait();
+            }
+        }
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            BusyWait();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(2);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsGreater(BusyMicroseconds * 1.5);
+    }
+
+    [TestCase]
+    public void ADisabledProfilerDropsOutsideStepScopes()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = false;
+
+        using (RopeProfiler.Measure(RopePhase.DrawOutsideStep))
+        {
+            BusyWait();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(0);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public void AWindowWithoutAStepKeepsItsOutsideScopes()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        using (RopeProfiler.Measure(RopePhase.DrawOutsideStep))
+        {
+            BusyWait();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.Steps).IsEqual(0);
+        AssertThat(profile.Ticks).IsEqual(0);
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(1);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsGreater(BusyMicroseconds / 2.0);
+    }
+
     // The profiler is process-wide, so a suite that switches it on hands it back off for whatever runs after it.
     [After]
     public void DisableProfiler()
@@ -218,6 +387,11 @@ public class ProfilerTest
         while (Stopwatch.GetTimestamp() < until)
         {
         }
+    }
+
+    private static long StartedMicrosecondsAgo(int microseconds)
+    {
+        return Stopwatch.GetTimestamp() - (Stopwatch.Frequency * microseconds / 1_000_000);
     }
 
     #endregion

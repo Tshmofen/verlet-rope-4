@@ -26,14 +26,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private Viewport _viewport;
     private RopeBenchmarkRig _rig;
     private RopeBenchmarkHud _hud;
+    private RopeBenchmarkSweep _sweep;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
+    [Export] public NodePath SweepPath { get; set; } = new("../Sweep");
 
     public override void _Ready()
     {
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
+        _sweep = GetNodeOrNull<RopeBenchmarkSweep>(SweepPath);
 
         if (_rig == null)
         {
@@ -116,6 +119,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         AddSection("Measure");
         AddInt(_hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value);
         AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
+        AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
+        AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
     }
 
     private void AddSection(string title)
@@ -317,6 +322,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         actions.AddChild(CreateAction("Rebuild", () => _rig.Regenerate()));
         actions.AddChild(CreateAction("Default", RestoreDefaults));
+        actions.AddChild(CreateAction("Sweep", StartSweep));
 
         keys.AddChild(RopeBenchmarkFormat.CreateHint("F1 settings | F2 report"));
         keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
@@ -352,6 +358,18 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         ApplySettings();
+    }
+
+    private void StartSweep()
+    {
+        if (_sweep == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkSweep` at `{SweepPath}`, so there is nothing to sweep.");
+
+            return;
+        }
+
+        _sweep.StartSweep();
     }
 
     private static Button CreateAction(string text, Action action, bool isExpanding = true)

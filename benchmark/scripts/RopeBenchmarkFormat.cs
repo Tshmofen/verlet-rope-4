@@ -7,7 +7,7 @@ namespace VerletRope4.Benchmark;
 public static partial class RopeBenchmarkFormat
 {
     public const int DefaultFontSize = 20;
-    private const int LabelWidth = 8;
+    private const int LabelWidth = 9;
     public const int Margin = 16;
     private const int MinFontSize = 10;
     private const int NameWidth = 15;

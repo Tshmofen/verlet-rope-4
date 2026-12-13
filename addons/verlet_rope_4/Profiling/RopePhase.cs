@@ -28,5 +28,8 @@ public enum RopePhase
     Collision = 7,
 
     /// <summary> The mesh rebuild and its visibility update, measured only where the step itself draws. </summary>
-    Draw = 8
+    Draw = 8,
+
+    /// <summary> The mesh rebuild and its visibility update of a rope that draws in the process frame instead of the physics tick. </summary>
+    DrawOutsideStep = 9
 }
