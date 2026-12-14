@@ -198,10 +198,11 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
         _defaultButton = CreateAction("Default", RestoreDefaults);
-        _sweepButton = CreateAction("Sweep", StartSweep);
+        _sweepButton = CreateAction("Sweep", ToggleSweep);
         _baselineButton = CreateAction("Set base", CaptureBaseline);
-        _compareButton = CreateAction("Compare", StartComparison);
+        _compareButton = CreateAction("Compare", ToggleComparison);
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
+        _sweepStatus.Name = "Status";
         _sweepStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
         actions.AddChild(_rebuildButton);
@@ -245,12 +246,18 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         ApplySettings();
     }
 
-    private void StartSweep()
+    private void ToggleSweep()
     {
         if (_sweep == null)
         {
             GD.PushWarning($"`{Name}` found no `RopeBenchmarkSweep` at `{SweepPath}`, so there is nothing to sweep.");
 
+            return;
+        }
+
+        if (_sweep.IsRunning)
+        {
+            _sweep.CancelSweep();
             return;
         }
 
@@ -291,7 +298,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         if (_runner is { IsRunning: true })
         {
-            return $"Compare {_runner.RoundNumber}/{_runner.Rounds} | {_runner.CurrentArm}";
+            return $"Compare {_runner.RoundNumber}/{_runner.Rounds} | {_runner.CurrentArm} ({_sweep?.ProgressPercent ?? 0}%)";
         }
 
         var sweep = DescribeSweep();
@@ -303,13 +310,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         var isSweeping = _sweep is { IsRunning: true };
         var isComparing = _runner is { IsRunning: true };
+        var isStandaloneSweep = isSweeping && !isComparing;
         var isBusy = isSweeping || isComparing;
+
+        _sweepButton.Text = isStandaloneSweep ? "Cancel" : "Sweep";
+        _compareButton.Text = isComparing ? "Cancel" : "Compare";
         _applyButton.Disabled = isBusy || !_isStaged;
         _rebuildButton.Disabled = isBusy;
         _defaultButton.Disabled = isBusy;
-        _sweepButton.Disabled = isBusy || _sweep is { HasCounts: false };
+        _sweepButton.Disabled = isComparing || (!isStandaloneSweep && _sweep is { HasCounts: false });
         _baselineButton.Disabled = isBusy || _runner == null;
-        _compareButton.Disabled = isBusy || _runner is not { HasBaseline: true };
+        _compareButton.Disabled = !isComparing && (isBusy || _runner is not { HasBaseline: true });
     }
 
     private void CaptureBaseline()
@@ -323,11 +334,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _runner.CaptureBaseline();
     }
 
-    private void StartComparison()
+    private void ToggleComparison()
     {
         if (_runner == null)
         {
             GD.PushWarning($"`{Name}` found no `RopeBenchmarkRunner` at `{RunnerPath}`, so it has nothing to compare.");
+            return;
+        }
+
+        if (_runner.IsRunning)
+        {
+            _runner.CancelComparison();
             return;
         }
 

@@ -9,7 +9,7 @@ using VerletRope4.Tests.Integration.Harness;
 
 namespace VerletRope4.Tests.Integration;
 
-/// <summary> Drives `benchmark` through one sweep and one comparison of two rig configurations. </summary>
+/// <summary> Drives `benchmark` through one sweep, one comparison of two rig configurations and a cancelled run of each. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "integration")]
@@ -41,6 +41,7 @@ public class BenchmarkSweepTest
         var rig = root.GetNode<RopeBenchmarkRig>("Ropes");
         var sweep = root.GetNode<RopeBenchmarkSweep>("Sweep");
         var runner = root.GetNode<RopeBenchmarkRunner>("Runner");
+        var settings = root.GetNode<RopeBenchmarkSettings>("Settings");
         var jsonPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.json";
         var csvPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.csv";
         var configPath = RopeBenchmarkCsv.ConfigPath(csvPath);
@@ -78,6 +79,7 @@ public class BenchmarkSweepTest
             CheckCaseObject(checks, jsonPath);
             CheckCsv(checks, csvPath, configPath);
             await CheckComparisonAsync(checks, rig, hud, sweep, runner, csvPath, comparisonPath, windowPath);
+            await CheckCancellationAsync(checks, rig, hud, sweep, runner, settings, csvPath, windowPath);
         }
         finally
         {
@@ -131,6 +133,114 @@ public class BenchmarkSweepTest
         checks.Check(!hud.IsComparing, "the comparison releases the HUD window reports when it ends");
         checks.Check(!FileAccess.FileExists(windowPath), "the comparison keeps its window reports out of the HUD JSON file");
         CheckComparison(checks, comparisonPath);
+    }
+
+    private static async Task CheckCancellationAsync(
+        SceneChecks checks,
+        RopeBenchmarkRig rig,
+        RopeBenchmarkHud hud,
+        RopeBenchmarkSweep sweep,
+        RopeBenchmarkRunner runner,
+        RopeBenchmarkSettings settings,
+        string csvPath,
+        string windowPath)
+    {
+        var sweepButton = settings.GetNode<Button>("Panel/Window/Footer/Actions/Sweep");
+        var compareButton = settings.GetNode<Button>("Panel/Window/Footer/Compare/Compare");
+        var status = settings.GetNode<Label>("Panel/Window/Footer/Status");
+        var cancelPath = $"user://.temp/verlet-rope-benchmark-cancel-{Guid.NewGuid():N}.json";
+        var savedRopes = rig.RopeCount;
+        var savedParticles = rig.SimulationParticles;
+
+        try
+        {
+            rig.RopeWidth = 0.07f;
+            runner.CaptureBaseline();
+            rig.RopeWidth = 0.08f;
+            hud.Output = RopeBenchmarkOutput.Sweep;
+            hud.JsonPath = string.Empty;
+            sweep.CsvPath = string.Empty;
+            hud.IsPrinting = true;
+            hud.QuitAfterReports = 1000;
+            sweep.ReportsPerCase = 3;
+            sweep.RopeCounts = [3];
+            sweep.ParticleCounts = [5];
+            sweep.IsQuittingWhenDone = false;
+            runner.Rounds = 2;
+            runner.ResultPath = cancelPath;
+
+            sweepButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            checks.Check(sweep.IsRunning, "the cancellation sweep starts");
+            checks.Check(sweepButton.Text == "Cancel" && !sweepButton.Disabled, "Sweep turns into an enabled Cancel button while sweeping");
+            checks.Check(compareButton.Text == "Compare" && compareButton.Disabled, "Compare stays off while a standalone sweep runs");
+
+            sweepButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            checks.Check(!sweep.IsRunning, "the cancelled sweep stops");
+            checks.Check(sweepButton.Text == "Sweep" && !sweepButton.Disabled, "Sweep returns after its sweep is cancelled");
+            checks.Check(compareButton.Text == "Compare" && !compareButton.Disabled, "the retained baseline keeps Compare available after a sweep is cancelled");
+            checks.Check(hud.IsPrinting, "the cancelled sweep restores the HUD printing");
+            checks.Check(hud.QuitAfterReports == 1000, "the cancelled sweep restores the HUD quit-after setting");
+            checks.Check(rig.RopeCount == savedRopes && rig.SimulationParticles == savedParticles, "the cancelled sweep restores the field's rope and particle counts");
+
+            await WaitForRebuildAsync(rig);
+            hud.Output = RopeBenchmarkOutput.Run;
+            hud.JsonPath = windowPath;
+            sweep.CsvPath = csvPath;
+            hud.IsPrinting = false;
+            hud.QuitAfterReports = 0;
+            sweep.IsQuittingWhenDone = false;
+            runner.Rounds = 2;
+            runner.ResultPath = cancelPath;
+
+            compareButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            checks.Check(runner.IsRunning, "the cancellation comparison starts");
+            checks.Check(compareButton.Text == "Cancel" && !compareButton.Disabled, "Compare turns into an enabled Cancel button while comparing");
+            checks.Check(sweepButton.Text == "Sweep" && sweepButton.Disabled, "Sweep stays off while Compare owns the field");
+
+            var frames = 0;
+            while (runner.IsRunning && sweep.ProgressPercent == 0 && frames < 600)
+            {
+                await SceneHarness.WaitPhysicsFrames(rig, 1);
+                frames++;
+            }
+
+            var percent = sweep.ProgressPercent;
+            checks.Check(percent > 0 && percent < 100, $"the current arm reports progress in percent, it reports {percent}%");
+            checks.Check(
+                status.Text == $"Compare 1/2 | Baseline ({percent}%)",
+                $"the status shows the current arm's percentage, it reads `{status.Text}`"
+            );
+
+            compareButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            checks.Check(!runner.IsRunning, "the cancelled comparison stops");
+            checks.Check(!sweep.IsRunning, "the cancelled comparison stops its arm sweep");
+            checks.Check(runner.HasBaseline, "the cancelled comparison keeps its baseline");
+            checks.Check(!hud.IsComparing, "the cancelled comparison releases the HUD window reports");
+            checks.Check(!FileAccess.FileExists(cancelPath), "the cancelled comparison writes no result");
+            checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the cancelled comparison puts the candidate rig back");
+            checks.Check(string.Equals(hud.JsonPath, windowPath, StringComparison.Ordinal), "the cancelled comparison restores the HUD JSON path");
+            checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the cancelled comparison restores the sweep CSV path");
+            checks.Check(compareButton.Text == "Compare" && !compareButton.Disabled, "Compare returns with the retained baseline");
+            checks.Check(sweepButton.Text == "Sweep" && !sweepButton.Disabled, "Sweep returns after the comparison is cancelled");
+        }
+        finally
+        {
+            Remove(cancelPath);
+        }
+    }
+
+    private static async Task WaitForRebuildAsync(RopeBenchmarkRig rig)
+    {
+        var frames = 0;
+        while (rig.IsRebuildPending && frames < 120)
+        {
+            await SceneHarness.WaitPhysicsFrames(rig, 1);
+            frames++;
+        }
     }
 
     /// <summary> Reads the JSON array a sweep leaves, which holds the one case object its single case produced. </summary>

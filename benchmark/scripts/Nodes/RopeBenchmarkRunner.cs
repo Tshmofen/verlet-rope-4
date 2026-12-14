@@ -182,6 +182,24 @@ public partial class RopeBenchmarkRunner : Node
         StartArm();
     }
 
+    /// <summary> Stops the active arm and abandons the comparison without writing a result, keeping the captured baseline for a retry. </summary>
+    public void CancelComparison()
+    {
+        if (!IsRunning)
+        {
+            GD.PushWarning($"`{Name}` is not comparing, so there is nothing to cancel.");
+            return;
+        }
+
+        if (_sweep is { IsRunning: true })
+        {
+            _sweep.CancelSweep();
+        }
+
+        GD.Print("ab cancelled");
+        End(false);
+    }
+
     #region Utility
 
     private void StartArm()

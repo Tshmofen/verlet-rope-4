@@ -155,6 +155,20 @@ public class BenchmarkOutputTest
     }
 
     [TestCase]
+    public void TheReportHeaderLeadsWithTheAddonVersionAndBuildCommit()
+    {
+        var header = RopeBenchmarkReportText.ComposePlaceholder(1)[0].Plain;
+        var commit = RopeBenchmarkEnvironment.Commit;
+        var shortCommit = commit.Length > 7 ? commit[..7] : commit;
+
+        AssertThat(header.StartsWith(
+            $"VerletRope {RopeBenchmarkEnvironment.AddonVersion} ({shortCommit}) benchmark | "
+            + $"Godot {RopeBenchmarkEnvironment.Version} | {RopeBenchmarkEnvironment.Os}",
+            StringComparison.Ordinal
+        )).IsTrue();
+    }
+
+    [TestCase]
     public void ACaseRowCarriesItsIdentityAndMetrics()
     {
         var row = RopeBenchmarkCsv.Row(CreateSummary());

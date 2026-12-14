@@ -59,6 +59,23 @@ public partial class RopeBenchmarkSweep : Node
     public int CaseRopes { get; private set; }
     public int CaseParticles { get; private set; }
     public int CaseReports => _reports.Count;
+    /// <summary> Percentage of the sweep's reports collected so far, from the finished cases and the current one. </summary>
+    public int ProgressPercent
+    {
+        get
+        {
+            var totalReports = (long)TotalCases * ReportsPerCase;
+
+            if (totalReports <= 0)
+            {
+                return 0;
+            }
+
+            var collected = ((long)_caseIndex * ReportsPerCase) + _reports.Count;
+
+            return Mathf.Clamp((int)(collected * 100 / totalReports), 0, 100);
+        }
+    }
     /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
     public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts, RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount)
                              && RopeBenchmarkCounts.IsUsable(ParticleCounts, RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles);
@@ -175,6 +192,18 @@ public partial class RopeBenchmarkSweep : Node
         _hasWrittenConfig = false;
         GD.Print(RopeBenchmarkCsv.CompactHeader);
         BeginCase();
+    }
+
+    /// <summary> Stops the sweep without finishing its current case, keeping its completed cases and restoring the field and HUD settings. </summary>
+    public void CancelSweep()
+    {
+        if (!IsRunning)
+        {
+            GD.PushWarning($"`{Name}` is not sweeping, so there is nothing to cancel.");
+            return;
+        }
+
+        Stop(false);
     }
 
     private void OpenCsv()
@@ -316,6 +345,11 @@ public partial class RopeBenchmarkSweep : Node
 
     private void Finish()
     {
+        Stop(true);
+    }
+
+    private void Stop(bool isCompleted)
+    {
         _hud.IsSweeping = false;
         _hud.Reported -= Collect;
         IsRunning = false;
@@ -330,6 +364,13 @@ public partial class RopeBenchmarkSweep : Node
         _csvConfig?.Dispose();
         _csvConfig = null;
         Changed?.Invoke();
+
+        if (!isCompleted)
+        {
+            GD.Print("sweep cancelled");
+            return;
+        }
+
         GD.Print("sweep done");
 
         if (IsQuittingWhenDone && NodeUtility.IsHeadless)

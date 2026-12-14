@@ -123,7 +123,7 @@ The `Sweep` node measures every combination of two lists of counts, `RopeCounts`
 2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
 3. prints one console line a case under a fixed compact header - the ropes, the particles, the reports it folded, the median step and its `p95` in microseconds, the median field in milliseconds, the tick `p95` and the steps - and, when `Output` is `Sweep`, writes the `21`-column CSV row of that case to `res://.temp/verlet-rope-benchmark-sweep.csv`, its one-row configuration sidecar to `verlet-rope-benchmark-sweep-config.csv`, and one object a case in the JSON array.
 
-While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. `Apply`, `Rebuild`, `Default`, `Sweep`, `Set base` and `Compare` are off until it ends, because the sweep owns the field for as long as it measures, and it puts back the field, the printing and the quit-after setting it opened with. The console closes the run with `sweep done`; with `Output` `Sweep`, the case CSV holds its trimmed header and one row a case, its sidecar holds the header and one configuration row, and the JSON array holds one object a case. The array is closed again after every case, so a reader that opens it between cases finds valid JSON, while the case CSV, its configuration sidecar and the JSON array are released on `sweep done`. A sweep in `Off`/`Run` warns that it writes no files and measures anyway, and one whose CSV, configuration sidecar or JSON paths collide warns and opens none of them, since no single file holds both a CSV and an array at once.
+While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. The `Sweep` button reads `Cancel` while it runs; cancelling stops before the current case completes, puts back the field, the printing and the quit-after setting the sweep opened with, and leaves the cases already printed and written. `Apply`, `Rebuild`, `Default`, `Set base` and `Compare` are off until it ends, because the sweep owns the field for as long as it measures, and a completed sweep puts back those same settings. The console closes a completed run with `sweep done` and a cancelled one with `sweep cancelled`; with `Output` `Sweep`, the case CSV holds its trimmed header and one row a case, its sidecar holds the header and one configuration row, and the JSON array holds one object a case. The array is closed again after every case, so a reader that opens it between cases finds valid JSON, while the case CSV, its configuration sidecar and the JSON array are released when the sweep ends. A sweep in `Off`/`Run` warns that it writes no files and measures anyway, and one whose CSV, configuration sidecar or JSON paths collide warns and opens none of them, since no single file holds both a CSV and an array at once.
 
 `Sweep` stays off while either list is empty, and an entry that is not a count in the rig's range (1..200 ropes, 3..100 particles), or an empty field, keeps the list that is already there instead of measuring nothing.
 
@@ -141,11 +141,11 @@ With `Output` `Run` every window is an element of the JSON file; with `Sweep` ea
 
 ### The comparison
 
-`RopeBenchmarkRunner` compares two rig configurations under the same measurement settings. Press `Set base` to capture the rig values the field has now, change a setting, press `Apply`, then press `Compare`; the candidate is the rig configuration the scene has when `Compare` starts. Both arms use the same `SampleFrames`, warmup, sweep grid and frame pacing, so only the rig configuration differs between them.
+`RopeBenchmarkRunner` compares two rig configurations under the same measurement settings. Press `Set base` to capture the rig values the field has now, change a setting, press `Apply`, then press `Compare`; the candidate is the rig configuration the scene has when `Compare` starts. Both arms use the same `SampleFrames`, warmup, sweep grid and frame pacing, so only the rig configuration differs between them. While it compares, the status reads the round, the current arm and the percentage of that arm's reports, such as `Compare 2/5 | Baseline (33%)`, and the `Compare` button reads `Cancel`. Cancelling stops the active arm, abandons the comparison without writing a result, puts back the candidate rig and the HUD and sweep state, and keeps the baseline for a retry; the `Sweep` button stays off while the comparison owns the field.
 
 Each round measures baseline, candidate, candidate and baseline, and each of those is a complete sweep. `Rounds` opens at `5` and `Threshold` at `2` percent. For each case and each of its `Step` median in microseconds, `Field` median and `Tick` median in milliseconds, a pair's change is `(candidate - baseline) / baseline * 100`, a round's change is the median of its two pair changes and the reported change is the median of the round changes. A change within the threshold is `no detectable change`. Beyond it, the candidate is `faster` or `slower` only when at least `Rounds - 1` rounds move the same way; otherwise the verdict is `not settled`. A comparison whose baseline costs zero cannot form a percentage and reads `unavailable`.
 
-The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.json` by default, as `schema` `1`: it records the `run` (with `output` `Compare`), the `comparison` settings, both rig `configurations`, every arm run with the medians of its cases, and the per-case verdicts. The arm sweeps write no case files of their own, and the HUD's window file output is suppressed while the comparison runs. The console labels each arm and ends with one row per case and metric. The runner puts back the candidate rig, the HUD and sweep paths, and the quit-after setting when it ends, leaving the HUD's output mode as it found it; a completed comparison clears the baseline, and an aborted one keeps it.
+The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.json` by default, as `schema` `1`: it records the `run` (with `output` `Compare`), the `comparison` settings, both rig `configurations`, every arm run with the medians of its cases, and the per-case verdicts. The arm sweeps write no case files of their own, and the HUD's window file output is suppressed while the comparison runs. The console labels each arm and, when the comparison completes, ends with one row per case and metric; a cancelled one ends with `ab cancelled`. The runner puts back the candidate rig, the HUD and sweep paths, and the quit-after setting when it ends, leaving the HUD's output mode as it found it; a completed comparison clears the baseline, and an aborted or cancelled one keeps it.
 
 ### Controls
 
@@ -156,9 +156,9 @@ The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.js
 | `Apply`   | Writes the staged rows as one batch and starts the warm-up over.                                                     |
 | `Rebuild` | Rebuilds the field from the values the nodes already carry.                                                          |
 | `Default` | Returns every row to the value it opened at, and rebuilds only if one of them differs.                               |
-| `Sweep`   | Runs the rope/particle sweep described above, and is off while a list is empty or a sweep or comparison is running.   |
+| `Sweep`   | Runs the rope/particle sweep described above. While it runs the button reads `Cancel` and stops the sweep; it is off while a list is empty or a comparison is running. |
 | `Set base` | Captures the current rig configuration as the baseline of the next comparison, and is off while a sweep or comparison runs. |
-| `Compare` | Runs the ABBA comparison described above, and is off until a baseline exists or while a sweep or comparison runs.      |
+| `Compare` | Runs the ABBA comparison described above. While it runs the button reads `Cancel` and abandons the comparison; it is off until a baseline exists or while a sweep is running. |
 | `Quit`    | Ends the run.                                                                                                        |
 | `Copy`    | Copies the last report to the clipboard - the report can also be printed to the console with `Printing` on, so a run can be logged instead. |
 
@@ -172,7 +172,7 @@ Applying a change starts the warm-up over as well, so the first report after it 
 
 <img width="880" alt="The report window of the benchmark scene" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_report.png"/>
 
-The first two lines are the header: engine version, OS, CPU and build flavour. The rest is grouped into what the window produced, what was measured, and how the step splits up.
+The first line is the header: addon version and short build commit, then engine version and OS. The second line adds the CPU and build flavour. The full commit is recorded in the JSON and the CSV sidecar. The rest is grouped into what the window produced, what was measured, and how the step splits up.
 
 | Row        | What it reports                                                                                                                                           |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -317,7 +317,7 @@ The field itself is `24` ropes of `20` particles hanging between two anchors `0.
 <img width="880" alt="Twenty-four ropes of the default field hanging as loops on the ground" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_baseline.png"/>
 
 ```text
-VerletRope benchmark | Godot 4.8-stable (official) | Windows
+VerletRope 2.3.1 (0daba02) benchmark | Godot 4.8-stable (official) | Windows
 Intel(R) Core(TM) i5-14600KF | Debug Build | editor code
 
 Frame    Mean 6.25 ms | p50 6.29 ms | p95 6.86 ms | p99 7.05 ms | 160 fps

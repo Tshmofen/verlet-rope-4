@@ -14,6 +14,7 @@ public static class RopeBenchmarkReportText
 {
     private const double Kilobyte = 1024.0;
     private const int MinRepeatWindows = 2;
+    private const int ShortCommitLength = 7;
 
     public static List<(string Plain, string Rich)> Compose(RopeBenchmarkReport report, RopeBenchmarkRig rig, double tickMilliseconds, bool hasSteps, bool isProfiling)
     {
@@ -76,8 +77,12 @@ public static class RopeBenchmarkReportText
 
     private static void AddEnvironment(List<(string Plain, string Rich)> lines)
     {
+        var commit = RopeBenchmarkEnvironment.Commit;
+        var shortCommit = commit.Length > ShortCommitLength ? commit[..ShortCommitLength] : commit;
+
         RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Header(
-            $"VerletRope benchmark | Godot {RopeBenchmarkEnvironment.Version} | {RopeBenchmarkEnvironment.Os}"
+            $"VerletRope {RopeBenchmarkEnvironment.AddonVersion} ({shortCommit}) benchmark | "
+            + $"Godot {RopeBenchmarkEnvironment.Version} | {RopeBenchmarkEnvironment.Os}"
             + (RopeBenchmarkEnvironment.IsHeadless ? " | headless" : string.Empty)
         ));
         RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Header($"{RopeBenchmarkEnvironment.Cpu} | {RopeBenchmarkEnvironment.Build}"));
