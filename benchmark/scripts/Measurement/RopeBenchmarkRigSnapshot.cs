@@ -66,4 +66,29 @@ public readonly struct RopeBenchmarkRigSnapshot
             IsDisabledWhenInvisible = RopeBenchmarkFieldBuilder.IsDisabledWhenInvisible
         };
     }
+
+    /// <summary> Writes every setting this snapshot carries back onto <paramref name="rig"/>, leaving its rope and particle counts to the sweep. </summary>
+    public void Apply(RopeBenchmarkRig rig)
+    {
+        rig.FieldWidth = FieldWidth;
+        rig.FieldDepth = FieldDepth;
+        rig.FieldPadding = FieldPadding;
+        rig.AnchorHeight = AnchorHeight;
+        rig.AnchorGap = AnchorGap;
+        rig.MeshType = Mesh;
+        rig.RenderMode = Render;
+        rig.CollisionBehavior = Collision;
+        rig.CollisionType = CollisionType;
+        rig.IsSelfColliding = IsSelfColliding;
+        rig.SelfCollisionRadius = SelfCollisionRadius;
+        rig.Stiffness = Stiffness;
+        rig.StiffnessIterations = StiffnessIterations;
+        rig.DampingFactor = DampingFactor;
+        rig.PreprocessIterations = Preprocess;
+        rig.RopeLength = Length;
+        rig.RopeWidth = RopeWidth;
+        rig.DynamicBodySize = BoxSize;
+        rig.DynamicBodyCount = DynamicBodies;
+        rig.MaxDynamicCollisions = MaxDynamicCollisions;
+    }
 }

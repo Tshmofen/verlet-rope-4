@@ -37,10 +37,14 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private int _generation;
     private int _reportCount;
     private bool _isProfiling = true;
+    private RopeBenchmarkFramePacing _framePacing = RopeBenchmarkFramePacing.Project;
     private RopeBenchmarkOutput _output;
     private string _jsonFailurePath = string.Empty;
     private string _jsonPath = string.Empty;
     private bool _wasProfilingEnabled;
+    private DisplayServer.VSyncMode _savedVsyncMode;
+    private int _savedMaxFps;
+    private bool _hasSavedFramePacing;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
@@ -75,6 +79,30 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Prints every report as well as drawing it, which is off by default so an ordinary run does not fill the console. </summary>
     [Export] public bool IsPrinting { get; set; }
 
+    /// <summary> Whether the run leaves frame pacing to the project or removes the vsync and frame cap for its reports. </summary>
+    [Export]
+    public RopeBenchmarkFramePacing FramePacing
+    {
+        get => _framePacing;
+        set
+        {
+            if (_framePacing == value)
+            {
+                return;
+            }
+
+            _framePacing = value;
+
+            if (!IsInsideTree())
+            {
+                return;
+            }
+
+            ApplyFramePacing();
+            _sampler.Restart();
+        }
+    }
+
     /// <summary> What a run writes to files: nothing, the full report of every window, or one object per completed sweep case. </summary>
     [Export]
     public RopeBenchmarkOutput Output
@@ -98,6 +126,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Whether a sweep currently owns the window reports of this HUD, which suppresses the `Sweep` warning and is set by `RopeBenchmarkSweep`. </summary>
     public bool IsSweeping { get; set; }
+
+    /// <summary> Whether a comparison currently owns the window reports, which keeps them out of its file until the comparison ends. </summary>
+    public bool IsComparing { get; set; }
 
     /// <summary> File every report is added to as one element of a JSON array, which a sweep or a spreadsheet reads; blank leaves it unwritten. </summary>
     [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
@@ -137,6 +168,8 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         _wasProfilingEnabled = RopeProfiler.IsEnabled;
         RopeProfiler.IsEnabled = _isProfiling;
+        SaveFramePacing();
+        ApplyFramePacing();
 
         if (NodeUtility.IsHeadless && QuitAfterReports <= 0)
         {
@@ -203,6 +236,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         _viewport.SizeChanged -= ApplyScale;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
+        RestoreFramePacing();
         CloseJson();
     }
 
@@ -316,6 +350,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     private void WriteJson(RopeBenchmarkReport report)
     {
+        if (IsComparing)
+        {
+            return;
+        }
+
         if (Output == RopeBenchmarkOutput.Sweep)
         {
             WarnSweepWithoutSweep();
@@ -442,6 +481,46 @@ public partial class RopeBenchmarkHud : CanvasLayer
     #endregion
 
     #region Measurement
+
+    private void SaveFramePacing()
+    {
+        _savedVsyncMode = DisplayServer.WindowGetVsyncMode();
+        _savedMaxFps = Engine.MaxFps;
+        _hasSavedFramePacing = true;
+    }
+
+    private void ApplyFramePacing()
+    {
+        if (!_hasSavedFramePacing)
+        {
+            return;
+        }
+
+        var isUncapped = _framePacing == RopeBenchmarkFramePacing.Uncapped;
+
+        if (!NodeUtility.IsHeadless)
+        {
+            DisplayServer.WindowSetVsyncMode(isUncapped ? DisplayServer.VSyncMode.Disabled : _savedVsyncMode);
+        }
+
+        Engine.MaxFps = isUncapped ? 0 : _savedMaxFps;
+    }
+
+    private void RestoreFramePacing()
+    {
+        if (!_hasSavedFramePacing)
+        {
+            return;
+        }
+
+        if (!NodeUtility.IsHeadless)
+        {
+            DisplayServer.WindowSetVsyncMode(_savedVsyncMode);
+        }
+
+        Engine.MaxFps = _savedMaxFps;
+        _hasSavedFramePacing = false;
+    }
 
     public void RestartMeasurement()
     {

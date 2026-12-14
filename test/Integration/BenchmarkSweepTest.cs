@@ -9,20 +9,26 @@ using VerletRope4.Tests.Integration.Harness;
 
 namespace VerletRope4.Tests.Integration;
 
-/// <summary> Drives `benchmark`, whose sweep measures one case and writes it as one JSON object and one CSV row. </summary>
+/// <summary> Drives `benchmark` through one sweep and one comparison of two rig configurations. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "integration")]
 public class BenchmarkSweepTest
 {
-    /// <summary> Physics frames the sweep is given for its one case, which is a couple of ten-frame windows. </summary>
+    /// <summary> Physics frames a sweep is given for its one case, which is a couple of ten-frame windows. </summary>
     private const int SweepFrames = 600;
 
-    /// <summary> Cells the full CSV header carries, which is one per exported setting and one per case metric. </summary>
-    private const int HeaderCells = 67;
+    /// <summary> Physics frames the eight ABBA sweeps of the comparison are given. </summary>
+    private const int ComparisonFrames = 2400;
+
+    /// <summary> Cells the case CSV header carries. </summary>
+    private const int HeaderCells = 21;
+
+    /// <summary> Cells the one-row configuration sidecar carries. </summary>
+    private const int ConfigCells = 48;
 
     [TestCase]
-    public async Task TheSweepWritesOneCaseObjectAndOneCsvRow()
+    public async Task TheSceneWritesItsSweepAndAbbaComparison()
     {
         await SceneHarness.RunAsync("res://benchmark/benchmark.tscn", RunSceneAsync);
     }
@@ -32,9 +38,14 @@ public class BenchmarkSweepTest
     private static async Task RunSceneAsync(Node root, SceneChecks checks)
     {
         var hud = root.GetNode<RopeBenchmarkHud>("Hud");
+        var rig = root.GetNode<RopeBenchmarkRig>("Ropes");
         var sweep = root.GetNode<RopeBenchmarkSweep>("Sweep");
+        var runner = root.GetNode<RopeBenchmarkRunner>("Runner");
         var jsonPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.json";
         var csvPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.csv";
+        var configPath = RopeBenchmarkCsv.ConfigPath(csvPath);
+        var comparisonPath = $"user://.temp/verlet-rope-benchmark-ab-{Guid.NewGuid():N}.json";
+        var windowPath = $"user://.temp/verlet-rope-benchmark-window-{Guid.NewGuid():N}.json";
 
         try
         {
@@ -65,19 +76,72 @@ public class BenchmarkSweepTest
             checks.Check(!sweep.IsRunning, $"the sweep finishes its one case, it was still running after {frames} physics frames");
 
             CheckCaseObject(checks, jsonPath);
-            CheckCsv(checks, csvPath);
+            CheckCsv(checks, csvPath, configPath);
+            await CheckComparisonAsync(checks, rig, hud, sweep, runner, csvPath, comparisonPath, windowPath);
         }
         finally
         {
             Remove(jsonPath);
             Remove(csvPath);
+            Remove(configPath);
+            Remove(comparisonPath);
+            Remove(windowPath);
         }
+    }
+
+    private static async Task CheckComparisonAsync(
+        SceneChecks checks,
+        RopeBenchmarkRig rig,
+        RopeBenchmarkHud hud,
+        RopeBenchmarkSweep sweep,
+        RopeBenchmarkRunner runner,
+        string csvPath,
+        string comparisonPath,
+        string windowPath)
+    {
+        hud.JsonPath = windowPath;
+        hud.Output = RopeBenchmarkOutput.Run;
+        hud.RestartMeasurement();
+
+        runner.Rounds = 2;
+        runner.ThresholdPercent = 100.0f;
+        runner.ResultPath = comparisonPath;
+        rig.RopeWidth = 0.07f;
+        runner.CaptureBaseline();
+
+        checks.Check(runner.HasBaseline, "the runner captures the baseline configuration");
+        rig.RopeWidth = 0.08f;
+        runner.StartComparison();
+
+        checks.Check(runner.IsRunning, "the comparison starts its ABBA runs");
+
+        var frames = 0;
+        while (runner.IsRunning && frames < ComparisonFrames)
+        {
+            await SceneHarness.WaitPhysicsFrames(rig, 1);
+            frames++;
+        }
+
+        checks.Check(!runner.IsRunning, $"the comparison finishes, it was still running after {frames} physics frames");
+        checks.Check(!runner.HasBaseline, "the completed comparison clears its baseline");
+        checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the comparison puts the candidate configuration back");
+        checks.Check(hud.Output == RopeBenchmarkOutput.Run, "the comparison leaves the HUD output mode alone");
+        checks.Check(string.Equals(hud.JsonPath, windowPath, StringComparison.Ordinal), "the comparison restores the HUD JSON path");
+        checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the comparison restores the sweep CSV path");
+        checks.Check(!hud.IsComparing, "the comparison releases the HUD window reports when it ends");
+        checks.Check(!FileAccess.FileExists(windowPath), "the comparison keeps its window reports out of the HUD JSON file");
+        CheckComparison(checks, comparisonPath);
     }
 
     /// <summary> Reads the JSON array a sweep leaves, which holds the one case object its single case produced. </summary>
     private static void CheckCaseObject(SceneChecks checks, string path)
     {
         checks.Check(FileAccess.FileExists(path), $"the sweep writes its case object to `{path}`");
+
+        if (!FileAccess.FileExists(path))
+        {
+            return;
+        }
 
         var array = JsonNode.Parse(FileAccess.GetFileAsString(path)).AsArray();
 
@@ -103,6 +167,12 @@ public class BenchmarkSweepTest
         var addonVersion = run["addon_version"].GetValue<string>();
         checks.Check(addonVersion.Length > 0 && addonVersion != "unknown", $"the run records the addon version, it records `{addonVersion}`");
 
+        var commit = run["commit"].GetValue<string>();
+        checks.Check(commit.Length >= 7 && commit != "unknown", $"the run records the build commit, it records `{commit}`");
+
+        var framePacing = run["frame_pacing"].GetValue<string>();
+        checks.Check(framePacing == "Project", $"the run records its frame pacing setting, it records `{framePacing}`");
+
         var vsync = run["vsync"].GetValue<string>();
         checks.Check(vsync == "headless", $"the run records the vertical sync of a headless run, it records `{vsync}`");
 
@@ -125,23 +195,94 @@ public class BenchmarkSweepTest
         checks.Check(stepMedian > 0.0, $"the case measured a step cost over its window, its median is {stepMedian} us");
     }
 
-    /// <summary> Reads the CSV a sweep leaves, whose one row is not split on commas because a GPU name may carry one. </summary>
-    private static void CheckCsv(SceneChecks checks, string path)
+    /// <summary> Reads the case CSV and its one-row configuration sidecar, whose one row is not split because a GPU name may carry a comma. </summary>
+    private static void CheckCsv(SceneChecks checks, string path, string configPath)
     {
-        checks.Check(FileAccess.FileExists(path), $"the sweep writes its CSV rows to `{path}`");
+        checks.Check(FileAccess.FileExists(path), $"the sweep writes its case CSV rows to `{path}`");
+        checks.Check(FileAccess.FileExists(configPath), $"the sweep writes its configuration sidecar to `{configPath}`");
 
-        var lines = FileAccess.GetFileAsString(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        checks.Check(lines.Length == 2, $"`{path}` holds the header and the one case row, it holds {lines.Length} line(s)");
-
-        if (lines.Length < 2)
+        if (!FileAccess.FileExists(path) || !FileAccess.FileExists(configPath))
         {
             return;
         }
 
-        var header = lines[0].Split(',').Length;
-        checks.Check(header == HeaderCells, $"the header names {HeaderCells} columns, it names {header}");
-        checks.Check(!lines[0].Contains(' '), "no column name carries a space");
-        checks.Check(lines[1].Length > 0, "the case row is not empty");
+        var lines = FileAccess.GetFileAsString(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        checks.Check(lines.Length == 2, $"`{path}` holds the header and the one case row, it holds {lines.Length} line(s)");
+
+        if (lines.Length >= 2)
+        {
+            var header = lines[0].Split(',').Length;
+            checks.Check(header == HeaderCells, $"the case header names {HeaderCells} columns, it names {header}");
+            checks.Check(!lines[0].Contains(' '), "no case column name carries a space");
+            checks.Check(lines[1].Length > 0, "the case row is not empty");
+        }
+
+        var configLines = FileAccess.GetFileAsString(configPath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        checks.Check(configLines.Length == 2, $"`{configPath}` holds the header and the one configuration row, it holds {configLines.Length} line(s)");
+
+        if (configLines.Length >= 2)
+        {
+            var header = configLines[0].Split(',').Length;
+            checks.Check(header == ConfigCells, $"the configuration header names {ConfigCells} columns, it names {header}");
+            checks.Check(configLines[0].Contains("run_commit"), "the configuration header names the build commit");
+            checks.Check(configLines[1].Length > 0, "the configuration row is not empty");
+        }
+    }
+
+    /// <summary> Reads the comparison document, which holds both rigs, every ABBA run and a verdict for every case. </summary>
+    private static void CheckComparison(SceneChecks checks, string path)
+    {
+        checks.Check(FileAccess.FileExists(path), $"the runner writes its comparison to `{path}`");
+
+        if (!FileAccess.FileExists(path))
+        {
+            return;
+        }
+
+        var json = JsonNode.Parse(FileAccess.GetFileAsString(path));
+        var settings = json["comparison"];
+        var runs = json["runs"].AsArray();
+        var cases = json["cases"].AsArray();
+
+        var schema = json["schema"].GetValue<int>();
+        checks.Check(schema == 1, $"the comparison carries schema 1, it carries {schema}");
+        checks.Check(json["run"]["output"].GetValue<string>() == "Compare", "the comparison records its own output");
+        checks.Check(settings["rounds"].GetValue<int>() == 2, "the comparison records its two rounds");
+        checks.Check(settings["pair_count"].GetValue<int>() == 4, "the comparison records its four pairs");
+        checks.Check(settings["required_agreement"].GetValue<int>() == 1, "the comparison records its required agreement");
+
+        var baselineWidth = json["configurations"]["baseline"]["rig"]["rope_width"].GetValue<double>();
+        var candidateWidth = json["configurations"]["candidate"]["rig"]["rope_width"].GetValue<double>();
+        checks.Check(Mathf.IsEqualApprox((float)baselineWidth, 0.07f), $"the baseline keeps its rope width, it records {baselineWidth}");
+        checks.Check(Mathf.IsEqualApprox((float)candidateWidth, 0.08f), $"the candidate keeps its rope width, it records {candidateWidth}");
+
+        checks.Check(runs.Count == 8, $"the comparison holds the eight arm runs, it holds {runs.Count}");
+
+        if (runs.Count == 8)
+        {
+            checks.Check(runs[0]["arm"].GetValue<string>() == "baseline", "round one starts with the baseline");
+            checks.Check(runs[1]["arm"].GetValue<string>() == "candidate", "round one follows it with the candidate");
+            checks.Check(runs[2]["arm"].GetValue<string>() == "candidate", "round one repeats the candidate");
+            checks.Check(runs[3]["arm"].GetValue<string>() == "baseline", "round one ends with the baseline");
+        }
+
+        checks.Check(cases.Count == 1, $"the comparison judges the one case, it judges {cases.Count}");
+
+        if (cases.Count == 1)
+        {
+            CheckVerdict(checks, cases[0], "step");
+            CheckVerdict(checks, cases[0], "field");
+            CheckVerdict(checks, cases[0], "tick");
+        }
+    }
+
+    private static void CheckVerdict(SceneChecks checks, JsonNode comparisonCase, string metric)
+    {
+        var verdict = comparisonCase[metric]["verdict"].GetValue<string>();
+
+        checks.Check(
+            verdict is "faster" or "slower" or "no detectable change" or "not settled" or "unavailable",
+            $"the {metric} metric carries a known verdict, it carries `{verdict}`");
     }
 
     /// <summary> Removes the file a sweep wrote, so a run that failed leaves nothing behind either. </summary>

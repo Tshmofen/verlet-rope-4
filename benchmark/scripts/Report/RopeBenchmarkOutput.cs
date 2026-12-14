@@ -9,6 +9,6 @@ public enum RopeBenchmarkOutput
     /// <summary> Every window is added to the HUD's JSON array as one full report object. </summary>
     Run,
 
-    /// <summary> A sweep writes one JSON object and one CSV row per completed case. </summary>
+    /// <summary> A sweep writes one JSON object and one case CSV row per completed case, beside the one-row configuration sidecar of the sweep. </summary>
     Sweep
 }

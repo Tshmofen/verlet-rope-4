@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://dmuvk2uv8tcl" path="res://benchmark/scripts/Nodes/RopeBenchmarkHud.cs" id="3_hud"]
 [ext_resource type="Script" uid="uid://bflkupt6c6gh7" path="res://benchmark/scripts/Nodes/RopeBenchmarkSettings.cs" id="4_settings"]
 [ext_resource type="Script" uid="uid://cjx2l703cqe" path="res://benchmark/scripts/Nodes/RopeBenchmarkSweep.cs" id="5_sweep"]
+[ext_resource type="Script" uid="uid://dlp3m7fglw4jy" path="res://benchmark/scripts/Nodes/RopeBenchmarkRunner.cs" id="6_runner"]
 
 [node name="RopeBenchmark" type="Node3D" unique_id=886556654]
 
@@ -25,3 +26,6 @@ script = ExtResource("4_settings")
 
 [node name="Sweep" type="Node" parent="."]
 script = ExtResource("5_sweep")
+
+[node name="Runner" type="Node" parent="."]
+script = ExtResource("6_runner")

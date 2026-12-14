@@ -5,16 +5,19 @@ using VerletRope4.Benchmark.Nodes;
 
 namespace VerletRope4.Benchmark.Report;
 
-/// <summary> The run and the machine one report was measured on, which every JSON element and CSV row carries so two runs can be compared. </summary>
+/// <summary> The run and the machine one report was measured on, which every JSON element and the one-row configuration sidecar carry so two runs can be compared. </summary>
 public sealed class RopeBenchmarkRunInfo
 {
     /// <summary> Version the installed addon declares in its plugin.cfg, or <c>unknown</c> when that file cannot be read. </summary>
     public string AddonVersion { get; init; }
 
+    /// <summary> Commit the benchmark assembly was built from, or <c>unknown</c> when the build carries no source revision. </summary>
+    public string Commit { get; init; }
+
     /// <summary> When the run was captured, as the round-trip UTC form of <see cref="DateTime"/> carries. </summary>
     public string TimestampUtc { get; init; }
 
-    /// <summary> What the run writes, which decides whether the result is a JSON array or a CSV row. </summary>
+    /// <summary> What the run writes, which decides whether the result is a JSON array or a CSV row; a comparison records `Compare`. </summary>
     public string Output { get; init; }
 
     /// <summary> Whether the run has no window, which is what the renderer, the GPU and the vertical sync report. </summary>
@@ -38,6 +41,9 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Vertical sync mode of the window, or <c>headless</c> when the run has no window. </summary>
     public string Vsync { get; init; }
 
+    /// <summary> Frame pacing setting the run used, which is what the scene asked the engine for. </summary>
+    public string FramePacing { get; init; }
+
     /// <summary> Frame rate cap the run was measured under, where zero is uncapped. </summary>
     public int MaxFps { get; init; }
 
@@ -56,13 +62,20 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Reads the run settings off <paramref name="hud"/> and the machine off <see cref="RopeBenchmarkEnvironment"/>. </summary>
     public static RopeBenchmarkRunInfo Capture(RopeBenchmarkHud hud)
     {
+        return Capture(hud, hud.Output.ToString());
+    }
+
+    /// <summary> Reads the run settings off <paramref name="hud"/> and records <paramref name="output"/> as what the run writes. </summary>
+    public static RopeBenchmarkRunInfo Capture(RopeBenchmarkHud hud, string output)
+    {
         var window = RopeBenchmarkEnvironment.WindowSize;
 
         return new RopeBenchmarkRunInfo
         {
             AddonVersion = RopeBenchmarkEnvironment.AddonVersion,
+            Commit = RopeBenchmarkEnvironment.Commit,
             TimestampUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-            Output = hud.Output.ToString(),
+            Output = output,
             IsHeadless = RopeBenchmarkEnvironment.IsHeadless,
             SampleFrames = hud.SampleFrames,
             WarmupWindows = hud.WarmupWindows,
@@ -70,6 +83,7 @@ public sealed class RopeBenchmarkRunInfo
             TargetTickMilliseconds = hud.TargetFrameMilliseconds > 0.0f ? hud.TargetFrameMilliseconds : 1000.0 / Math.Max(1, Engine.PhysicsTicksPerSecond),
             PhysicsTicksPerSecond = Engine.PhysicsTicksPerSecond,
             Vsync = RopeBenchmarkEnvironment.Vsync,
+            FramePacing = hud.FramePacing.ToString(),
             MaxFps = RopeBenchmarkEnvironment.MaxFps,
             Renderer = RopeBenchmarkEnvironment.Renderer,
             Gpu = RopeBenchmarkEnvironment.Gpu,

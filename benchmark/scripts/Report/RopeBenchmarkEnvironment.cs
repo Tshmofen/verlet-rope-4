@@ -1,4 +1,6 @@
 ﻿using Godot;
+using System;
+using System.Reflection;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Benchmark.Report;
@@ -20,6 +22,7 @@ public static class RopeBenchmarkEnvironment
     private const string AddonPath = "res://addons/verlet_rope_4/plugin.cfg";
 
     private static readonly string AddonVersionValue = ReadAddonVersion();
+    private static readonly string CommitValue = ReadCommit();
 
     public static string Build => BuildFlavor + EditorFlavor;
 
@@ -33,6 +36,9 @@ public static class RopeBenchmarkEnvironment
 
     /// <summary> Version the installed addon declares in its plugin.cfg, or <c>unknown</c> when that file cannot be read. </summary>
     public static string AddonVersion => AddonVersionValue;
+
+    /// <summary> Commit the assembly was built from, or <c>unknown</c> when the build carries no source revision. </summary>
+    public static string Commit => CommitValue;
 
     /// <summary> Rendering method the engine runs with, such as <c>forward_plus</c> or <c>gl_compatibility</c>. </summary>
     public static string Renderer => RenderingServer.GetCurrentRenderingMethod();
@@ -67,5 +73,24 @@ public static class RopeBenchmarkEnvironment
         }
 
         return config.GetValue("plugin", "version", "unknown").AsString();
+    }
+
+    private static string ReadCommit()
+    {
+        var version = typeof(RopeBenchmarkEnvironment).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+
+        if (string.IsNullOrEmpty(version))
+        {
+            return "unknown";
+        }
+
+        var separator = version.IndexOf('+', StringComparison.Ordinal);
+
+        if (separator < 0 || separator == version.Length - 1)
+        {
+            return "unknown";
+        }
+
+        return version[(separator + 1)..];
     }
 }

@@ -10,6 +10,7 @@ namespace VerletRope4.Benchmark.Report;
 public static class RopeBenchmarkJson
 {
     private const int SchemaVersion = 2;
+    private const int ComparisonSchemaVersion = 1;
 
     public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig, RopeBenchmarkRunInfo run)
     {
@@ -116,6 +117,34 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
+    /// <summary> Renders the ABBA comparison of two rig configurations, with every run it measured and one verdict per case.</summary>
+    public static string DescribeComparison(RopeBenchmarkComparison comparison, RopeBenchmarkRunInfo run)
+    {
+        var json = new JsonObject
+        {
+            ["schema"] = ComparisonSchemaVersion,
+            ["engine"] = DescribeEngine(),
+            ["run"] = DescribeRun(run),
+            ["comparison"] = new JsonObject
+            {
+                ["rounds"] = comparison.Rounds,
+                ["threshold_percent"] = Round(comparison.ThresholdPercent),
+                ["pairs_per_round"] = comparison.PairsPerRound,
+                ["pair_count"] = comparison.Rounds * comparison.PairsPerRound,
+                ["required_agreement"] = comparison.RequiredAgreement
+            },
+            ["configurations"] = new JsonObject
+            {
+                ["baseline"] = new JsonObject { ["rig"] = DescribeRigSettings(comparison.Baseline) },
+                ["candidate"] = new JsonObject { ["rig"] = DescribeRigSettings(comparison.Candidate) }
+            },
+            ["runs"] = DescribeComparisonRuns(comparison),
+            ["cases"] = DescribeComparisonCases(comparison)
+        };
+
+        return json.ToJsonString();
+    }
+
     #region Utility
 
     private static JsonObject DescribeEngine()
@@ -135,6 +164,7 @@ public static class RopeBenchmarkJson
         return new JsonObject
         {
             ["addon_version"] = run.AddonVersion,
+            ["commit"] = run.Commit,
             ["timestamp_utc"] = run.TimestampUtc,
             ["output"] = run.Output,
             ["headless"] = run.IsHeadless,
@@ -143,6 +173,7 @@ public static class RopeBenchmarkJson
             ["repeats"] = run.Repeats,
             ["target_tick_ms"] = Round(run.TargetTickMilliseconds),
             ["physics_ticks_per_second"] = run.PhysicsTicksPerSecond,
+            ["frame_pacing"] = run.FramePacing,
             ["vsync"] = run.Vsync,
             ["max_fps"] = run.MaxFps,
             ["renderer"] = run.Renderer,
@@ -159,35 +190,123 @@ public static class RopeBenchmarkJson
             return new JsonObject();
         }
 
-        var snapshot = RopeBenchmarkRigSnapshot.Capture(rig);
+        var json = new JsonObject { ["ropes"] = ropes, ["particles"] = particles };
+        AddRigSettings(json, RopeBenchmarkRigSnapshot.Capture(rig));
+
+        return json;
+    }
+
+    private static JsonObject DescribeRigSettings(RopeBenchmarkRigSnapshot snapshot)
+    {
+        var json = new JsonObject();
+        AddRigSettings(json, snapshot);
+
+        return json;
+    }
+
+    private static void AddRigSettings(JsonObject json, RopeBenchmarkRigSnapshot snapshot)
+    {
+        json["width"] = Round(snapshot.FieldWidth);
+        json["depth"] = Round(snapshot.FieldDepth);
+        json["padding"] = Round(snapshot.FieldPadding);
+        json["anchor"] = Round(snapshot.AnchorHeight);
+        json["gap"] = Round(snapshot.AnchorGap);
+        json["rope_width"] = Round(snapshot.RopeWidth);
+        json["mesh"] = snapshot.Mesh.ToString();
+        json["render"] = snapshot.Render.ToString();
+        json["collision"] = snapshot.Collision.ToString();
+        json["collision_type"] = snapshot.CollisionType.ToString();
+        json["self_collision"] = snapshot.IsSelfColliding;
+        json["radius"] = Round(snapshot.SelfCollisionRadius);
+        json["stiffness"] = Round(snapshot.Stiffness);
+        json["passes"] = snapshot.StiffnessIterations;
+        json["damping"] = Round(snapshot.DampingFactor);
+        json["length"] = Round(snapshot.Length);
+        json["box_size"] = Round(snapshot.BoxSize);
+        json["preprocess"] = snapshot.Preprocess;
+        json["dynamic_bodies"] = snapshot.DynamicBodies;
+        json["max_hits"] = snapshot.MaxDynamicCollisions;
+        json["simulation_behavior"] = snapshot.SimulationBehavior.ToString();
+        json["visible_on_screen_notifier"] = snapshot.UseVisibleOnScreenNotifier;
+        json["disabled_when_invisible"] = snapshot.IsDisabledWhenInvisible;
+    }
+
+    private static JsonArray DescribeComparisonRuns(RopeBenchmarkComparison comparison)
+    {
+        var runs = new JsonArray();
+
+        foreach (var run in comparison.Runs)
+        {
+            var cases = new JsonArray();
+
+            foreach (var summary in run.Cases)
+            {
+                cases.Add(
+                    new JsonObject
+                    {
+                        ["case"] = summary.CaseNumber,
+                        ["ropes"] = summary.Ropes,
+                        ["particles"] = summary.Particles,
+                        ["step_median_us"] = Round(summary.Step.Median),
+                        ["field_median_ms"] = Round(summary.Field.Median),
+                        ["tick_median_ms"] = Round(summary.Tick.Median)
+                    }
+                );
+            }
+
+            runs.Add(
+                new JsonObject
+                {
+                    ["round"] = run.Round,
+                    ["pair"] = run.Pair,
+                    ["arm"] = run.Arm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate",
+                    ["cases"] = cases
+                }
+            );
+        }
+
+        return runs;
+    }
+
+    private static JsonArray DescribeComparisonCases(RopeBenchmarkComparison comparison)
+    {
+        var cases = new JsonArray();
+
+        foreach (var comparisonCase in comparison.Cases)
+        {
+            cases.Add(
+                new JsonObject
+                {
+                    ["case"] = comparisonCase.CaseNumber,
+                    ["ropes"] = comparisonCase.Ropes,
+                    ["particles"] = comparisonCase.Particles,
+                    ["step"] = DescribeComparisonMetric(comparisonCase.Step, "us"),
+                    ["field"] = DescribeComparisonMetric(comparisonCase.Field, "ms"),
+                    ["tick"] = DescribeComparisonMetric(comparisonCase.Tick, "ms")
+                }
+            );
+        }
+
+        return cases;
+    }
+
+    private static JsonObject DescribeComparisonMetric(RopeBenchmarkMetricComparison metric, string suffix)
+    {
+        var roundChanges = new JsonArray();
+
+        foreach (var change in metric.RoundChangesPercent)
+        {
+            roundChanges.Add(Round(change));
+        }
 
         return new JsonObject
         {
-            ["ropes"] = ropes,
-            ["particles"] = particles,
-            ["width"] = Round(snapshot.FieldWidth),
-            ["depth"] = Round(snapshot.FieldDepth),
-            ["padding"] = Round(snapshot.FieldPadding),
-            ["anchor"] = Round(snapshot.AnchorHeight),
-            ["gap"] = Round(snapshot.AnchorGap),
-            ["rope_width"] = Round(snapshot.RopeWidth),
-            ["mesh"] = snapshot.Mesh.ToString(),
-            ["render"] = snapshot.Render.ToString(),
-            ["collision"] = snapshot.Collision.ToString(),
-            ["collision_type"] = snapshot.CollisionType.ToString(),
-            ["self_collision"] = snapshot.IsSelfColliding,
-            ["radius"] = Round(snapshot.SelfCollisionRadius),
-            ["stiffness"] = Round(snapshot.Stiffness),
-            ["passes"] = snapshot.StiffnessIterations,
-            ["damping"] = Round(snapshot.DampingFactor),
-            ["length"] = Round(snapshot.Length),
-            ["box_size"] = Round(snapshot.BoxSize),
-            ["preprocess"] = snapshot.Preprocess,
-            ["dynamic_bodies"] = snapshot.DynamicBodies,
-            ["max_hits"] = snapshot.MaxDynamicCollisions,
-            ["simulation_behavior"] = snapshot.SimulationBehavior.ToString(),
-            ["visible_on_screen_notifier"] = snapshot.UseVisibleOnScreenNotifier,
-            ["disabled_when_invisible"] = snapshot.IsDisabledWhenInvisible
+            [$"baseline_{suffix}"] = Round(metric.BaselineMedian),
+            [$"candidate_{suffix}"] = Round(metric.CandidateMedian),
+            ["change_percent"] = Round(metric.ChangePercent),
+            ["round_changes_percent"] = roundChanges,
+            ["agreement"] = metric.Agreement,
+            ["verdict"] = metric.Verdict
         };
     }
 

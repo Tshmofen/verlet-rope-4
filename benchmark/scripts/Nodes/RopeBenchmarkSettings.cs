@@ -18,6 +18,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private Button _defaultButton;
     private Button _rebuildButton;
     private Button _sweepButton;
+    private Button _baselineButton;
+    private Button _compareButton;
     private Label _sweepStatus;
     private SpinBox _particlesField;
     private SpinBox _ropesField;
@@ -25,18 +27,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private RopeBenchmarkRig _rig;
     private RopeBenchmarkHud _hud;
     private RopeBenchmarkSweep _sweep;
+    private RopeBenchmarkRunner _runner;
     private bool _isStaged;
     private bool _wasSweeping;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
     [Export] public NodePath SweepPath { get; set; } = new("../Sweep");
+    [Export] public NodePath RunnerPath { get; set; } = new("../Runner");
 
     public override void _Ready()
     {
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
         _sweep = GetNodeOrNull<RopeBenchmarkSweep>(SweepPath);
+        _runner = GetNodeOrNull<RopeBenchmarkRunner>(RunnerPath);
 
         if (_rig == null)
         {
@@ -60,6 +65,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         FitPanel();
 
         _sweep?.Changed += UpdateSweep;
+        _runner?.Changed += UpdateRunner;
         UpdateSweep();
     }
 
@@ -77,6 +83,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     public override void _ExitTree()
     {
         _sweep?.Changed -= UpdateSweep;
+        _runner?.Changed -= UpdateRunner;
         if (_panel == null)
         {
             return;
@@ -124,6 +131,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             _rows.AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
             _rows.AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
             _rows.AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
+            _rows.AddChoice("Pacing", () => _hud.FramePacing, value => _hud.FramePacing = value);
             _rows.AddFloat(_hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds, value => _hud.TargetFrameMilliseconds = value);
             _rows.AddInt(_hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value);
 
@@ -150,6 +158,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles
             );
             _rows.AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
+        }
+
+        if (_runner != null)
+        {
+            _rows.AddSection("Compare");
+            _rows.AddInt(_runner, "Rounds", nameof(RopeBenchmarkRunner.Rounds), () => _runner.Rounds, value => _runner.Rounds = value);
+            _rows.AddFloat(_runner, "Threshold", nameof(RopeBenchmarkRunner.ThresholdPercent), () => _runner.ThresholdPercent, value => _runner.ThresholdPercent = value);
+            _rows.AddString("AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value);
         }
 
         if (_hud != null)
@@ -182,12 +198,16 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
         _defaultButton = CreateAction("Default", RestoreDefaults);
         _sweepButton = CreateAction("Sweep", StartSweep);
+        _baselineButton = CreateAction("Set base", CaptureBaseline);
+        _compareButton = CreateAction("Compare", StartComparison);
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
         _sweepStatus.ClipText = true;
 
         actions.AddChild(_rebuildButton);
         actions.AddChild(_defaultButton);
         actions.AddChild(_sweepButton);
+        actions.AddChild(_baselineButton);
+        actions.AddChild(_compareButton);
 
         keys.AddChild(RopeBenchmarkTheme.CreateHint("F1 settings | F2 report"));
         keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
@@ -250,17 +270,66 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         _wasSweeping = _sweep.IsRunning;
-        _sweepStatus.Text = DescribeSweep();
+        UpdateStatus();
         UpdateActions();
+    }
+
+    private void UpdateRunner()
+    {
+        UpdateStatus();
+        UpdateActions();
+    }
+
+    private void UpdateStatus()
+    {
+        _sweepStatus.Text = DescribeStatus();
+    }
+
+    private string DescribeStatus()
+    {
+        if (_runner is { IsRunning: true })
+        {
+            return $"Compare {_runner.RoundNumber}/{_runner.Rounds} | {_runner.CurrentArm}";
+        }
+
+        var sweep = DescribeSweep();
+
+        return _runner is { HasBaseline: true } ? $"Baseline set | {sweep}" : sweep;
     }
 
     private void UpdateActions()
     {
         var isSweeping = _sweep is { IsRunning: true };
-        _applyButton.Disabled = isSweeping || !_isStaged;
-        _rebuildButton.Disabled = isSweeping;
-        _defaultButton.Disabled = isSweeping;
-        _sweepButton.Disabled = isSweeping || _sweep is { HasCounts: false };
+        var isComparing = _runner is { IsRunning: true };
+        var isBusy = isSweeping || isComparing;
+        _applyButton.Disabled = isBusy || !_isStaged;
+        _rebuildButton.Disabled = isBusy;
+        _defaultButton.Disabled = isBusy;
+        _sweepButton.Disabled = isBusy || _sweep is { HasCounts: false };
+        _baselineButton.Disabled = isBusy || _runner == null;
+        _compareButton.Disabled = isBusy || _runner is not { HasBaseline: true };
+    }
+
+    private void CaptureBaseline()
+    {
+        if (_runner == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkRunner` at `{RunnerPath}`, so it has no baseline to capture.");
+            return;
+        }
+
+        _runner.CaptureBaseline();
+    }
+
+    private void StartComparison()
+    {
+        if (_runner == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkRunner` at `{RunnerPath}`, so it has nothing to compare.");
+            return;
+        }
+
+        _runner.StartComparison();
     }
 
     private string DescribeSweep()

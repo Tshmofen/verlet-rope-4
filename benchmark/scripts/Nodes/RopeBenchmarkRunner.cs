@@ -1,0 +1,318 @@
+﻿using Godot;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using VerletRope4.Benchmark.Measurement;
+using VerletRope4.Benchmark.Report;
+
+namespace VerletRope4.Benchmark.Nodes;
+
+/// <summary>
+/// Alternates the rig configuration captured as the baseline with the one the scene has when the comparison starts.
+/// Each round measures baseline, candidate, candidate and baseline, and writes the per-case verdict of their medians.
+/// </summary>
+public partial class RopeBenchmarkRunner : Node
+{
+    private const int MinRounds = 2;
+    private const int MaxRounds = 10;
+    private const int RunsPerRound = 4;
+
+    private readonly List<RopeBenchmarkComparisonRun> _runs = [];
+    private readonly List<RopeBenchmarkCaseSummary> _armCases = [];
+
+    private RopeBenchmarkRig _rig;
+    private RopeBenchmarkHud _hud;
+    private RopeBenchmarkSweep _sweep;
+    private RopeBenchmarkRigSnapshot _baseline;
+    private RopeBenchmarkRigSnapshot _candidate;
+    private RopeBenchmarkRunInfo _runInfo;
+    private string _savedJsonPath;
+    private string _savedCsvPath;
+    private bool _savedQuitWhenDone;
+    private bool _hasBaseline;
+    private bool _isArmRunning;
+    private int _runIndex;
+    private int _pair;
+
+    [Export] public NodePath RigPath { get; set; } = new("../Ropes");
+    [Export] public NodePath HudPath { get; set; } = new("../Hud");
+    [Export] public NodePath SweepPath { get; set; } = new("../Sweep");
+    /// <summary> Rounds of ABBA to measure, where each round measures both configurations twice. </summary>
+    [Export(PropertyHint.Range, "2,10")] public int Rounds { get; set; } = 5;
+    /// <summary> Percentage a median change has to exceed before a verdict can call the candidate faster or slower. </summary>
+    [Export(PropertyHint.Range, "0,100,0.1")] public float ThresholdPercent { get; set; } = 2.0f;
+    /// <summary> File the comparison is written to when it ends; blank leaves it unwritten. </summary>
+    [Export] public string ResultPath { get; set; } = "res://.temp/verlet-rope-benchmark-ab.json";
+
+    /// <summary> Raised when the baseline, the running state or the current arm changes. </summary>
+    public event Action Changed;
+
+    public bool IsRunning { get; private set; }
+    public bool HasBaseline => _hasBaseline;
+    public int RoundNumber { get; private set; }
+    public RopeBenchmarkArm CurrentArm { get; private set; }
+
+    public override void _Ready()
+    {
+        _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
+        _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
+        _sweep = GetNodeOrNull<RopeBenchmarkSweep>(SweepPath);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!IsRunning || !_isArmRunning || _sweep.IsRunning)
+        {
+            return;
+        }
+
+        _isArmRunning = false;
+
+        if (_armCases.Count != _sweep.TotalCases)
+        {
+            Abort($"`{Name}` collected {_armCases.Count} of the {_sweep.TotalCases} cases of round {RoundNumber}, so the comparison stops.");
+            return;
+        }
+
+        _runs.Add(
+            new RopeBenchmarkComparisonRun
+            {
+                Round = RoundNumber,
+                Pair = _pair,
+                Arm = CurrentArm,
+                Cases = _armCases.ToArray()
+            }
+        );
+
+        _runIndex++;
+        if (_runIndex >= Rounds * RunsPerRound)
+        {
+            Complete();
+            return;
+        }
+
+        StartArm();
+    }
+
+    /// <summary> Captures the rig configuration the next comparison measures as its baseline. </summary>
+    public void CaptureBaseline()
+    {
+        if (IsRunning)
+        {
+            GD.PushWarning($"`{Name}` is comparing, so it cannot capture a baseline now.");
+            return;
+        }
+
+        if (_sweep is { IsRunning: true })
+        {
+            GD.PushWarning($"`{Name}` cannot capture a baseline while a sweep is running.");
+            return;
+        }
+
+        if (_rig == null)
+        {
+            GD.PushWarning($"`{Name}` found no `RopeBenchmarkRig` at `{RigPath}`, so it has no baseline to capture.");
+            return;
+        }
+
+        _baseline = RopeBenchmarkRigSnapshot.Capture(_rig);
+        _hasBaseline = true;
+        Changed?.Invoke();
+    }
+
+    /// <summary> Starts the ABBA comparison between the captured baseline and the rig configuration the scene has now. </summary>
+    public void StartComparison()
+    {
+        if (IsRunning)
+        {
+            GD.PushWarning($"`{Name}` is already comparing.");
+            return;
+        }
+
+        if (_rig == null || _hud == null || _sweep == null)
+        {
+            GD.PushWarning($"`{Name}` needs `RopeBenchmarkRig`, `RopeBenchmarkHud` and `RopeBenchmarkSweep` nodes to compare.");
+            return;
+        }
+
+        if (_sweep.IsRunning)
+        {
+            GD.PushWarning($"`{Name}` cannot compare while a sweep is running.");
+            return;
+        }
+
+        if (!_hasBaseline)
+        {
+            GD.PushWarning($"`{Name}` has no baseline, so there is nothing to compare.");
+            return;
+        }
+
+        if (!_sweep.HasCounts)
+        {
+            GD.PushWarning($"`{Name}` has no rope or particle count to sweep, so it cannot compare.");
+            return;
+        }
+
+        if (Collides(ResultPath, _hud.JsonPath)
+            || Collides(ResultPath, _sweep.CsvPath)
+            || Collides(ResultPath, RopeBenchmarkCsv.ConfigPath(_sweep.CsvPath)))
+        {
+            GD.PushWarning($"`{Name}` would overwrite the configured HUD or sweep output with its comparison, "
+                           + $"so `{ResultPath}` must differ from those paths.");
+            return;
+        }
+
+        Rounds = Mathf.Clamp(Rounds, MinRounds, MaxRounds);
+        ThresholdPercent = Mathf.Clamp(ThresholdPercent, 0.0f, 100.0f);
+        _candidate = RopeBenchmarkRigSnapshot.Capture(_rig);
+        _runInfo = RopeBenchmarkRunInfo.Capture(_hud, "Compare");
+        _savedJsonPath = _hud.JsonPath;
+        _savedCsvPath = _sweep.CsvPath;
+        _savedQuitWhenDone = _sweep.IsQuittingWhenDone;
+        _runs.Clear();
+        _armCases.Clear();
+        _runIndex = 0;
+        _pair = 1;
+        _hud.IsComparing = true;
+        _hud.JsonPath = string.Empty;
+        _sweep.CsvPath = string.Empty;
+        _sweep.IsQuittingWhenDone = false;
+        _sweep.CaseMeasured += CollectCase;
+        IsRunning = true;
+        StartArm();
+    }
+
+    #region Utility
+
+    private void StartArm()
+    {
+        if (_runIndex >= Rounds * RunsPerRound)
+        {
+            Complete();
+            return;
+        }
+
+        var round = (_runIndex / RunsPerRound) + 1;
+        var slot = _runIndex % RunsPerRound;
+        CurrentArm = slot is 0 or RunsPerRound - 1 ? RopeBenchmarkArm.Baseline : RopeBenchmarkArm.Candidate;
+        _pair = slot < 2 ? 1 : 2;
+        RoundNumber = round;
+        _armCases.Clear();
+        (CurrentArm == RopeBenchmarkArm.Baseline ? _baseline : _candidate).Apply(_rig);
+        _hud.JsonPath = string.Empty;
+        _sweep.CsvPath = string.Empty;
+        _sweep.StartSweep();
+
+        if (!_sweep.IsRunning)
+        {
+            Abort($"`{Name}` could not start the {(CurrentArm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate")} sweep of round {RoundNumber}.");
+            return;
+        }
+
+        _isArmRunning = true;
+        GD.Print($"# ab round {RoundNumber} pair {_pair} {(CurrentArm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate")}");
+        Changed?.Invoke();
+    }
+
+    private void CollectCase(RopeBenchmarkCaseSummary summary)
+    {
+        if (IsRunning && _isArmRunning)
+        {
+            _armCases.Add(summary);
+        }
+    }
+
+    private void Complete()
+    {
+        var comparison = RopeBenchmarkComparison.Create(_runs, _baseline, _candidate, Rounds, ThresholdPercent);
+
+        if (!string.IsNullOrEmpty(ResultPath))
+        {
+            using var file = RopeBenchmarkFile.OpenForWrite(ResultPath);
+
+            if (file == null)
+            {
+                GD.PushWarning($"`{Name}` could not open `{ResultPath}` for its comparison: {FileAccess.GetOpenError()}.");
+            }
+            else
+            {
+                file.StoreString(RopeBenchmarkJson.DescribeComparison(comparison, _runInfo) + "\n");
+                file.Flush();
+            }
+        }
+
+        PrintComparison(comparison);
+        End(true);
+    }
+
+    private void Abort(string reason)
+    {
+        GD.PushWarning(reason);
+        End(false);
+    }
+
+    private void End(bool hasCompleted)
+    {
+        _sweep.CaseMeasured -= CollectCase;
+        _sweep.IsQuittingWhenDone = _savedQuitWhenDone;
+        _hud.JsonPath = _savedJsonPath;
+        _sweep.CsvPath = _savedCsvPath;
+        _candidate.Apply(_rig);
+        _hud.RestartMeasurement();
+        _hud.IsComparing = false;
+        IsRunning = false;
+        _isArmRunning = false;
+        _runs.Clear();
+        _armCases.Clear();
+
+        if (hasCompleted)
+        {
+            _hasBaseline = false;
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void PrintComparison(RopeBenchmarkComparison comparison)
+    {
+        GD.Print($"ABBA {comparison.Rounds} rounds, {comparison.Rounds * comparison.PairsPerRound} pairs, threshold {Value(comparison.ThresholdPercent)}%");
+        GD.Print("ropes,particles,metric,baseline,candidate,change_percent,verdict");
+
+        foreach (var comparisonCase in comparison.Cases)
+        {
+            PrintMetric(comparisonCase, "step_us", comparisonCase.Step);
+            PrintMetric(comparisonCase, "field_ms", comparisonCase.Field);
+            PrintMetric(comparisonCase, "tick_ms", comparisonCase.Tick);
+        }
+
+        GD.Print("ab done");
+    }
+
+    private static void PrintMetric(RopeBenchmarkCaseComparison comparisonCase, string metric, RopeBenchmarkMetricComparison comparison)
+    {
+        GD.Print(
+            string.Join(
+                ",",
+                comparisonCase.Ropes.ToString(CultureInfo.InvariantCulture),
+                comparisonCase.Particles.ToString(CultureInfo.InvariantCulture),
+                metric,
+                Value(comparison.BaselineMedian),
+                Value(comparison.CandidateMedian),
+                Value(comparison.ChangePercent),
+                comparison.Verdict
+            )
+        );
+    }
+
+    private static string Value(double value)
+    {
+        return value.ToString("F3", CultureInfo.InvariantCulture);
+    }
+
+    private static bool Collides(string first, string second)
+    {
+        return first.Length > 0 && second.Length > 0 && string.Equals(first, second, StringComparison.Ordinal);
+    }
+
+    #endregion
+}

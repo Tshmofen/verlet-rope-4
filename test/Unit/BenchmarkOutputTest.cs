@@ -7,6 +7,7 @@ using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report;
+using VerletRope4.Data;
 using VerletRope4.Profiling;
 using static GdUnit4.Assertions;
 
@@ -144,28 +145,50 @@ public class BenchmarkOutputTest
     [TestCase]
     public void TheCsvNamesEveryCellItWrites()
     {
-        AssertThat(RopeBenchmarkCsv.Columns.Length).IsEqual(67);
-        AssertThat(RopeBenchmarkCsv.Header.Split(',').Length).IsEqual(67);
+        AssertThat(RopeBenchmarkCsv.Columns.Length).IsEqual(21);
+        AssertThat(RopeBenchmarkCsv.Header.Split(',').Length).IsEqual(21);
         AssertThat(RopeBenchmarkCsv.Header.Contains(' ')).IsFalse();
+        AssertThat(RopeBenchmarkCsv.ConfigColumns.Length).IsEqual(48);
+        AssertThat(RopeBenchmarkCsv.ConfigHeader.Split(',').Length).IsEqual(48);
+        AssertThat(RopeBenchmarkCsv.ConfigHeader.Contains(' ')).IsFalse();
         AssertThat(RopeBenchmarkCsv.CompactHeader.Split(',').Length).IsEqual(8);
     }
 
     [TestCase]
-    public void ARowCarriesTheRunTheCaseAndItsMetrics()
+    public void ACaseRowCarriesItsIdentityAndMetrics()
     {
-        var row = RopeBenchmarkCsv.Row(CreateSummary(), CreateRun(), null);
+        var row = RopeBenchmarkCsv.Row(CreateSummary());
+
+        AssertThat(row.Contains("123.456")).IsTrue();
+        AssertThat(row.Contains("Sweep")).IsFalse();
+    }
+
+    [TestCase]
+    public void AConfigurationRowCarriesTheRunTheSweepAndTheRig()
+    {
+        var row = RopeBenchmarkCsv.ConfigRow(CreateSummary(), CreateRun(), null);
 
         AssertThat(row.Contains("Sweep")).IsTrue();
-        AssertThat(row.Contains("123.456")).IsTrue();
+        AssertThat(row.Contains("0123456789abcdef")).IsTrue();
         AssertThat(row.Contains("\"GPU, Inc.\"")).IsTrue();
     }
 
     [TestCase]
-    public void ARowNamesEveryColumnItWrites()
+    public void EveryRowNamesEveryColumnItWrites()
     {
-        var row = RopeBenchmarkCsv.Row(CreateSummary(), CreateRun("GPU"), null);
+        var caseRow = RopeBenchmarkCsv.Row(CreateSummary());
+        var configRow = RopeBenchmarkCsv.ConfigRow(CreateSummary(), CreateRun("GPU"), null);
 
-        AssertThat(row.Split(',').Length).IsEqual(RopeBenchmarkCsv.Columns.Length);
+        AssertThat(caseRow.Split(',').Length).IsEqual(RopeBenchmarkCsv.Columns.Length);
+        AssertThat(configRow.Split(',').Length).IsEqual(RopeBenchmarkCsv.ConfigColumns.Length);
+    }
+
+    [TestCase]
+    public void AConfigurationSidecarSitsBesideTheCaseCsv()
+    {
+        AssertThat(RopeBenchmarkCsv.ConfigPath("res://.temp/x.csv")).IsEqual("res://.temp/x-config.csv");
+        AssertThat(RopeBenchmarkCsv.ConfigPath("user://.temp/x.csv")).IsEqual("user://.temp/x-config.csv");
+        AssertThat(RopeBenchmarkCsv.ConfigPath(string.Empty)).IsEmpty();
     }
 
     [TestCase]
@@ -181,6 +204,8 @@ public class BenchmarkOutputTest
 
         AssertThat(json["schema"].GetValue<int>()).IsEqual(2);
         AssertThat(json["run"]["addon_version"].GetValue<string>()).IsEqual("1.2.3");
+        AssertThat(json["run"]["commit"].GetValue<string>()).IsEqual("0123456789abcdef");
+        AssertThat(json["run"]["frame_pacing"].GetValue<string>()).IsEqual("Uncapped");
         AssertThat(json["run"]["sample_frames"].GetValue<int>()).IsEqual(10);
         AssertThat(json["sweep"]["reports_per_case"].GetValue<int>()).IsEqual(2);
         AssertThat(json["case"]["reports"].GetValue<int>()).IsEqual(2);
@@ -258,6 +283,63 @@ public class BenchmarkOutputTest
 
         rig.SimulationParticles = 999;
         AssertThat(rig.SimulationParticles).IsEqual(100);
+    }
+
+    [TestCase]
+    public void ARigSnapshotWritesBackTheSettingsItCaptured()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+        rig.FieldWidth = 12.5f;
+        rig.FieldDepth = 13.5f;
+        rig.FieldPadding = 0.5f;
+        rig.AnchorHeight = 2.5f;
+        rig.AnchorGap = 0.8f;
+        rig.PreprocessIterations = 25;
+        rig.RopeLength = 4.5f;
+        rig.RopeWidth = 0.12f;
+        rig.MeshType = RopeMeshType.Tube;
+        rig.StiffnessIterations = 3;
+        rig.Stiffness = 0.6f;
+        rig.DampingFactor = 1.5f;
+        rig.RenderMode = RopeRenderMode.Process;
+        rig.IsSelfColliding = true;
+        rig.SelfCollisionRadius = 0.2f;
+        rig.CollisionBehavior = RopeCollisionBehavior.None;
+        rig.CollisionType = RopeCollisionType.All;
+        rig.MaxDynamicCollisions = 5;
+        rig.DynamicBodyCount = 3;
+        rig.DynamicBodySize = 0.7f;
+
+        var expected = RopeBenchmarkRigSnapshot.Capture(rig);
+        rig.FieldWidth = 20.0f;
+        rig.MeshType = RopeMeshType.Ribbon;
+        rig.RopeWidth = 0.07f;
+        rig.DynamicBodyCount = 0;
+        expected.Apply(rig);
+
+        var actual = RopeBenchmarkRigSnapshot.Capture(rig);
+
+        AssertThat(actual.FieldWidth).IsEqual(expected.FieldWidth);
+        AssertThat(actual.FieldDepth).IsEqual(expected.FieldDepth);
+        AssertThat(actual.FieldPadding).IsEqual(expected.FieldPadding);
+        AssertThat(actual.AnchorHeight).IsEqual(expected.AnchorHeight);
+        AssertThat(actual.AnchorGap).IsEqual(expected.AnchorGap);
+        AssertThat(actual.FieldWidth).IsEqual(12.5f);
+        AssertThat(actual.Mesh).IsEqual(RopeMeshType.Tube);
+        AssertThat(actual.Render).IsEqual(RopeRenderMode.Process);
+        AssertThat(actual.Collision).IsEqual(RopeCollisionBehavior.None);
+        AssertThat(actual.CollisionType).IsEqual(RopeCollisionType.All);
+        AssertThat(actual.IsSelfColliding).IsTrue();
+        AssertThat(actual.SelfCollisionRadius).IsEqual(0.2f);
+        AssertThat(actual.Stiffness).IsEqual(0.6f);
+        AssertThat(actual.StiffnessIterations).IsEqual(3);
+        AssertThat(actual.DampingFactor).IsEqual(1.5f);
+        AssertThat(actual.Preprocess).IsEqual(25);
+        AssertThat(actual.Length).IsEqual(4.5f);
+        AssertThat(actual.RopeWidth).IsEqual(0.12f);
+        AssertThat(actual.BoxSize).IsEqual(0.7f);
+        AssertThat(actual.DynamicBodies).IsEqual(3);
+        AssertThat(actual.MaxDynamicCollisions).IsEqual(5);
     }
 
     #region Utility
@@ -358,6 +440,7 @@ public class BenchmarkOutputTest
         return new RopeBenchmarkRunInfo
         {
             AddonVersion = "1.2.3",
+            Commit = "0123456789abcdef",
             TimestampUtc = "2026-01-01T00:00:00.0000000Z",
             Output = "Sweep",
             IsHeadless = true,
@@ -367,6 +450,7 @@ public class BenchmarkOutputTest
             TargetTickMilliseconds = 16.667,
             PhysicsTicksPerSecond = 60,
             Vsync = "headless",
+            FramePacing = "Uncapped",
             MaxFps = 0,
             Renderer = "forward_plus",
             Gpu = gpu,
