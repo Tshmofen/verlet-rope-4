@@ -184,6 +184,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         var footer = new VBoxContainer { Name = "Footer" };
         var actions = new HBoxContainer { Name = "Actions" };
+        var compareActions = new HBoxContainer { Name = "Compare" };
         var keys = new HBoxContainer { Name = "Keys" };
 
         _applyButton = new Button
@@ -201,13 +202,13 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _baselineButton = CreateAction("Set base", CaptureBaseline);
         _compareButton = CreateAction("Compare", StartComparison);
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
-        _sweepStatus.ClipText = true;
+        _sweepStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
         actions.AddChild(_rebuildButton);
         actions.AddChild(_defaultButton);
         actions.AddChild(_sweepButton);
-        actions.AddChild(_baselineButton);
-        actions.AddChild(_compareButton);
+        compareActions.AddChild(_baselineButton);
+        compareActions.AddChild(_compareButton);
 
         keys.AddChild(RopeBenchmarkTheme.CreateHint("F1 settings | F2 report"));
         keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
@@ -216,6 +217,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         footer.AddChild(_sweepStatus);
         footer.AddChild(_applyButton);
         footer.AddChild(actions);
+        footer.AddChild(compareActions);
         footer.AddChild(keys);
         _panel.Box.AddChild(footer);
     }

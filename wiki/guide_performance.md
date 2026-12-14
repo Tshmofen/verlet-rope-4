@@ -117,7 +117,7 @@ The switch is off by default for the addon, costs almost nothing while it is off
 
 ### The sweep
 
-The `Sweep` node measures every combination of two lists of counts, `RopeCounts` and `ParticleCounts`, which open at `8, 16, 32` and `10, 20`. Both are edited from the panel like every other setting, as a comma-separated list, and the line above the buttons names the grid that will run: `Sweep 8, 16, 32 x 10, 20`. A sweep:
+The `Sweep` node measures every combination of two lists of counts, `RopeCounts` and `ParticleCounts`, which open at `8, 16, 32` and `10, 20`. Both are edited from the panel like every other setting, as a comma-separated list, and the status above the buttons names the grid that will run: `Sweep 8, 16, 32 x 10, 20`. It wraps within the panel when the baseline prefix makes it longer. A sweep:
 
 1. rebuilds the field for a combination and turns the per-window printing off,
 2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
