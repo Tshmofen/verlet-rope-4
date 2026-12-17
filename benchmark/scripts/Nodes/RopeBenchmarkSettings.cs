@@ -226,6 +226,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void Stage()
     {
         _isStaged = true;
+        UpdateStatus();
         UpdateActions();
     }
 
@@ -261,24 +262,24 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             return;
         }
 
+        if (!RequireAppliedRows())
+        {
+            return;
+        }
+
         _sweep.StartSweep();
     }
 
     private void UpdateSweep()
     {
-        if (_sweep == null)
-        {
-            return;
-        }
-
-        if (_sweep.IsRunning || _wasSweeping)
+        if (_sweep != null && (_sweep.IsRunning || _wasSweeping))
         {
             // The sweep writes the field's own counts, so the two rows above it follow it until it puts them back.
             _ropesField.SetValueNoSignal(_rig.RopeCount);
             _particlesField.SetValueNoSignal(_rig.SimulationParticles);
         }
 
-        _wasSweeping = _sweep.IsRunning;
+        _wasSweeping = _sweep is { IsRunning: true };
         UpdateStatus();
         UpdateActions();
     }
@@ -302,8 +303,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         var sweep = DescribeSweep();
+        var status = _runner is { HasBaseline: true } ? $"Baseline set | {sweep}" : sweep;
 
-        return _runner is { HasBaseline: true } ? $"Baseline set | {sweep}" : sweep;
+        return _isStaged ? $"Apply first | {status}" : status;
     }
 
     private void UpdateActions()
@@ -318,9 +320,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _applyButton.Disabled = isBusy || !_isStaged;
         _rebuildButton.Disabled = isBusy;
         _defaultButton.Disabled = isBusy;
-        _sweepButton.Disabled = isComparing || (!isStandaloneSweep && _sweep is { HasCounts: false });
-        _baselineButton.Disabled = isBusy || _runner == null;
-        _compareButton.Disabled = !isComparing && (isBusy || _runner is not { HasBaseline: true });
+        _sweepButton.Disabled = isComparing || (!isStandaloneSweep && (_isStaged || _sweep is not { HasCounts: true }));
+        _baselineButton.Disabled = isBusy || _isStaged || _runner == null;
+        _compareButton.Disabled = !isComparing && (isBusy || _isStaged || _runner is not { HasBaseline: true });
     }
 
     private void CaptureBaseline()
@@ -328,6 +330,11 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         if (_runner == null)
         {
             GD.PushWarning($"`{Name}` found no `RopeBenchmarkRunner` at `{RunnerPath}`, so it has no baseline to capture.");
+            return;
+        }
+
+        if (!RequireAppliedRows())
+        {
             return;
         }
 
@@ -348,11 +355,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             return;
         }
 
+        if (!RequireAppliedRows())
+        {
+            return;
+        }
+
         _runner.StartComparison();
     }
 
     private string DescribeSweep()
     {
+        if (_sweep == null)
+        {
+            return "Sweep node not connected";
+        }
+
         if (_sweep.IsRunning)
         {
             return $"Sweep {_sweep.CaseNumber}/{_sweep.TotalCases} | {_sweep.CaseRopes}x{_sweep.CaseParticles} | window "
@@ -365,6 +382,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         return $"Sweep {RopeBenchmarkCounts.Describe(_sweep.RopeCounts)} x {RopeBenchmarkCounts.Describe(_sweep.ParticleCounts)}";
+    }
+
+    private bool RequireAppliedRows()
+    {
+        if (!_isStaged)
+        {
+            return true;
+        }
+
+        GD.PushWarning($"`{Name}` has unapplied rows, so press Apply or Default before starting a run.");
+        return false;
     }
 
     private static Button CreateAction(string text, Action action, bool isExpanding = true)

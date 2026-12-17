@@ -134,6 +134,48 @@ public class ProfilerTest
     }
 
     [TestCase]
+    public void ASnapshotInsideAStepLeavesThatStepForTheNextSnapshot()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        RopeProfile inside;
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            using (RopeProfiler.Measure(RopePhase.Constraints))
+            {
+                BusyWait();
+            }
+
+            inside = RopeProfiler.TakeSnapshot();
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(inside.Steps).IsEqual(0);
+        AssertThat(profile.Steps).IsEqual(1);
+        AssertThat(profile.SpreadSteps).IsEqual(1);
+        AssertThat(profile.GetMicroseconds(RopePhase.Total)).IsGreater(BusyMicroseconds / 2.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Constraints)).IsGreater(BusyMicroseconds / 2.0);
+    }
+
+    [TestCase]
+    public void ChangingTheProfilerInsideAStepKeepsItsPreviousSwitch()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        using (RopeProfiler.Measure(RopePhase.Total))
+        {
+            RopeProfiler.IsEnabled = false;
+            AssertThat(RopeProfiler.IsEnabled).IsTrue();
+        }
+
+        RopeProfiler.IsEnabled = false;
+        AssertThat(RopeProfiler.IsEnabled).IsFalse();
+    }
+
+    [TestCase]
     public void SwitchingTheProfilerOffDropsWhatWasAccumulated()
     {
         RunSteps(2);
@@ -149,17 +191,12 @@ public class ProfilerTest
         RopeProfiler.Reset();
         RopeProfiler.IsEnabled = true;
 
-        for (var i = 0; i < RopeProfiler.StepCapacity; i++)
+        for (var i = 0; i < RopeProfiler.StepCapacity - 1; i++)
         {
-            using (RopeProfiler.Measure(RopePhase.Total))
-            {
-            }
+            RopeProfiler.EndElapsed(RopePhase.Total, 1, i);
         }
 
-        using (RopeProfiler.Measure(RopePhase.Total))
-        {
-            BusyWait();
-        }
+        RopeProfiler.EndElapsed(RopePhase.Total, Stopwatch.Frequency, RopeProfiler.StepCapacity);
 
         var profile = RopeProfiler.TakeSnapshot();
         var step = profile.StepMicroseconds.Count(microseconds => microseconds > BusyMicroseconds / 2.0);

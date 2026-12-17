@@ -25,6 +25,25 @@ public static class RopeBenchmarkFile
         return [path, UserPrefix + path[ResourcePrefix.Length..]];
     }
 
+    /// <summary> Whether two configured paths may resolve to the same destination, including the `user://` fallback and the platform's case rules. </summary>
+    public static bool Collides(string first, string second)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        foreach (var firstCandidate in Candidates(first))
+        {
+            foreach (var secondCandidate in Candidates(second))
+            {
+                if (string.Equals(firstCandidate.SimplifyPath(), secondCandidate.SimplifyPath(), comparison))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary> Opens the first candidate of <paramref name="path"/> that can be written, creating its directory first, and warns once when that is not the path asked for. </summary>
     public static FileAccess OpenForWrite(string path)
     {

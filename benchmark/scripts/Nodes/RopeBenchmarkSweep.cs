@@ -122,6 +122,14 @@ public partial class RopeBenchmarkSweep : Node
         BeginCase();
     }
 
+    public override void _ExitTree()
+    {
+        if (IsRunning)
+        {
+            Stop(isCompleted: false, notify: true, announce: false);
+        }
+    }
+
     public void StartSweep()
     {
         if (IsRunning)
@@ -170,7 +178,9 @@ public partial class RopeBenchmarkSweep : Node
         {
             var configPath = RopeBenchmarkCsv.ConfigPath(CsvPath);
 
-            if (Collides(CsvPath, configPath) || Collides(CsvPath, _hud.JsonPath) || Collides(configPath, _hud.JsonPath))
+            if (RopeBenchmarkFile.Collides(CsvPath, configPath)
+                || RopeBenchmarkFile.Collides(CsvPath, _hud.JsonPath)
+                || RopeBenchmarkFile.Collides(configPath, _hud.JsonPath))
             {
                 GD.PushWarning($"`{Name}` uses the same path for more than one of its CSV case rows, CSV configuration row "
                                + "and JSON case objects, which one file cannot hold both of, so this sweep writes none of them.");
@@ -204,6 +214,15 @@ public partial class RopeBenchmarkSweep : Node
         }
 
         Stop(false);
+    }
+
+    /// <summary> Stops the sweep when its comparison owner is leaving the tree, without notifying the settings panel. </summary>
+    internal void ReleaseSweep()
+    {
+        if (IsRunning)
+        {
+            Stop(isCompleted: false, notify: false, announce: false);
+        }
     }
 
     private void OpenCsv()
@@ -348,26 +367,42 @@ public partial class RopeBenchmarkSweep : Node
         Stop(true);
     }
 
-    private void Stop(bool isCompleted)
+    private void Stop(bool isCompleted, bool notify = true, bool announce = true)
     {
-        _hud.IsSweeping = false;
-        _hud.Reported -= Collect;
+        if (_hud != null && GodotObject.IsInstanceValid(_hud))
+        {
+            _hud.IsSweeping = false;
+            _hud.Reported -= Collect;
+            _hud.IsPrinting = _savedIsPrinting;
+            _hud.QuitAfterReports = _savedQuitAfterReports;
+        }
+
+        if (_rig != null && GodotObject.IsInstanceValid(_rig))
+        {
+            _rig.SimulationParticles = _savedParticles;
+            _rig.RopeCount = _savedRopeCount;
+        }
+
         IsRunning = false;
         _isCollecting = false;
-        _rig.SimulationParticles = _savedParticles;
-        _rig.RopeCount = _savedRopeCount;
-        _hud.IsPrinting = _savedIsPrinting;
-        _hud.QuitAfterReports = _savedQuitAfterReports;
         _json.Dispose();
         _csv?.Dispose();
         _csv = null;
         _csvConfig?.Dispose();
         _csvConfig = null;
-        Changed?.Invoke();
+
+        if (notify)
+        {
+            Changed?.Invoke();
+        }
 
         if (!isCompleted)
         {
-            GD.Print("sweep cancelled");
+            if (announce)
+            {
+                GD.Print("sweep cancelled");
+            }
+
             return;
         }
 
@@ -378,13 +413,4 @@ public partial class RopeBenchmarkSweep : Node
             GetTree().Quit();
         }
     }
-
-    #region Utility
-
-    private static bool Collides(string first, string second)
-    {
-        return first.Length > 0 && second.Length > 0 && string.Equals(first, second, StringComparison.Ordinal);
-    }
-
-    #endregion
 }

@@ -30,7 +30,7 @@ public static class RopeProfiler
     private static int _openSteps;
     private static bool _isEnabled;
 
-    /// <summary> Whether phases are measured. Changing it drops whatever was accumulated and not yet taken. </summary>
+    /// <summary> Whether phases are measured. Changing it between steps drops whatever was accumulated and not yet taken; a change during a step is refused. </summary>
     public static bool IsEnabled
     {
         get => _isEnabled;
@@ -38,6 +38,12 @@ public static class RopeProfiler
         {
             if (_isEnabled == value)
             {
+                return;
+            }
+
+            if (_openSteps > 0)
+            {
+                GD.PushWarning("`RopeProfiler` cannot change `IsEnabled` while a measured step is open, so it keeps its previous value.");
                 return;
             }
 
@@ -67,10 +73,17 @@ public static class RopeProfiler
 
     /// <summary>
     /// Returns the mean per-step cost of every phase, what the phases measured outside a step took, and the cost of every
-    /// tick the steps ran in, then clears the counters. Returns an empty profile while disabled.
+    /// tick the steps ran in, then clears the counters. Returns an empty profile while disabled or during an open step,
+    /// in which case the counters are left for the next call.
     /// </summary>
     public static RopeProfile TakeSnapshot()
     {
+        if (_openSteps > 0)
+        {
+            GD.PushWarning("`RopeProfiler` cannot take a snapshot while a measured step is open, so it returns no profile and keeps the step's counters.");
+            return RopeProfile.Empty;
+        }
+
         if (!_isEnabled || (StepRing.Count == 0 && _offStepScopes == 0))
         {
             Reset();
@@ -106,7 +119,12 @@ public static class RopeProfiler
     internal static void End(RopePhase phase, long startedAt, long tick)
     {
         var elapsed = Stopwatch.GetTimestamp() - startedAt;
+        EndElapsed(phase, elapsed, tick);
+    }
 
+    /// <summary> Accumulates a finished scope with an elapsed time in Stopwatch ticks, which lets a test feed exact samples. </summary>
+    internal static void EndElapsed(RopePhase phase, long elapsed, long tick)
+    {
         if (phase is RopePhase.DrawOutsideStep)
         {
             AddOffStep(phase, elapsed);

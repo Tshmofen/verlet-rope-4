@@ -3,6 +3,7 @@ using Godot;
 using System;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Benchmark.Panel;
@@ -279,6 +280,111 @@ public class BenchmarkOutputTest
                 DirAccess.RemoveAbsolute(path);
             }
         }
+    }
+
+    [TestCase]
+    public void APausedJsonFileResumesAtItsExistingTail()
+    {
+        var path = $"user://.temp/verlet-rope-benchmark-{Guid.NewGuid():N}.json";
+
+        try
+        {
+            using (var file = new RopeBenchmarkJsonFile())
+            {
+                AssertThat(file.Open(path)).IsTrue();
+                file.Append(new JsonObject { ["case"] = 1 }.ToJsonString());
+                file.Pause();
+                AssertThat(file.IsOpen).IsFalse();
+                AssertThat(file.IsPaused).IsTrue();
+                AssertThat(file.Resume()).IsTrue();
+                file.Append(new JsonObject { ["case"] = 2 }.ToJsonString());
+            }
+
+            var array = JsonNode.Parse(FileAccess.GetFileAsString(path)).AsArray();
+
+            AssertThat(array.Count).IsEqual(2);
+            AssertThat(array[0]["case"].GetValue<int>()).IsEqual(1);
+            AssertThat(array[1]["case"].GetValue<int>()).IsEqual(2);
+        }
+        finally
+        {
+            if (FileAccess.FileExists(path))
+            {
+                DirAccess.RemoveAbsolute(path);
+            }
+        }
+    }
+
+    [TestCase]
+    public void APausedJsonFileDoesNotTruncateAFileThatChangedBeforeItResumes()
+    {
+        var path = $"user://.temp/verlet-rope-benchmark-{Guid.NewGuid():N}.json";
+
+        try
+        {
+            using (var file = new RopeBenchmarkJsonFile())
+            {
+                AssertThat(file.Open(path)).IsTrue();
+                file.Append(new JsonObject { ["case"] = 1 }.ToJsonString());
+                file.Pause();
+                var changed = new string('x', FileAccess.GetFileAsString(path).Length);
+
+                using (var replacement = FileAccess.Open(path, FileAccess.ModeFlags.Write))
+                {
+                    replacement.StoreString(changed);
+                }
+
+                AssertThat(file.Resume()).IsFalse();
+                AssertThat(FileAccess.GetFileAsString(path)).IsEqual(changed);
+            }
+        }
+        finally
+        {
+            if (FileAccess.FileExists(path))
+            {
+                DirAccess.RemoveAbsolute(path);
+            }
+        }
+    }
+
+    [TestCase]
+    public void PathsThatMayShareAFileCollideWithinTheirFallbacks()
+    {
+        AssertThat(RopeBenchmarkFile.Collides("res://.temp/result.json", "user://.temp/result.json")).IsTrue();
+        AssertThat(RopeBenchmarkFile.Collides("res://.temp/./result.json", "res://.temp/result.json")).IsTrue();
+        AssertThat(RopeBenchmarkFile.Collides("res://.temp/result.json", "res://.temp/other.json")).IsFalse();
+        AssertThat(RopeBenchmarkFile.Collides(string.Empty, "user://.temp/result.json")).IsFalse();
+        AssertThat(RopeBenchmarkFile.Collides("res://.temp/result.json", string.Empty)).IsFalse();
+
+        var sameName = RopeBenchmarkFile.Collides("res://.temp/Result.json", "res://.temp/result.json");
+        AssertThat(sameName).IsEqual(OperatingSystem.IsWindows());
+    }
+
+    [TestCase]
+    public async Task SettingsWithoutASweepKeepsItsStatusAndActionsUsable()
+    {
+        var root = new Node { Name = "Benchmark" };
+        root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
+        root.AddChild(new RopeBenchmarkHud { Name = "Hud" });
+        root.AddChild(new RopeBenchmarkRunner { Name = "Runner" });
+        root.AddChild(new RopeBenchmarkSettings { Name = "Settings" });
+        var runner = root.GetNode<RopeBenchmarkRunner>("Runner");
+
+        ISceneRunner.Load(root);
+        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        var status = root.GetNode<Label>("Settings/Panel/Window/Footer/Status");
+        var sweepButton = root.GetNode<Button>("Settings/Panel/Window/Footer/Actions/Sweep");
+        var compareButton = root.GetNode<Button>("Settings/Panel/Window/Footer/Compare/Compare");
+
+        AssertThat(status.Text).IsEqual("Sweep node not connected");
+        AssertThat(sweepButton.Disabled).IsTrue();
+        AssertThat(compareButton.Disabled).IsTrue();
+
+        runner.CaptureBaseline();
+
+        AssertThat(status.Text).IsEqual("Baseline set | Sweep node not connected");
+        AssertThat(compareButton.Disabled).IsFalse();
     }
 
     [TestCase]

@@ -36,6 +36,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private bool _hasWarnedSweepWithoutSweep;
     private int _generation;
     private int _reportCount;
+    private bool _isComparing;
     private bool _isProfiling = true;
     private RopeBenchmarkFramePacing _framePacing = RopeBenchmarkFramePacing.Project;
     private RopeBenchmarkOutput _output;
@@ -128,7 +129,24 @@ public partial class RopeBenchmarkHud : CanvasLayer
     public bool IsSweeping { get; set; }
 
     /// <summary> Whether a comparison currently owns the window reports, which keeps them out of its file until the comparison ends. </summary>
-    public bool IsComparing { get; set; }
+    public bool IsComparing
+    {
+        get => _isComparing;
+        set
+        {
+            if (_isComparing == value)
+            {
+                return;
+            }
+
+            _isComparing = value;
+
+            if (value)
+            {
+                _json.Pause();
+            }
+        }
+    }
 
     /// <summary> File every report is added to as one element of a JSON array, which a sweep or a spreadsheet reads; blank leaves it unwritten. </summary>
     [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
@@ -366,7 +384,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             return;
         }
 
-        if (_json.IsOpen && !string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
+        if (!string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
         {
             CloseJson();
         }
@@ -375,6 +393,16 @@ public partial class RopeBenchmarkHud : CanvasLayer
             || (_jsonFailurePath.Length > 0 && string.Equals(JsonPath, _jsonFailurePath, StringComparison.Ordinal)))
         {
             return;
+        }
+
+        if (!_json.IsOpen && _json.IsPaused)
+        {
+            if (!_json.Resume())
+            {
+                GD.PushWarning($"`{Name}` could not resume `{JsonPath}` after the comparison, so the remaining window reports are not written.");
+                _jsonFailurePath = JsonPath;
+                return;
+            }
         }
 
         if (!_json.IsOpen && !OpenJson())
@@ -417,6 +445,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void CloseJson()
     {
         _json.Dispose();
+        _jsonPath = string.Empty;
     }
 
     #endregion

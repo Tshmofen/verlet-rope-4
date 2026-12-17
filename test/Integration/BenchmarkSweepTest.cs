@@ -21,6 +21,9 @@ public class BenchmarkSweepTest
     /// <summary> Physics frames the eight ABBA sweeps of the comparison are given. </summary>
     private const int ComparisonFrames = 2400;
 
+    /// <summary> Physics frames a HUD window is given to appear or resume after a run action. </summary>
+    private const int WindowWaitFrames = 300;
+
     /// <summary> Cells the case CSV header carries. </summary>
     private const int HeaderCells = 21;
 
@@ -80,6 +83,8 @@ public class BenchmarkSweepTest
             CheckCsv(checks, csvPath, configPath);
             await CheckComparisonAsync(checks, rig, hud, sweep, runner, csvPath, comparisonPath, windowPath);
             await CheckCancellationAsync(checks, rig, hud, sweep, runner, settings, csvPath, windowPath);
+            await CheckStagedActionsAsync(checks, rig, sweep, runner, settings);
+            await CheckNodeExitAsync(checks, root, rig, hud, sweep, runner, settings);
         }
         finally
         {
@@ -105,6 +110,16 @@ public class BenchmarkSweepTest
         hud.Output = RopeBenchmarkOutput.Run;
         hud.RestartMeasurement();
 
+        var waitFrames = 0;
+        while (!FileAccess.FileExists(windowPath) && waitFrames < WindowWaitFrames)
+        {
+            await SceneHarness.WaitPhysicsFrames(rig, 1);
+            waitFrames++;
+        }
+
+        checks.Check(FileAccess.FileExists(windowPath), "the HUD writes a window before the comparison starts");
+        var windowsBefore = WindowCount(windowPath);
+
         runner.Rounds = 2;
         runner.ThresholdPercent = 100.0f;
         runner.ResultPath = comparisonPath;
@@ -113,6 +128,16 @@ public class BenchmarkSweepTest
 
         checks.Check(runner.HasBaseline, "the runner captures the baseline configuration");
         rig.RopeWidth = 0.08f;
+
+        var savedJsonPath = hud.JsonPath;
+        var savedResultPath = runner.ResultPath;
+        hud.JsonPath = "res://.temp/verlet-rope-benchmark-collision.json";
+        runner.ResultPath = "user://.temp/verlet-rope-benchmark-collision.json";
+        runner.StartComparison();
+        checks.Check(!runner.IsRunning, "the comparison refuses a result path that aliases the HUD fallback destination");
+        hud.JsonPath = savedJsonPath;
+        runner.ResultPath = savedResultPath;
+
         runner.StartComparison();
 
         checks.Check(runner.IsRunning, "the comparison starts its ABBA runs");
@@ -131,8 +156,17 @@ public class BenchmarkSweepTest
         checks.Check(string.Equals(hud.JsonPath, windowPath, StringComparison.Ordinal), "the comparison restores the HUD JSON path");
         checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the comparison restores the sweep CSV path");
         checks.Check(!hud.IsComparing, "the comparison releases the HUD window reports when it ends");
-        checks.Check(!FileAccess.FileExists(windowPath), "the comparison keeps its window reports out of the HUD JSON file");
+        checks.Check(WindowCount(windowPath) == windowsBefore, "the comparison keeps its window reports out of the HUD JSON file");
         CheckComparison(checks, comparisonPath);
+
+        waitFrames = 0;
+        while (WindowCount(windowPath) <= windowsBefore && waitFrames < WindowWaitFrames)
+        {
+            await SceneHarness.WaitPhysicsFrames(rig, 1);
+            waitFrames++;
+        }
+
+        checks.Check(WindowCount(windowPath) > windowsBefore, "the HUD resumes its window array after the comparison");
     }
 
     private static async Task CheckCancellationAsync(
@@ -233,6 +267,127 @@ public class BenchmarkSweepTest
         }
     }
 
+    private static async Task CheckStagedActionsAsync(
+        SceneChecks checks,
+        RopeBenchmarkRig rig,
+        RopeBenchmarkSweep sweep,
+        RopeBenchmarkRunner runner,
+        RopeBenchmarkSettings settings)
+    {
+        var sweepButton = settings.GetNode<Button>("Panel/Window/Footer/Actions/Sweep");
+        var defaultButton = settings.GetNode<Button>("Panel/Window/Footer/Actions/Default");
+        var applyButton = settings.GetNode<Button>("Panel/Window/Footer/Apply");
+        var baselineButton = settings.GetNode<Button>("Panel/Window/Footer/Compare/Set base");
+        var compareButton = settings.GetNode<Button>("Panel/Window/Footer/Compare/Compare");
+        var status = settings.GetNode<Label>("Panel/Window/Footer/Status");
+        var counts = settings.GetNode<LineEdit>("Panel/Window/Scroll/Rows/RopeCounts");
+        var initial = counts.Text;
+
+        checks.Check(!sweepButton.Disabled && !baselineButton.Disabled && !compareButton.Disabled, "the run actions are available before a row is staged");
+        counts.Text = initial + ", 4";
+        counts.EmitSignal(LineEdit.SignalName.TextChanged, counts.Text);
+
+        checks.Check(sweepButton.Disabled && baselineButton.Disabled && compareButton.Disabled, "the run actions turn off while rows are staged");
+        checks.Check(!applyButton.Disabled, "Apply stays available for staged rows");
+        checks.Check(status.Text.StartsWith("Apply first | ", StringComparison.Ordinal), $"the status asks for the staged rows to be applied, it reads `{status.Text}`");
+
+        sweepButton.EmitSignal(BaseButton.SignalName.Pressed);
+        compareButton.EmitSignal(BaseButton.SignalName.Pressed);
+        baselineButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+        checks.Check(!sweep.IsRunning && !runner.IsRunning, "a disabled run action cannot start while rows are staged");
+        checks.Check(runner.HasBaseline, "a staged row cannot replace the captured baseline");
+
+        defaultButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+        checks.Check(counts.Text == initial, "Default discards the staged row");
+        checks.Check(applyButton.Disabled, "Apply turns off once the staged row is discarded");
+        checks.Check(!status.Text.StartsWith("Apply first | ", StringComparison.Ordinal), "the apply-first status clears with the staged row");
+        checks.Check(!sweepButton.Disabled && !baselineButton.Disabled && !compareButton.Disabled, "the run actions return after the staged row is discarded");
+        await WaitForRebuildAsync(rig);
+    }
+
+    private static async Task CheckNodeExitAsync(
+        SceneChecks checks,
+        Node root,
+        RopeBenchmarkRig rig,
+        RopeBenchmarkHud hud,
+        RopeBenchmarkSweep sweep,
+        RopeBenchmarkRunner runner,
+        RopeBenchmarkSettings settings)
+    {
+        var resultPath = $"user://.temp/verlet-rope-benchmark-exit-{Guid.NewGuid():N}.json";
+        var runPath = $"user://.temp/verlet-rope-benchmark-exit-run-{Guid.NewGuid():N}.json";
+        var sweepJsonPath = $"user://.temp/verlet-rope-benchmark-exit-sweep-{Guid.NewGuid():N}.json";
+        var sweepCsvPath = $"user://.temp/verlet-rope-benchmark-exit-sweep-{Guid.NewGuid():N}.csv";
+        var savedRopes = rig.RopeCount;
+        var savedParticles = rig.SimulationParticles;
+
+        try
+        {
+            root.RemoveChild(settings);
+            settings.Free();
+
+            rig.RopeWidth = 0.07f;
+            runner.CaptureBaseline();
+            rig.RopeWidth = 0.08f;
+            hud.Output = RopeBenchmarkOutput.Run;
+            hud.JsonPath = runPath;
+            hud.IsPrinting = true;
+            hud.QuitAfterReports = 77;
+            sweep.CsvPath = sweepCsvPath;
+            sweep.IsQuittingWhenDone = false;
+            runner.Rounds = 2;
+            runner.ResultPath = resultPath;
+            runner.StartComparison();
+
+            checks.Check(runner.IsRunning, "the comparison starts before the runner is removed");
+            await SceneHarness.WaitPhysicsFrames(rig, 3);
+            root.RemoveChild(runner);
+
+            checks.Check(!runner.IsRunning, "removing the runner stops its comparison");
+            checks.Check(runner.HasBaseline, "the removed runner leaves its baseline for a retry");
+            checks.Check(!sweep.IsRunning, "the removed runner stops its active sweep");
+            checks.Check(!hud.IsComparing, "the removed runner releases the HUD report output");
+            checks.Check(string.Equals(hud.JsonPath, runPath, StringComparison.Ordinal), "the removed runner restores the HUD JSON path");
+            checks.Check(string.Equals(sweep.CsvPath, sweepCsvPath, StringComparison.Ordinal), "the removed runner restores the sweep CSV path");
+            checks.Check(hud.IsPrinting && hud.QuitAfterReports == 77, "the removed runner lets its sweep restore the HUD settings");
+            checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the removed runner puts the candidate rig back");
+            checks.Check(!FileAccess.FileExists(resultPath), "the removed runner writes no comparison result");
+            runner.Free();
+
+            hud.Output = RopeBenchmarkOutput.Sweep;
+            hud.JsonPath = sweepJsonPath;
+            hud.IsPrinting = true;
+            hud.QuitAfterReports = 500;
+            sweep.CsvPath = sweepCsvPath;
+            sweep.RopeCounts = [2];
+            sweep.ParticleCounts = [4];
+            sweep.ReportsPerCase = 1;
+            sweep.StartSweep();
+
+            checks.Check(sweep.IsRunning, "the standalone sweep starts before the sweep node is removed");
+            await SceneHarness.WaitPhysicsFrames(rig, 3);
+            root.RemoveChild(sweep);
+
+            checks.Check(!sweep.IsRunning, "removing the sweep stops it");
+            checks.Check(!hud.IsSweeping, "the removed sweep releases the HUD's sweep ownership");
+            checks.Check(hud.IsPrinting && hud.QuitAfterReports == 500, "the removed sweep restores the HUD settings");
+            checks.Check(rig.RopeCount == savedRopes && rig.SimulationParticles == savedParticles, "the removed sweep restores the rig counts");
+            checks.Check(FileAccess.FileExists(sweepJsonPath) && DirAccess.RemoveAbsolute(sweepJsonPath) == Error.Ok, "the removed sweep closes its JSON file");
+            checks.Check(FileAccess.FileExists(sweepCsvPath) && DirAccess.RemoveAbsolute(sweepCsvPath) == Error.Ok, "the removed sweep closes its CSV file");
+            sweep.Free();
+        }
+        finally
+        {
+            Remove(resultPath);
+            Remove(runPath);
+            Remove(sweepJsonPath);
+            Remove(sweepCsvPath);
+            Remove(RopeBenchmarkCsv.ConfigPath(sweepCsvPath));
+        }
+    }
+
     private static async Task WaitForRebuildAsync(RopeBenchmarkRig rig)
     {
         var frames = 0;
@@ -241,6 +396,11 @@ public class BenchmarkSweepTest
             await SceneHarness.WaitPhysicsFrames(rig, 1);
             frames++;
         }
+    }
+
+    private static int WindowCount(string path)
+    {
+        return FileAccess.FileExists(path) ? JsonNode.Parse(FileAccess.GetFileAsString(path)).AsArray().Count : 0;
     }
 
     /// <summary> Reads the JSON array a sweep leaves, which holds the one case object its single case produced. </summary>

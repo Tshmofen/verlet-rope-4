@@ -61,7 +61,18 @@ public partial class RopeBenchmarkRunner : Node
 
     public override void _Process(double delta)
     {
-        if (!IsRunning || !_isArmRunning || _sweep.IsRunning)
+        if (!IsRunning || !_isArmRunning)
+        {
+            return;
+        }
+
+        if (_sweep == null || !GodotObject.IsInstanceValid(_sweep))
+        {
+            Abort($"`{Name}` lost its `RopeBenchmarkSweep`, so the comparison stops.");
+            return;
+        }
+
+        if (_sweep.IsRunning)
         {
             return;
         }
@@ -92,6 +103,14 @@ public partial class RopeBenchmarkRunner : Node
         }
 
         StartArm();
+    }
+
+    public override void _ExitTree()
+    {
+        if (IsRunning)
+        {
+            StopComparison(notify: true, announce: false);
+        }
     }
 
     /// <summary> Captures the rig configuration the next comparison measures as its baseline. </summary>
@@ -153,9 +172,9 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (Collides(ResultPath, _hud.JsonPath)
-            || Collides(ResultPath, _sweep.CsvPath)
-            || Collides(ResultPath, RopeBenchmarkCsv.ConfigPath(_sweep.CsvPath)))
+        if (RopeBenchmarkFile.Collides(ResultPath, _hud.JsonPath)
+            || RopeBenchmarkFile.Collides(ResultPath, _sweep.CsvPath)
+            || RopeBenchmarkFile.Collides(ResultPath, RopeBenchmarkCsv.ConfigPath(_sweep.CsvPath)))
         {
             GD.PushWarning($"`{Name}` would overwrite the configured HUD or sweep output with its comparison, "
                            + $"so `{ResultPath}` must differ from those paths.");
@@ -191,13 +210,7 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (_sweep is { IsRunning: true })
-        {
-            _sweep.CancelSweep();
-        }
-
-        GD.Print("ab cancelled");
-        End(false);
+        StopComparison(notify: true, announce: true);
     }
 
     #region Utility
@@ -269,15 +282,42 @@ public partial class RopeBenchmarkRunner : Node
         End(false);
     }
 
-    private void End(bool hasCompleted)
+    private void StopComparison(bool notify, bool announce)
     {
-        _sweep.CaseMeasured -= CollectCase;
-        _sweep.IsQuittingWhenDone = _savedQuitWhenDone;
-        _hud.JsonPath = _savedJsonPath;
-        _sweep.CsvPath = _savedCsvPath;
-        _candidate.Apply(_rig);
-        _hud.RestartMeasurement();
-        _hud.IsComparing = false;
+        if (_sweep != null && GodotObject.IsInstanceValid(_sweep) && _sweep.IsRunning)
+        {
+            _sweep.ReleaseSweep();
+        }
+
+        if (announce)
+        {
+            GD.Print("ab cancelled");
+        }
+
+        End(false, notify);
+    }
+
+    private void End(bool hasCompleted, bool notify = true)
+    {
+        if (_sweep != null && GodotObject.IsInstanceValid(_sweep))
+        {
+            _sweep.CaseMeasured -= CollectCase;
+            _sweep.IsQuittingWhenDone = _savedQuitWhenDone;
+            _sweep.CsvPath = _savedCsvPath;
+        }
+
+        if (_rig != null && GodotObject.IsInstanceValid(_rig))
+        {
+            _candidate.Apply(_rig);
+        }
+
+        if (_hud != null && GodotObject.IsInstanceValid(_hud))
+        {
+            _hud.JsonPath = _savedJsonPath;
+            _hud.RestartMeasurement();
+            _hud.IsComparing = false;
+        }
+
         IsRunning = false;
         _isArmRunning = false;
         _runs.Clear();
@@ -288,7 +328,10 @@ public partial class RopeBenchmarkRunner : Node
             _hasBaseline = false;
         }
 
-        Changed?.Invoke();
+        if (notify)
+        {
+            Changed?.Invoke();
+        }
     }
 
     private void PrintComparison(RopeBenchmarkComparison comparison)
@@ -325,11 +368,6 @@ public partial class RopeBenchmarkRunner : Node
     private static string Value(double value)
     {
         return value.ToString("F3", CultureInfo.InvariantCulture);
-    }
-
-    private static bool Collides(string first, string second)
-    {
-        return first.Length > 0 && second.Length > 0 && string.Equals(first, second, StringComparison.Ordinal);
     }
 
     #endregion
