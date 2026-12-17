@@ -6,9 +6,11 @@ using System.Diagnostics;
 namespace VerletRope4.Profiling;
 
 /// <summary>
-/// Times the phases of a rope step. A scope, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that
-/// steps the ropes: a snapshot clears what the steps are still accumulating into, so a second thread would race it instead of
-/// reading a stale number, and the mean it returns carries the cost of the bookkeeping that measured the step.
+/// Times the phases of a rope step, optionally only for ropes added with <see cref="Track"/>. An empty selection measures
+/// every rope; changing the selection drops whatever was accumulated and is refused while a measured step is open. A scope,
+/// the tracked selection, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that steps the ropes: a
+/// snapshot clears what the steps are still accumulating into, so a second thread would race it instead of reading a stale
+/// number, and the mean it returns carries the cost of the bookkeeping that measured the step.
 /// </summary>
 public static class RopeProfiler
 {
@@ -23,10 +25,12 @@ public static class RopeProfiler
     private static readonly Ring StepRing = new(StepCapacity);
     private static readonly Ring TickRing = new(TickCapacity);
     private static readonly double MicrosecondsPerTick = 1_000_000.0 / Stopwatch.Frequency;
+    private static readonly HashSet<ulong> TrackedRopes = [];
 
     private static long _offStepScopes;
     private static long _tickElapsed;
     private static long _tickFrame = -1;
+    private static long _generation;
     private static int _openSteps;
     private static bool _isEnabled;
 
@@ -52,29 +56,75 @@ public static class RopeProfiler
         }
     }
 
+    /// <summary> Adds a rope to the measured selection. </summary>
+    public static void Track(Node3D rope)
+    {
+        var ropeId = rope.GetInstanceId();
+
+        if (TrackedRopes.Contains(ropeId) || !CanChangeTrackedRopes())
+        {
+            return;
+        }
+
+        TrackedRopes.Add(ropeId);
+        Reset();
+    }
+
+    /// <summary> Removes a rope from the measured selection. A freed rope stays registered; call <see cref="ClearTrackedRopes"/> instead. </summary>
+    public static void Untrack(Node3D rope)
+    {
+        var ropeId = rope.GetInstanceId();
+
+        if (!TrackedRopes.Contains(ropeId) || !CanChangeTrackedRopes())
+        {
+            return;
+        }
+
+        TrackedRopes.Remove(ropeId);
+        Reset();
+    }
+
+    /// <summary> Clears the tracked selection. </summary>
+    public static void ClearTrackedRopes()
+    {
+        if (TrackedRopes.Count == 0 || !CanChangeTrackedRopes())
+        {
+            return;
+        }
+
+        TrackedRopes.Clear();
+        Reset();
+    }
+
     /// <summary>
     /// Starts measuring the phase, which is accumulated once the returned scope is disposed. A phase other than
     /// <see cref="RopePhase.Total"/> or <see cref="RopePhase.DrawOutsideStep"/> is only measured inside a step, so its scope
-    /// closes before the step's own scope does.
+    /// closes before the step's own scope does. While a tracked-rope selection exists, this unattributed overload is left out.
     /// </summary>
     public static RopePhaseScope Measure(RopePhase phase)
     {
-        var isStep = phase is RopePhase.Total;
-        var isOutsideStep = phase is RopePhase.DrawOutsideStep;
-        var isMeasuring = _isEnabled && (isStep || (isOutsideStep ? _openSteps == 0 : _openSteps > 0));
+        var isMeasuring = _isEnabled && TrackedRopes.Count == 0 && IsPhaseMeasurable(phase);
 
-        if (isStep && isMeasuring)
+        return StartScope(phase, isMeasuring);
+    }
+
+    /// <summary> Starts an instrumented rope scope, which contributes only when the profile is unfiltered or the rope is tracked. </summary>
+    internal static RopePhaseScope Measure(Node3D rope, RopePhase phase)
+    {
+        var isMeasuring = _isEnabled && IsPhaseMeasurable(phase);
+
+        if (isMeasuring && TrackedRopes.Count > 0)
         {
-            _openSteps++;
+            isMeasuring = TrackedRopes.Contains(rope.GetInstanceId());
         }
 
-        return new RopePhaseScope(phase, isMeasuring);
+        return StartScope(phase, isMeasuring);
     }
 
     /// <summary>
     /// Returns the mean per-step cost of every phase, what the phases measured outside a step took, and the cost of every
-    /// tick the steps ran in, then clears the counters. Returns an empty profile while disabled or during an open step,
-    /// in which case the counters are left for the next call.
+    /// tick the measured steps ran in, then clears the counters. During an open step it returns an empty profile and leaves the
+    /// counters for the next call; while disabled it returns an empty profile and clears the counters.
     /// </summary>
     public static RopeProfile TakeSnapshot()
     {
@@ -93,13 +143,15 @@ public static class RopeProfiler
         StoreOpenTick();
 
         var steps = StepRing.Count;
+        var stepMicroseconds = StepRing.ToMicroseconds(MicrosecondsPerTick);
+        var tickMicroseconds = TickRing.ToMicroseconds(MicrosecondsPerTick);
 
         var profile = new RopeProfile(
             steps,
             Project(totals => steps > 0 ? totals.InStepTicks * MicrosecondsPerTick / steps : 0.0),
-            StepRing.ToMicroseconds(MicrosecondsPerTick),
-            TickRing.ToMicroseconds(MicrosecondsPerTick),
-            TickRing.Count,
+            stepMicroseconds,
+            tickMicroseconds,
+            tickMicroseconds.Length,
             Project(totals => totals.OffStepTicks * MicrosecondsPerTick),
             Project(totals => totals.OffStepScopes)
         );
@@ -113,6 +165,17 @@ public static class RopeProfiler
     internal static void End(RopePhase phase, long startedAt)
     {
         End(phase, startedAt, phase is RopePhase.Total ? (long)Engine.GetPhysicsFrames() : 0);
+    }
+
+    /// <summary> Accumulates a finished scope only while the window it started in is still open. </summary>
+    internal static void EndScope(RopePhase phase, long startedAt, long generation)
+    {
+        if (generation != _generation)
+        {
+            return;
+        }
+
+        End(phase, startedAt);
     }
 
     /// <summary> Accumulates a finished scope, with the tick spelled out so a test can group the steps it starts itself. </summary>
@@ -144,6 +207,7 @@ public static class RopeProfiler
     /// <summary> Drops whatever was accumulated and not yet taken. </summary>
     internal static void Reset()
     {
+        _generation++;
         Totals.Clear();
         StepRing.Clear();
         TickRing.Clear();
@@ -160,6 +224,34 @@ public static class RopeProfiler
         totals.OffStepScopes++;
         Totals[phase] = totals;
         _offStepScopes++;
+    }
+
+    private static bool CanChangeTrackedRopes()
+    {
+        if (_openSteps == 0)
+        {
+            return true;
+        }
+
+        GD.PushWarning("`RopeProfiler` cannot change tracked ropes while a measured step is open, so it keeps its selection.");
+        return false;
+    }
+
+    private static bool IsPhaseMeasurable(RopePhase phase)
+    {
+        var isStep = phase is RopePhase.Total;
+        var isOutsideStep = phase is RopePhase.DrawOutsideStep;
+        return isStep || (isOutsideStep ? _openSteps == 0 : _openSteps > 0);
+    }
+
+    private static RopePhaseScope StartScope(RopePhase phase, bool isMeasuring)
+    {
+        if (phase is RopePhase.Total && isMeasuring)
+        {
+            _openSteps++;
+        }
+
+        return new RopePhaseScope(phase, isMeasuring, _generation);
     }
 
     /// <summary>

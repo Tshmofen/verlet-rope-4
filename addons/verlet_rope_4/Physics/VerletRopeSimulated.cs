@@ -219,7 +219,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void StiffRope()
     {
-        using var phase = RopeProfiler.Measure(RopePhase.Stiff);
+        using var phase = RopeProfiler.Measure(this, RopePhase.Stiff);
         for (var iteration = 0; iteration < StiffnessIterations; iteration++)
         {
             for (var i = 0; i < ParticleData.Count - 1; i++)
@@ -266,7 +266,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             return;
         }
 
-        using var phase = RopeProfiler.Measure(RopePhase.DynamicTracking);
+        using var phase = RopeProfiler.Measure(this, RopePhase.DynamicTracking);
         _collisionShape.Size = visuals.Size + Vector3.One * DynamicCollisionTrackingMargin;
         _collisionShapeParameters.Transform = new Transform3D(_collisionShapeParameters.Transform.Basis, RopeMesh.GlobalPosition + visuals.GetCenter());
         _collisionShapeParameters.CollisionMask = DynamicCollisionMask;
@@ -363,7 +363,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void CollideRope()
     {
-        using var phase = RopeProfiler.Measure(RopePhase.Collision);
+        using var phase = RopeProfiler.Measure(this, RopePhase.Collision);
         var segmentCollisionSlideLength = _restSegmentLength * SlideCollisionStretch;
         var segmentCollisionIgnoreLength = _restSegmentLength * IgnoreCollisionStretch;
 
@@ -416,7 +416,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void SelfCollideRope()
     {
-        using var phase = RopeProfiler.Measure(RopePhase.SelfCollision);
+        using var phase = RopeProfiler.Measure(this, RopePhase.SelfCollision);
         var collisionRadiusSquared = SelfCollisionRadius * SelfCollisionRadius;
         for (var i = 0; i < ParticleData.Count; i++)
         {
@@ -460,7 +460,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void VerletProcess(float delta)
     {
-        using var phase = RopeProfiler.Measure(RopePhase.Verlet);
+        using var phase = RopeProfiler.Measure(this, RopePhase.Verlet);
         for (var i = 0; i < ParticleData.Count; i++)
         {
             ref var p = ref ParticleData[i];
@@ -478,7 +478,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void ApplyForces()
     {
-        using var phase = RopeProfiler.Measure(RopePhase.Forces);
+        using var phase = RopeProfiler.Measure(this, RopePhase.Forces);
         var currentTimeChange = Vector3.One * Time.GetTicksMsec() / 1000f;
         for (var i = 0; i < ParticleData.Count; i++)
         {
@@ -509,7 +509,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void ApplyConstraints(float delta)
     {
-        using var phase = RopeProfiler.Measure(RopePhase.Constraints);
+        using var phase = RopeProfiler.Measure(this, RopePhase.Constraints);
         StiffRope();
 
         if (IsSelfColliding)
@@ -620,7 +620,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             }
         }
 
-        using (RopeProfiler.Measure(RopePhase.Total))
+        using (RopeProfiler.Measure(this, RopePhase.Total))
         {
             ref var start = ref ParticleData![0];
             start.PositionCurrent = StartNode.GetSafeGlobalPosition() ?? GlobalPosition;
