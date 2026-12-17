@@ -50,7 +50,7 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
 
 ## Installation
 
-Ensure you have **Godot 4.4.1+ .NET** and the **.NET 8 SDK** installed.
+Ensure you have **Godot 4.8+ .NET** and the **.NET 10 SDK** installed.
 
 1. **Download the addon** using latest link from the `Releases` section.
 2. **Extract archive** by putting `addons/verlet_rope_4` folder into your project's `addons/` directory.
