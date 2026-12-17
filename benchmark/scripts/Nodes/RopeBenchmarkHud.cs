@@ -10,7 +10,7 @@ namespace VerletRope4.Benchmark.Nodes;
 /// <summary>
 /// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and,
 /// when <see cref="IsPrinting"/> is on, through <see cref="GD.Print(string)"/>, adding it to <see cref="JsonPath"/> when
-/// <see cref="Output"/> is `Run`. Printing is off by default and forced on in a headless run, and `Sweep` writes case
+/// <see cref="Output"/> is `Run`. Printing is on by default and forced on in a headless run, and `Sweep` writes case
 /// files only while a sweep is running. The per-phase part of a report comes from <see cref="RopeProfiler"/>, which this
 /// node enables for as long as it is in the tree.
 /// </summary>
@@ -66,8 +66,8 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> Prints every report as well as drawing it, which is off by default so an ordinary run does not fill the console. </summary>
-    [Export] public bool IsPrinting { get; set; }
+    /// <summary> Prints every report as well as drawing it, which is on by default so a run can be logged without changing a row. </summary>
+    [Export] public bool IsPrinting { get; set; } = true;
 
     /// <summary> Whether the run leaves frame pacing to the project or removes the vsync and frame cap for its reports. </summary>
     [Export]

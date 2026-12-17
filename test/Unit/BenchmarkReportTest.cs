@@ -1,4 +1,5 @@
 ﻿using GdUnit4;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement;
@@ -128,6 +129,72 @@ public class BenchmarkReportTest
         AssertThat(tuning).IsEqual("Tuning   Stiffness 0.75 x3 | Damping 1.5 | Max hits 6 | Radius 0.25");
     }
 
+    [TestCase]
+    public void ThePhaseTreeListsTheCostliestRowsFirst()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+        var report = new RopeBenchmarkReport
+        {
+            Steps = 10,
+            Step = new RopeBenchmarkSpread { Mean = 100.0, Samples = 2 },
+            SimulationMicroseconds = 65.0,
+            RebuildMicroseconds = 10.0,
+            OtherMicroseconds = 30.0,
+            PhaseMicroseconds = new Dictionary<RopePhase, double>
+            {
+                [RopePhase.Draw] = 10.0,
+                [RopePhase.Constraints] = 40.0,
+                [RopePhase.Forces] = 20.0,
+                [RopePhase.Verlet] = 5.0,
+                [RopePhase.Collision] = 15.0,
+                [RopePhase.Stiff] = 14.0,
+                [RopePhase.DynamicTracking] = 20.0,
+                [RopePhase.SelfCollision] = 18.0
+            }
+        };
+        var lines = RopeBenchmarkReportText.Compose(report, rig, 16.0, true, true);
+        var constraints = TreeLine(lines, "  Constraints");
+        var other = TreeLine(lines, "  Other");
+        var forces = TreeLine(lines, "  Forces");
+        var rebuild = TreeLine(lines, "  Mesh rebuild");
+        var verlet = TreeLine(lines, "  Verlet");
+        var collision = TreeLine(lines, "    Collision");
+        var stiffness = TreeLine(lines, "    Stiffness");
+        var tracking = TreeLine(lines, "    Tracking");
+        var selfCollision = TreeLine(lines, "    Self-collision");
+        var remainder = TreeLine(lines, "    Remainder");
+
+        AssertThat(constraints >= 0 && constraints < other && other < forces && forces < rebuild && rebuild < verlet).IsTrue();
+        AssertThat(collision >= 0 && collision < stiffness && stiffness < tracking && tracking < selfCollision && selfCollision < remainder).IsTrue();
+    }
+
+    [TestCase]
+    public void TheRopesRowMarksItsCounts()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+        rig.FieldWidth = 20.0f;
+        rig.FieldDepth = 30.0f;
+        rig.FieldPadding = 2.0f;
+        rig.AnchorHeight = 3.0f;
+        rig.AnchorGap = 0.6f;
+        rig.DynamicBodyCount = 2;
+        var report = new RopeBenchmarkReport { Ropes = 4, Particles = 7 };
+        var lines = RopeBenchmarkReportText.Compose(report, rig, 16.0, false, false);
+        var row = lines.Single(line => line.Plain.StartsWith("Ropes", StringComparison.Ordinal));
+
+        AssertThat(row.Plain).IsEqual("Ropes    4 x 7 particles | field 20x30 pad 2 | anchor 3 gap 0.6 | 2 dynamic bodies");
+        AssertThat(row.Rich.Contains($"[color={RopeBenchmarkTheme.CountColor}]{report.Ropes}[/color] x [color={RopeBenchmarkTheme.CountColor}]{report.Particles}[/color] particles")).IsTrue();
+        AssertThat(row.Rich.Contains($"[color={RopeBenchmarkTheme.CountColor}]{rig.DynamicBodyCount}[/color] dynamic bodies")).IsTrue();
+    }
+
+    [TestCase]
+    public void TheHudPrintsItsReportsByDefault()
+    {
+        var hud = AutoFree(new RopeBenchmarkHud());
+
+        AssertThat(hud.IsPrinting).IsTrue();
+    }
+
     #region Utility
 
     /// <summary> One profiler snapshot with distinct values for every cost the report derives from it.</summary>
@@ -159,6 +226,11 @@ public class BenchmarkReportTest
             tickSamples.Length,
             new Dictionary<RopePhase, double> { [RopePhase.DrawOutsideStep] = outsideDraw },
             new Dictionary<RopePhase, long> { [RopePhase.DrawOutsideStep] = outsideDraws });
+    }
+
+    private static int TreeLine(List<(string Plain, string Rich)> lines, string name)
+    {
+        return lines.FindIndex(line => line.Plain.StartsWith(name, StringComparison.Ordinal));
     }
 
     #endregion

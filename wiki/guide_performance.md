@@ -70,7 +70,7 @@ godot --path <path-to-repo> --resolution 1920x1080 res://benchmark/benchmark.tsc
 godot --headless --path <path-to-repo> res://benchmark/benchmark.tscn
 ```
 
-The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it ends after two reports by itself. A headless run also forces `Printing` on, with one line saying so: the stock `--headless` command is no longer silent, and prints both reports to the console without any setting. File output stays off, because `Output` still opens at `Off` and nothing is written until a run sets it to `Run`, or to `Sweep` on a node that sweeps - a window report left on `Sweep` warns once and writes no window object. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
+The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it ends after two reports by itself. `Printing` is on by default, so the windowed and headless commands both print each report to the console; turning it off leaves just the drawn report in a window, and a headless run forces it back on with one line saying so. File output stays off, because `Output` still opens at `Off` and nothing is written until a run sets it to `Run`, or to `Sweep` on a node that sweeps - a window report left on `Sweep` warns once and writes no window object. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
 
 A headless run prints one `VerletRopeMesh` configuration warning per rope before the first report: the field builds its ropes with `UseVisibleOnScreenNotifier` off so nothing is culled, and the warning asks for that flag. It is expected, and it is why the first report of a log starts well below the top.
 
@@ -178,7 +178,7 @@ The first line is the header: addon version and short build commit, then engine 
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Frame`    | Mean, `p50`, `p95` and `p99` of the process frame time, and the frame rate the mean implies. With VSync on it sits at the display's rate.                 |
 | `Alloc`    | Managed heap allocated per frame and per tick, measured with `GC.GetTotalAllocatedBytes` - the garbage a step creates.                                    |
-| `Ropes`    | The field: rope count \* particle count, the rectangle it is spread over and its padding, the anchor height and gap, and the amount of dynamic bodies.    |
+| `Ropes`    | The field: rope count \* particle count, the rectangle it is spread over and its padding, the anchor height and gap, and the amount of dynamic bodies. The rope, particle and dynamic-body counts use the report's green count colour; the geometry values stay white. |
 | `Setup`    | The mesh type, the render mode, the collision behavior and type, and whether self-collision is on.                                                        |
 | `Tuning`   | The rope knobs the numbers were measured with: stiffness and its pass count, damping, the max hits cap and the self-collision radius.                |
 | `Build`    | The rope length, box size and preprocess steps the field was built with; preprocess decides how long a rebuild takes, not the measured window.            |
@@ -204,6 +204,8 @@ The first line is the header: addon version and short build commit, then engine 
 | `Forces`         | Gravity, wind and damping, accumulated into the particle accelerations.                  |
 | `Verlet`         | The pass that moves every particle by its velocity.                                      |
 | `Other`          | Attachments, the step signal and the profiler itself.                                    |
+
+The top-level rows and the active `Constraints` passes are ordered by measured cost, highest first. Idle `n/a` passes stay at the bottom of `Constraints`, and `Remainder` closes that group.
 | `Remainder`      | The timestamps and guards between the constraint passes.                                 |
 
 A pass that the setup leaves idle reads `n/a` instead of `0.0 us`, e.g. a rope with `Collision` set to `None` has no `Collision` phase to report, etc.
@@ -272,7 +274,7 @@ The settings panel is built from the exposed properties of the five benchmark no
 
 | Row         | How it works                                                                                                                                                                                                                                                              | Where it shows                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `Printing`  | Whether every report is printed as well as drawn, off by default; a headless run forces it on with one line saying so.                                                                                                                                                    | The console, beside the report the window draws.                   |
+| `Printing`  | Whether every report is printed as well as drawn, on by default; turning it off leaves the drawn report, and a headless run forces it back on with one line saying so.                                                                                                | The console, beside the report the window draws.                   |
 | `Output`    | What the run writes to files: `Off` writes nothing, `Run` one report object a window, `Sweep` one object a case and the case CSV with its configuration sidecar; `Off` by default. A report left on `Sweep` warns once and writes no window object, and a sweep outside it warns that it writes no files. | The JSON array, the case CSV and its configuration sidecar. |
 | `JSON path` | Where the report file is written, `res://.temp/verlet-rope-benchmark.json` by default; blank leaves it unwritten, and a `res://` path that cannot be written falls back to its `user://` copy with one warning.                                                           | The array a sweep, a spreadsheet or a diff of two runs reads back. |
 | `CSV path`  | Where the sweep case file is written, `res://.temp/verlet-rope-benchmark-sweep.csv` by default; blank leaves it and its sidecar unwritten, with the same fallback. The case file has `21` columns; its one-row configuration sidecar puts `-config.csv` in place of the case file's `.csv`. | The case header and rows, and the configuration header and row, of every sweep. |

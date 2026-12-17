@@ -95,9 +95,9 @@ public static class RopeBenchmarkReportText
 
     private static string DescribeField(RopeBenchmarkReport report, RopeBenchmarkRigSnapshot rig)
     {
-        return FormattableString.Invariant(
-            $"{report.Ropes} x {report.Particles} particles | field {rig.FieldWidth:0.##}x{rig.FieldDepth:0.##} pad {rig.FieldPadding:0.##} | anchor {rig.AnchorHeight:0.##} gap {rig.AnchorGap:0.##} | {rig.DynamicBodies} dynamic bodies"
-        );
+        return $"{RopeBenchmarkFormat.Count(report.Ropes)} x {RopeBenchmarkFormat.Count(report.Particles)} particles | field "
+               + FormattableString.Invariant($"{rig.FieldWidth:0.##}x{rig.FieldDepth:0.##} pad {rig.FieldPadding:0.##} | anchor {rig.AnchorHeight:0.##} gap {rig.AnchorGap:0.##} | ")
+               + $"{RopeBenchmarkFormat.Count(rig.DynamicBodies)} dynamic bodies";
     }
 
     private static string DescribeSetup(RopeBenchmarkRigSnapshot rig)
@@ -233,26 +233,41 @@ public static class RopeBenchmarkReportText
     private static void AddPhaseTree(List<(string Plain, string Rich)> lines, RopeBenchmarkReport report, RopeBenchmarkRig rig, double total, double other, double remainder)
     {
         var rebuildNote = report.RebuildMicroseconds <= 0.0 && report.OffStepDraws > 0 ? "Drawn off the step, counted in `Off-step`" : null;
-
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Draw), report.RebuildMicroseconds, total, rebuildNote);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Constraints), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Constraints), total);
-
-        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints.OrderByDescending(phase => report.PhaseMicroseconds.GetValueOrDefault(phase)))
+        var rows = new List<(string Name, double Microseconds, string Note, bool HasConstraints)>
         {
-            if (RopeBenchmarkPhaseInfo.IsIdle(phase, rig))
+            (RopeBenchmarkPhaseInfo.Describe(RopePhase.Draw), report.RebuildMicroseconds, rebuildNote, false),
+            (RopeBenchmarkPhaseInfo.Describe(RopePhase.Constraints), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Constraints), null, true),
+            (RopeBenchmarkPhaseInfo.Describe(RopePhase.Forces), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Forces), null, false),
+            (RopeBenchmarkPhaseInfo.Describe(RopePhase.Verlet), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Verlet), null, false),
+            ("Other", other, "Attachments, the step signal and the profiler", false)
+        };
+
+        foreach (var row in rows.OrderByDescending(row => row.Microseconds))
+        {
+            RopeBenchmarkFormat.AddTreeRow(lines, 1, row.Name, row.Microseconds, total, row.Note);
+
+            if (row.HasConstraints)
             {
-                RopeBenchmarkFormat.AddIdleRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase));
+                AddConstraintRows(lines, report, rig, total, remainder);
             }
-            else
-            {
-                RopeBenchmarkFormat.AddTreeRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase), report.PhaseMicroseconds.GetValueOrDefault(phase), total);
-            }
+        }
+    }
+
+    private static void AddConstraintRows(List<(string Plain, string Rich)> lines, RopeBenchmarkReport report, RopeBenchmarkRig rig, double total, double remainder)
+    {
+        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints
+                     .Where(phase => !RopeBenchmarkPhaseInfo.IsIdle(phase, rig))
+                     .OrderByDescending(phase => report.PhaseMicroseconds.GetValueOrDefault(phase)))
+        {
+            RopeBenchmarkFormat.AddTreeRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase), report.PhaseMicroseconds.GetValueOrDefault(phase), total);
+        }
+
+        foreach (var phase in RopeBenchmarkPhaseInfo.Constraints.Where(phase => RopeBenchmarkPhaseInfo.IsIdle(phase, rig)))
+        {
+            RopeBenchmarkFormat.AddIdleRow(lines, 2, RopeBenchmarkPhaseInfo.Describe(phase));
         }
 
         RopeBenchmarkFormat.AddTreeRow(lines, 2, "Remainder", remainder, total, "Timestamps and guards between the passes");
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Forces), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Forces), total);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, RopeBenchmarkPhaseInfo.Describe(RopePhase.Verlet), report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Verlet), total);
-        RopeBenchmarkFormat.AddTreeRow(lines, 1, "Other", other, total, "Attachments, the step signal and the profiler");
     }
 
     private static string Milliseconds(double value)
