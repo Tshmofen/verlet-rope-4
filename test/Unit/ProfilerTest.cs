@@ -2,7 +2,10 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
+using VerletRope4.Data;
 using VerletRope4.Profiling;
+using VerletRope4.Tests.Unit.Harness;
 using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
@@ -206,6 +209,27 @@ public class ProfilerTest
     }
 
     [TestCase]
+    public void RingWrapKeepsTheNewestTicksAndTheCountOfThem()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        for (var i = 0; i < RopeProfiler.TickCapacity; i++)
+        {
+            RopeProfiler.EndElapsed(RopePhase.Total, 1, i);
+        }
+
+        RopeProfiler.EndElapsed(RopePhase.Total, Stopwatch.Frequency, RopeProfiler.TickCapacity);
+
+        var profile = RopeProfiler.TakeSnapshot();
+        var tick = profile.TickMicroseconds.Count(microseconds => microseconds > BusyMicroseconds / 2.0);
+
+        AssertThat(profile.Ticks).IsEqual(RopeProfiler.TickCapacity);
+        AssertThat(profile.TickMicroseconds.Length).IsEqual(RopeProfiler.TickCapacity);
+        AssertThat(tick).IsEqual(1);
+    }
+
+    [TestCase]
     public void APhaseNeverExceedsTheStepItRunsIn()
     {
         RopeProfiler.Reset();
@@ -390,6 +414,79 @@ public class ProfilerTest
         AssertThat(profile.Ticks).IsEqual(0);
         AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(1);
         AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsGreater(BusyMicroseconds / 2.0);
+    }
+
+    [TestCase]
+    public void ASnapshotDropsAnOutsideStepScopeThatHasNotFinished()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        var scope = RopeProfiler.Measure(RopePhase.DrawOutsideStep);
+        BusyWait();
+        RopeProfiler.TakeSnapshot();
+        scope.Dispose();
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(0);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public void ReenablingTheProfilerDropsAnOutsideStepScopeThatIsStillOpen()
+    {
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        var scope = RopeProfiler.Measure(RopePhase.DrawOutsideStep);
+        BusyWait();
+        RopeProfiler.IsEnabled = false;
+        RopeProfiler.IsEnabled = true;
+        scope.Dispose();
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(profile.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(0);
+        AssertThat(profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public async Task ARealRopeReportsItsStepPhasesAndTheFrameItDrawsIn()
+    {
+        var rope = UnitHarness.CreateSimulatedRope(simulationParticles: 8, ropeLength: 2.0f);
+        rope.RenderMode = RopeRenderMode.Physics;
+        await UnitHarness.LoadAsync(rope);
+
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+
+        rope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
+        var physics = RopeProfiler.TakeSnapshot();
+
+        AssertThat(physics.Steps).IsEqual(1);
+        AssertThat(physics.GetMicroseconds(RopePhase.Total)).IsGreater(0.0);
+        AssertThat(physics.GetMicroseconds(RopePhase.Forces)).IsGreater(0.0);
+        AssertThat(physics.GetMicroseconds(RopePhase.Constraints)).IsGreater(0.0);
+        AssertThat(physics.GetMicroseconds(RopePhase.Draw)).IsGreater(0.0);
+        AssertThat(physics.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(0);
+
+        rope.RenderMode = RopeRenderMode.Process;
+        rope._PhysicsProcess(UnitHarness.PhysicsFrameDelta);
+        var processStep = RopeProfiler.TakeSnapshot();
+
+        AssertThat(processStep.Steps).IsEqual(1);
+        AssertThat(processStep.GetMicroseconds(RopePhase.Total)).IsGreater(0.0);
+        AssertThat(processStep.GetMicroseconds(RopePhase.Draw)).IsEqual(0.0);
+        AssertThat(processStep.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(0);
+
+        rope._Process(UnitHarness.PhysicsFrameDelta);
+        var processDraw = RopeProfiler.TakeSnapshot();
+
+        AssertThat(processDraw.Steps).IsEqual(0);
+        AssertThat(processDraw.GetMicroseconds(RopePhase.Draw)).IsEqual(0.0);
+        AssertThat(processDraw.GetOutsideScopes(RopePhase.DrawOutsideStep)).IsEqual(1);
+        AssertThat(processDraw.GetOutsideMicroseconds(RopePhase.DrawOutsideStep)).IsGreater(0.0);
     }
 
     // The profiler is process-wide, so a suite that switches it on hands it back off for whatever runs after it.

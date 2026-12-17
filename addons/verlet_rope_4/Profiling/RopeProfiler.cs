@@ -27,6 +27,7 @@ public static class RopeProfiler
     private static long _offStepScopes;
     private static long _tickElapsed;
     private static long _tickFrame = -1;
+    private static long _generation;
     private static int _openSteps;
     private static bool _isEnabled;
 
@@ -68,7 +69,7 @@ public static class RopeProfiler
             _openSteps++;
         }
 
-        return new RopePhaseScope(phase, isMeasuring);
+        return new RopePhaseScope(phase, isMeasuring, _generation);
     }
 
     /// <summary>
@@ -93,13 +94,15 @@ public static class RopeProfiler
         StoreOpenTick();
 
         var steps = StepRing.Count;
+        var stepMicroseconds = StepRing.ToMicroseconds(MicrosecondsPerTick);
+        var tickMicroseconds = TickRing.ToMicroseconds(MicrosecondsPerTick);
 
         var profile = new RopeProfile(
             steps,
             Project(totals => steps > 0 ? totals.InStepTicks * MicrosecondsPerTick / steps : 0.0),
-            StepRing.ToMicroseconds(MicrosecondsPerTick),
-            TickRing.ToMicroseconds(MicrosecondsPerTick),
-            TickRing.Count,
+            stepMicroseconds,
+            tickMicroseconds,
+            tickMicroseconds.Length,
             Project(totals => totals.OffStepTicks * MicrosecondsPerTick),
             Project(totals => totals.OffStepScopes)
         );
@@ -113,6 +116,17 @@ public static class RopeProfiler
     internal static void End(RopePhase phase, long startedAt)
     {
         End(phase, startedAt, phase is RopePhase.Total ? (long)Engine.GetPhysicsFrames() : 0);
+    }
+
+    /// <summary> Accumulates a finished scope only while the window it started in is still open. </summary>
+    internal static void EndScope(RopePhase phase, long startedAt, long generation)
+    {
+        if (generation != _generation)
+        {
+            return;
+        }
+
+        End(phase, startedAt);
     }
 
     /// <summary> Accumulates a finished scope, with the tick spelled out so a test can group the steps it starts itself. </summary>
@@ -144,6 +158,7 @@ public static class RopeProfiler
     /// <summary> Drops whatever was accumulated and not yet taken. </summary>
     internal static void Reset()
     {
+        _generation++;
         Totals.Clear();
         StepRing.Clear();
         TickRing.Clear();
