@@ -195,11 +195,17 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         });
     }
 
-    public void AddPath(string label, string name, Func<string> get, Action<string> set)
+    public void AddPath(string label, string name, Func<string> get, Action<string> set, string description)
     {
         var field = AddString(label, name, get, set);
-        field.TooltipText = field.Text;
-        field.TextChanged += _ => field.TooltipText = field.Text;
+
+        void UpdateTooltip()
+        {
+            field.TooltipText = string.IsNullOrEmpty(field.Text) ? description : $"{description}\nCurrent: {field.Text}";
+        }
+
+        UpdateTooltip();
+        field.TextChanged += _ => UpdateTooltip();
     }
 
     public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null)

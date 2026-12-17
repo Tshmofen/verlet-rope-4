@@ -448,7 +448,7 @@ public class BenchmarkOutputTest
     }
 
     [TestCase]
-    public async Task SettingsTooltipsExplainItsOpaqueControls()
+    public async Task SettingsTooltipsExplainEveryControl()
     {
         var root = new Node { Name = "Benchmark" };
         root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
@@ -477,6 +477,34 @@ public class BenchmarkOutputTest
         AssertThat(root.GetNode<Button>("Settings/Panel/Window/Footer/Compare/Set base").TooltipText).IsEqual("Save the applied rig as the baseline for Compare; measurement settings are shared.");
         AssertThat(root.GetNode<Button>("Settings/Panel/Window/Footer/Compare/Compare").TooltipText).IsEqual("Compare the applied rig with the saved baseline; set a baseline first.");
 
+        var inputs = rows.GetChildren().OfType<Control>()
+            .Where(control => control is SpinBox or OptionButton or LineEdit or Button)
+            .ToList();
+        AssertThat(inputs.Count).IsEqual(41);
+
+        foreach (var input in inputs)
+        {
+            AssertThat(string.IsNullOrEmpty(input.TooltipText)).IsFalse();
+        }
+
+        var buttons = new[]
+        {
+            "Settings/Panel/Window/Header/Guide",
+            "Settings/Panel/Window/Footer/Apply",
+            "Settings/Panel/Window/Footer/Actions/Rebuild",
+            "Settings/Panel/Window/Footer/Actions/Default",
+            "Settings/Panel/Window/Footer/Actions/Sweep",
+            "Settings/Panel/Window/Footer/Compare/Set base",
+            "Settings/Panel/Window/Footer/Compare/Compare",
+            "Settings/Panel/Window/Footer/Keys/Quit",
+            "Hud/Report/Window/Copy"
+        };
+
+        foreach (var button in buttons)
+        {
+            AssertThat(string.IsNullOrEmpty(root.GetNode<BaseButton>(button).TooltipText)).IsFalse();
+        }
+
         foreach (var name in new[] { "JsonPath", "CsvPath", "ResultPath" })
         {
             var field = rows.GetNode<LineEdit>(name);
@@ -484,7 +512,7 @@ public class BenchmarkOutputTest
             field.Text = path;
             field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
 
-            AssertThat(field.TooltipText).IsEqual(path);
+            AssertThat(field.TooltipText.EndsWith(path, StringComparison.Ordinal)).IsTrue();
         }
     }
 

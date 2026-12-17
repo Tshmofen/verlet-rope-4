@@ -31,7 +31,8 @@ internal sealed class RopeBenchmarkReportView
             Name = "Copy",
             Text = CopyText,
             Disabled = true,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            TooltipText = "Copy the last report to the clipboard."
         };
 
         _copyButton.Pressed += CopyReport;

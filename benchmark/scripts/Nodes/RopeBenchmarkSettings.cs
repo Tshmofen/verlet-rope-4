@@ -99,32 +99,95 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void BuildRows()
     {
         _rows.AddSection("Field");
-        _ropesField = _rows.AddInt(_rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value);
-        _rows.AddFloat(_rig, "Width", nameof(RopeBenchmarkRig.FieldWidth), () => _rig.FieldWidth, value => _rig.FieldWidth = value);
-        _rows.AddFloat(_rig, "Depth", nameof(RopeBenchmarkRig.FieldDepth), () => _rig.FieldDepth, value => _rig.FieldDepth = value);
-        _rows.AddFloat(_rig, "Padding", nameof(RopeBenchmarkRig.FieldPadding), () => _rig.FieldPadding, value => _rig.FieldPadding = value);
-        _rows.AddFloat(_rig, "Anchors", nameof(RopeBenchmarkRig.AnchorHeight), () => _rig.AnchorHeight, value => _rig.AnchorHeight = value);
-        _rows.AddFloat(_rig, "Gap", nameof(RopeBenchmarkRig.AnchorGap), () => _rig.AnchorGap, value => _rig.AnchorGap = value);
+        _ropesField = _rows.AddInt(
+            _rig, "Ropes", nameof(RopeBenchmarkRig.RopeCount), () => _rig.RopeCount, value => _rig.RopeCount = value,
+            "Amount of ropes in the field; the rectangle is shared, so more ropes pack the same area more densely."
+        );
+        _rows.AddFloat(
+            _rig, "Width", nameof(RopeBenchmarkRig.FieldWidth), () => _rig.FieldWidth, value => _rig.FieldWidth = value,
+            "Width of the rectangle the field is spread over, along X."
+        );
+        _rows.AddFloat(
+            _rig, "Depth", nameof(RopeBenchmarkRig.FieldDepth), () => _rig.FieldDepth, value => _rig.FieldDepth = value,
+            "Depth of the same rectangle, along Z."
+        );
+        _rows.AddFloat(
+            _rig, "Padding", nameof(RopeBenchmarkRig.FieldPadding), () => _rig.FieldPadding, value => _rig.FieldPadding = value,
+            "Inset the field keeps from the edges of that rectangle."
+        );
+        _rows.AddFloat(
+            _rig, "Anchors", nameof(RopeBenchmarkRig.AnchorHeight), () => _rig.AnchorHeight, value => _rig.AnchorHeight = value,
+            "Height both anchors of every rope sit at; the default 3 m rope sags about 1.45 m below them."
+        );
+        _rows.AddFloat(
+            _rig, "Gap", nameof(RopeBenchmarkRig.AnchorGap), () => _rig.AnchorGap, value => _rig.AnchorGap = value,
+            "Horizontal distance between the two anchors of one rope; it sets how much slack the hanging length has."
+        );
 
         _rows.AddSection("Rope");
-        _particlesField = _rows.AddInt(_rig, "Particles", nameof(RopeBenchmarkRig.SimulationParticles), () => _rig.SimulationParticles, value => _rig.SimulationParticles = value);
-        _rows.AddInt(_rig, "Preprocess", nameof(RopeBenchmarkRig.PreprocessIterations), () => _rig.PreprocessIterations, value => _rig.PreprocessIterations = value);
-        _rows.AddFloat(_rig, "Length", nameof(RopeBenchmarkRig.RopeLength), () => _rig.RopeLength, value => _rig.RopeLength = value);
-        _rows.AddFloat(_rig, "Rope width", nameof(RopeBenchmarkRig.RopeWidth), () => _rig.RopeWidth, value => _rig.RopeWidth = value);
-        _rows.AddInt(_rig, "Passes", nameof(RopeBenchmarkRig.StiffnessIterations), () => _rig.StiffnessIterations, value => _rig.StiffnessIterations = value);
-        _rows.AddFloat(_rig, "Stiffness", nameof(RopeBenchmarkRig.Stiffness), () => _rig.Stiffness, value => _rig.Stiffness = value);
-        _rows.AddFloat(_rig, "Damping", nameof(RopeBenchmarkRig.DampingFactor), () => _rig.DampingFactor, value => _rig.DampingFactor = value);
-        _rows.AddChoice("Mesh", () => _rig.MeshType, value => _rig.MeshType = value);
-        _rows.AddChoice("Render", () => _rig.RenderMode, value => _rig.RenderMode = value);
+        _particlesField = _rows.AddInt(
+            _rig, "Particles", nameof(RopeBenchmarkRig.SimulationParticles), () => _rig.SimulationParticles, value => _rig.SimulationParticles = value,
+            "Particles per rope, one segment less."
+        );
+        _rows.AddInt(
+            _rig, "Preprocess", nameof(RopeBenchmarkRig.PreprocessIterations), () => _rig.PreprocessIterations, value => _rig.PreprocessIterations = value,
+            "Steps every rope is pre-processed with when the field is built, so it starts hanging instead of stretched straight."
+        );
+        _rows.AddFloat(
+            _rig, "Length", nameof(RopeBenchmarkRig.RopeLength), () => _rig.RopeLength, value => _rig.RopeLength = value,
+            "Length of the rope laid between the two anchors."
+        );
+        _rows.AddFloat(
+            _rig, "Rope width", nameof(RopeBenchmarkRig.RopeWidth), () => _rig.RopeWidth, value => _rig.RopeWidth = value,
+            "Visual width of the rope mesh; the simulation never reads it."
+        );
+        _rows.AddInt(
+            _rig, "Passes", nameof(RopeBenchmarkRig.StiffnessIterations), () => _rig.StiffnessIterations, value => _rig.StiffnessIterations = value,
+            "How many times the stiffness solver runs per step."
+        );
+        _rows.AddFloat(
+            _rig, "Stiffness", nameof(RopeBenchmarkRig.Stiffness), () => _rig.Stiffness, value => _rig.Stiffness = value,
+            "Share of the correction the stiffness pass applies; a lower value gives a softer rope."
+        );
+        _rows.AddFloat(
+            _rig, "Damping", nameof(RopeBenchmarkRig.DampingFactor), () => _rig.DampingFactor, value => _rig.DampingFactor = value,
+            "Velocity damping of the whole rope."
+        );
+        _rows.AddChoice("Mesh", () => _rig.MeshType, value => _rig.MeshType = value, "Ribbon or tube mesh for the rope.");
+        _rows.AddChoice(
+            "Render", () => _rig.RenderMode, value => _rig.RenderMode = value,
+            "When the mesh is rebuilt: on the physics tick, on the physics tick plus movement, or every process frame."
+        );
 
         _rows.AddSection("Collision");
-        _rows.AddFlag("Self collide", () => _rig.IsSelfColliding, value => _rig.IsSelfColliding = value);
-        _rows.AddFloat(_rig, "Radius", nameof(RopeBenchmarkRig.SelfCollisionRadius), () => _rig.SelfCollisionRadius, value => _rig.SelfCollisionRadius = value);
-        _rows.AddChoice("Collision", () => _rig.CollisionBehavior, value => _rig.CollisionBehavior = value);
-        _rows.AddChoice("Type", () => _rig.CollisionType, value => _rig.CollisionType = value);
-        _rows.AddInt(_rig, "Max hits", nameof(RopeBenchmarkRig.MaxDynamicCollisions), () => _rig.MaxDynamicCollisions, value => _rig.MaxDynamicCollisions = value);
-        _rows.AddInt(_rig, "Box count", nameof(RopeBenchmarkRig.DynamicBodyCount), () => _rig.DynamicBodyCount, value => _rig.DynamicBodyCount = value);
-        _rows.AddFloat(_rig, "Box size", nameof(RopeBenchmarkRig.DynamicBodySize), () => _rig.DynamicBodySize, value => _rig.DynamicBodySize = value);
+        _rows.AddFlag(
+            "Self collide", () => _rig.IsSelfColliding, value => _rig.IsSelfColliding = value,
+            "Whether the self-collision pass runs at all."
+        );
+        _rows.AddFloat(
+            _rig, "Radius", nameof(RopeBenchmarkRig.SelfCollisionRadius), () => _rig.SelfCollisionRadius, value => _rig.SelfCollisionRadius = value,
+            "Particle radius the self-collision pass keeps apart; it decides how many pairs it has to push."
+        );
+        _rows.AddChoice(
+            "Collision", () => _rig.CollisionBehavior, value => _rig.CollisionBehavior = value,
+            "Whether rope collisions are solved at all; None is the physics-only measurement."
+        );
+        _rows.AddChoice(
+            "Type", () => _rig.CollisionType, value => _rig.CollisionType = value,
+            "Which bodies rope collisions look for: static only, dynamic only, or both."
+        );
+        _rows.AddInt(
+            _rig, "Max hits", nameof(RopeBenchmarkRig.MaxDynamicCollisions), () => _rig.MaxDynamicCollisions, value => _rig.MaxDynamicCollisions = value,
+            "Boxes one rope sorts out of the dynamic overlap query, which caps what a crowded field costs per particle."
+        );
+        _rows.AddInt(
+            _rig, "Box count", nameof(RopeBenchmarkRig.DynamicBodyCount), () => _rig.DynamicBodyCount, value => _rig.DynamicBodyCount = value,
+            "Amount of boxes dropped on the ground under the ropes; several share a cell once they outnumber the ropes."
+        );
+        _rows.AddFloat(
+            _rig, "Box size", nameof(RopeBenchmarkRig.DynamicBodySize), () => _rig.DynamicBodySize, value => _rig.DynamicBodySize = value,
+            "Size of each box dropped under the ropes."
+        );
 
         if (_hud != null)
         {
@@ -137,15 +200,27 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 _hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value,
                 "Frames in each measurement window."
             );
-            _rows.AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
-            _rows.AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
-            _rows.AddChoice("Pacing", () => _hud.FramePacing, value => _hud.FramePacing = value);
+            _rows.AddInt(
+                _hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value,
+                "Windows the Repeat row looks back over; it needs at least two windows to show."
+            );
+            _rows.AddFlag(
+                "Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value,
+                "Whether the phases are measured at all."
+            );
+            _rows.AddChoice(
+                "Pacing", () => _hud.FramePacing, value => _hud.FramePacing = value,
+                "Project leaves VSync and the frame cap to the project; Uncapped disables both while the benchmark is open."
+            );
             _rows.AddFloat(
                 _hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds,
                 value => _hud.TargetFrameMilliseconds = value,
                 "Budget in milliseconds used by Field and Limit; 0 follows the physics rate."
             );
-            _rows.AddInt(_hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value);
+            _rows.AddInt(
+                _hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value,
+                "Reports after which the scene quits; 0 keeps it running."
+            );
 
             _rows.AddSection("Output");
             _rows.AddFlag(
@@ -156,11 +231,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 "Output", () => _hud.Output, value => _hud.Output = value,
                 "Files written: Off writes nothing; Run writes one JSON object per window; Sweep writes JSON and CSV per case when a sweep runs."
             );
-            _rows.AddPath("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
+            _rows.AddPath(
+                "JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value,
+                "Where the report JSON array is written; blank leaves it unwritten."
+            );
 
             if (_sweep != null)
             {
-                _rows.AddPath("CSV path", nameof(RopeBenchmarkSweep.CsvPath), () => _sweep.CsvPath, value => _sweep.CsvPath = value);
+                _rows.AddPath(
+                    "CSV path", nameof(RopeBenchmarkSweep.CsvPath), () => _sweep.CsvPath, value => _sweep.CsvPath = value,
+                    "Where the sweep case CSV is written; blank leaves it and its configuration sidecar unwritten."
+                );
             }
         }
 
@@ -175,24 +256,36 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 "Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value,
                 RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles, "Comma-separated particle counts to measure, from 3 to 100."
             );
-            _rows.AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
+            _rows.AddInt(
+                _sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value,
+                "Windows collected for each sweep case; their median is the case's reported result."
+            );
         }
 
         if (_runner != null)
         {
             _rows.AddSection("Compare");
-            _rows.AddInt(_runner, "Rounds", nameof(RopeBenchmarkRunner.Rounds), () => _runner.Rounds, value => _runner.Rounds = value);
+            _rows.AddInt(
+                _runner, "Rounds", nameof(RopeBenchmarkRunner.Rounds), () => _runner.Rounds, value => _runner.Rounds = value,
+                "ABBA rounds the comparison measures; each round is baseline, candidate, candidate, baseline."
+            );
             _rows.AddFloat(
                 _runner, "Threshold", nameof(RopeBenchmarkRunner.ThresholdPercent), () => _runner.ThresholdPercent, value => _runner.ThresholdPercent = value,
                 "Percentage change a comparison must exceed to call it faster or slower."
             );
-            _rows.AddPath("AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value);
+            _rows.AddPath(
+                "AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value,
+                "Where the comparison JSON is written; blank leaves it unwritten."
+            );
         }
 
         if (_hud != null)
         {
             _rows.AddSection("Display");
-            _rows.AddInt(_hud, "Font size", nameof(RopeBenchmarkHud.FontSize), () => _hud.FontSize, value => _hud.FontSize = value);
+            _rows.AddInt(
+                _hud, "Font size", nameof(RopeBenchmarkHud.FontSize), () => _hud.FontSize, value => _hud.FontSize = value,
+                "Font size at Ref width, which both windows scale from."
+            );
             _rows.AddInt(
                 _hud, "Ref width", nameof(RopeBenchmarkHud.ReferenceWidth), () => _hud.ReferenceWidth, value => _hud.ReferenceWidth = value,
                 "Viewport width in pixels that Font size is designed for."
@@ -216,14 +309,17 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             Name = "Apply",
             Text = "Apply",
             Disabled = true,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            TooltipText = "Apply the staged rows and restart the warm-up."
         };
         _applyButton.Pressed += ApplySettings;
 
         _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
+        _rebuildButton.TooltipText = "Rebuild the field from the values the nodes already carry.";
         _defaultButton = CreateAction("Default", RestoreDefaults);
         _defaultButton.TooltipText = "Restore the scene's starting values and apply them immediately.";
         _sweepButton = CreateAction("Sweep", ToggleSweep);
+        _sweepButton.TooltipText = "Run the rope and particle sweep; while it runs, Cancel stops it.";
         _baselineButton = CreateAction("Set base", CaptureBaseline);
         _baselineButton.TooltipText = "Save the applied rig as the baseline for Compare; measurement settings are shared.";
         _compareButton = CreateAction("Compare", ToggleComparison);
@@ -239,7 +335,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         compareActions.AddChild(_compareButton);
 
         keys.AddChild(RopeBenchmarkTheme.CreateHint("F1 settings | F2 report"));
-        keys.AddChild(CreateAction("Quit", () => GetTree().Quit(), false));
+        var quitButton = CreateAction("Quit", () => GetTree().Quit(), false);
+        quitButton.TooltipText = "End the benchmark run.";
+        keys.AddChild(quitButton);
 
         footer.AddChild(new HSeparator());
         footer.AddChild(_sweepStatus);
@@ -454,7 +552,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             Text = "Performance guide",
             Uri = PerformanceGuideUrl,
             Underline = LinkButton.UnderlineMode.Always,
-            SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd,
+            TooltipText = "Open the performance guide in the default browser."
         };
         _panel = new RopeBenchmarkWindow("Panel", "Settings", guide);
         _grid = new GridContainer { Name = "Rows", Columns = RowColumns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
