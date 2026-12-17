@@ -24,7 +24,7 @@ dotnet test VerletRope.csproj --filter 'Class=VerletRope4.Tests.Unit.SimulatedRo
 * **`godot.path`** - a gitignored file in the repository root naming that engine binary. Create it and write the absolute path of the `_console.exe` on a single line, for example:
 
 ```
-E:\Apps\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe
+E:\Apps\Godot\godot_console.exe
 ```
 
 The path is read during the build, which stays silent when the file is missing, while the test run fails and names the file it expects.
