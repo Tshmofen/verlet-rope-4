@@ -1,6 +1,6 @@
 ﻿using GdUnit4;
 using System.Linq;
-using VerletRope4.Benchmark.Measurement;
+using VerletRope4.Benchmark.Measurement.Statistics;
 using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;

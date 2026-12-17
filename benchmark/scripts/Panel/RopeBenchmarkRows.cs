@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using VerletRope4.Benchmark.Report;
+using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Panel;
 

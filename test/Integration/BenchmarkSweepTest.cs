@@ -4,7 +4,8 @@ using System;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using VerletRope4.Benchmark.Nodes;
-using VerletRope4.Benchmark.Report;
+using VerletRope4.Benchmark.Report.Csv;
+using VerletRope4.Benchmark.Report.Output;
 using VerletRope4.Tests.Integration.Harness;
 
 namespace VerletRope4.Tests.Integration;

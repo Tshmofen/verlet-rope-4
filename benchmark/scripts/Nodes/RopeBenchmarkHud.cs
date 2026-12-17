@@ -1,7 +1,11 @@
 ﻿using Godot;
 using System;
-using VerletRope4.Benchmark.Measurement;
-using VerletRope4.Benchmark.Report;
+using VerletRope4.Benchmark.Measurement.Sampling;
+using VerletRope4.Benchmark.Report.Json;
+using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
+using VerletRope4.Benchmark.Report.Text;
+using VerletRope4.Benchmark.Report.View;
 using VerletRope4.Profiling;
 using VerletRope4.Utility;
 

@@ -1,7 +1,8 @@
 ﻿using Godot;
 using System;
 using VerletRope4.Benchmark.Panel;
-using VerletRope4.Benchmark.Report;
+using VerletRope4.Benchmark.Report.Styling;
+using VerletRope4.Benchmark.Report.View;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Benchmark.Nodes;
