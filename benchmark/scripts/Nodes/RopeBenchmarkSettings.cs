@@ -11,6 +11,7 @@ namespace VerletRope4.Benchmark.Nodes;
 public partial class RopeBenchmarkSettings : CanvasLayer
 {
     private const int RowColumns = 2;
+    private const string PerformanceGuideUrl = "https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance";
 
     private RopeBenchmarkWindow _panel;
     private RopeBenchmarkRows _rows;
@@ -422,7 +423,15 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
 
-        _panel = new RopeBenchmarkWindow("Panel", "Settings");
+        var guide = new LinkButton
+        {
+            Name = "Guide",
+            Text = "Performance guide",
+            Uri = PerformanceGuideUrl,
+            Underline = LinkButton.UnderlineMode.Always,
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd
+        };
+        _panel = new RopeBenchmarkWindow("Panel", "Settings", guide);
         _grid = new GridContainer { Name = "Rows", Columns = RowColumns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 
         scroll.AddChild(_grid);

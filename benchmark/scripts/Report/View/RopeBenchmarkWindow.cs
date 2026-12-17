@@ -6,7 +6,7 @@ namespace VerletRope4.Benchmark.Report.View;
 /// <summary> One of the two windows: its panel, the box it draws in and the theme both of them are measured with. </summary>
 public sealed class RopeBenchmarkWindow
 {
-    public RopeBenchmarkWindow(string name, string caption = null)
+    public RopeBenchmarkWindow(string name, string caption = null, Control captionAccessory = null)
     {
         Style = RopeBenchmarkTheme.CreatePanelStyle();
         Theme = RopeBenchmarkTheme.CreateTheme(RopeBenchmarkTheme.DefaultFontSize);
@@ -15,7 +15,17 @@ public sealed class RopeBenchmarkWindow
 
         if (caption != null)
         {
-            Box.AddChild(RopeBenchmarkTheme.CreateCaption(caption));
+            var header = new HBoxContainer { Name = "Header" };
+            var title = RopeBenchmarkTheme.CreateCaption(caption);
+            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            header.AddChild(title);
+
+            if (captionAccessory != null)
+            {
+                header.AddChild(captionAccessory);
+            }
+
+            Box.AddChild(header);
         }
 
         Panel.AddThemeStyleboxOverride("panel", Style);

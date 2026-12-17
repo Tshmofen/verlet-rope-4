@@ -431,6 +431,23 @@ public class BenchmarkOutputTest
     }
 
     [TestCase]
+    public async Task SettingsLinksThePerformanceGuide()
+    {
+        var root = new Node { Name = "Benchmark" };
+        root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
+        root.AddChild(new RopeBenchmarkHud { Name = "Hud" });
+        root.AddChild(new RopeBenchmarkSettings { Name = "Settings" });
+
+        ISceneRunner.Load(root);
+        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        var guide = root.GetNode<LinkButton>("Settings/Panel/Window/Header/Guide");
+
+        AssertThat(guide.Text).IsEqual("Performance guide");
+        AssertThat(guide.Uri).IsEqual("https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance");
+    }
+
+    [TestCase]
     public void TheRigClampsTheCountsItIsGiven()
     {
         var rig = AutoFree(new RopeBenchmarkRig());

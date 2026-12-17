@@ -153,6 +153,7 @@ The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.js
 | --------- | -------------------------------------------------------------------------------------------------------------------- |
 | `F1`      | Shows or hides the settings panel.                                                                                   |
 | `F2`      | Shows or hides the report. The window keeps measuring while it is hidden.                                            |
+| `Performance guide` | Opens this page in the default browser.                                                                     |
 | `Apply`   | Writes the staged rows as one batch and starts the warm-up over.                                                     |
 | `Rebuild` | Rebuilds the field from the values the nodes already carry.                                                          |
 | `Default` | Returns every row to the value it opened at, and rebuilds only if one of them differs.                               |
