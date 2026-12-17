@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using VerletRope4.Data;
 using VerletRope4.Physics.Joints;
+using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Physics;
@@ -241,7 +242,7 @@ public partial class VerletRopeRigid : BaseVerletRopePhysical, IVerletExported
             return;
         }
 
-        if (_segmentBodies.Count > 0)
+        using (RopeProfiler.Measure(this, RopePhase.Total))
         {
             var segmentLength = GetSegmentLength();
             var endPosition = new Vector3(0, segmentLength, 0);
@@ -251,9 +252,9 @@ public partial class VerletRopeRigid : BaseVerletRopePhysical, IVerletExported
                     ? _segmentBodies[i - 1].ToGlobal(endPosition)
                     : _segmentBodies[i].GlobalPosition;
             }
-        }
 
-        TryDrawRope();
+            TryDrawRope();
+        }
 
 #if TOOLS
         UpdateEditorCollision(ParticleData);
