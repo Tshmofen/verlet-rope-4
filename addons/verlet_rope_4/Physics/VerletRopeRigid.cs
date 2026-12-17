@@ -244,16 +244,13 @@ public partial class VerletRopeRigid : BaseVerletRopePhysical, IVerletExported
 
         using (RopeProfiler.Measure(this, RopePhase.Total))
         {
-            if (_segmentBodies.Count > 0)
+            var segmentLength = GetSegmentLength();
+            var endPosition = new Vector3(0, segmentLength, 0);
+            for (var i = 0; i < ParticleData!.Count; i++)
             {
-                var segmentLength = GetSegmentLength();
-                var endPosition = new Vector3(0, segmentLength, 0);
-                for (var i = 0; i < ParticleData!.Count; i++)
-                {
-                    ParticleData[i].PositionCurrent = (i == ParticleData.Count - 1) // One less segment than particles, handle separately
-                        ? _segmentBodies[i - 1].ToGlobal(endPosition)
-                        : _segmentBodies[i].GlobalPosition;
-                }
+                ParticleData[i].PositionCurrent = (i == ParticleData.Count - 1) // One less segment than particles, handle separately
+                    ? _segmentBodies[i - 1].ToGlobal(endPosition)
+                    : _segmentBodies[i].GlobalPosition;
             }
 
             TryDrawRope();

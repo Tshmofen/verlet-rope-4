@@ -663,14 +663,14 @@ public class ProfilerTest
         var second = AutoFree(new Node3D());
         RopeProfiler.Reset();
         RopeProfiler.IsEnabled = true;
+        RopeProfiler.Track(first);
 
         using (RopeProfiler.Measure(first, RopePhase.Total))
         {
         }
 
-        RopeProfiler.Track(first);
-        var tracked = RopeProfiler.TakeSnapshot();
         RopeProfiler.Track(second);
+        var changed = RopeProfiler.TakeSnapshot();
 
         using (RopeProfiler.Measure(first, RopePhase.Total))
         {
@@ -682,8 +682,86 @@ public class ProfilerTest
 
         var profile = RopeProfiler.TakeSnapshot();
 
-        AssertThat(tracked.Steps).IsEqual(0);
+        AssertThat(changed.Steps).IsEqual(0);
         AssertThat(profile.Steps).IsEqual(2);
+    }
+
+    [TestCase]
+    public void UntrackingOneOfSeveralRopesDropsTheEarlierWindowAndKeepsTheOtherTracked()
+    {
+        var first = AutoFree(new Node3D());
+        var second = AutoFree(new Node3D());
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+        RopeProfiler.Track(first);
+        RopeProfiler.Track(second);
+
+        using (RopeProfiler.Measure(first, RopePhase.Total))
+        {
+        }
+
+        RopeProfiler.Untrack(first);
+        var changed = RopeProfiler.TakeSnapshot();
+
+        using (RopeProfiler.Measure(first, RopePhase.Total))
+        {
+            using (RopeProfiler.Measure(first, RopePhase.Forces))
+            {
+                BusyWait();
+            }
+        }
+
+        using (RopeProfiler.Measure(second, RopePhase.Total))
+        {
+            using (RopeProfiler.Measure(second, RopePhase.Verlet))
+            {
+                BusyWait();
+            }
+        }
+
+        var profile = RopeProfiler.TakeSnapshot();
+
+        AssertThat(changed.Steps).IsEqual(0);
+        AssertThat(profile.Steps).IsEqual(1);
+        AssertThat(profile.GetMicroseconds(RopePhase.Forces)).IsEqual(0.0);
+        AssertThat(profile.GetMicroseconds(RopePhase.Verlet)).IsGreater(BusyMicroseconds / 2.0);
+    }
+
+    [TestCase]
+    public void NoOpSelectionChangesKeepTheAccumulatedWindow()
+    {
+        var tracked = AutoFree(new Node3D());
+        var other = AutoFree(new Node3D());
+        RopeProfiler.Reset();
+        RopeProfiler.IsEnabled = true;
+        RopeProfiler.Track(tracked);
+
+        using (RopeProfiler.Measure(tracked, RopePhase.Total))
+        {
+        }
+
+        RopeProfiler.Track(tracked);
+        var afterDuplicateTrack = RopeProfiler.TakeSnapshot();
+
+        using (RopeProfiler.Measure(tracked, RopePhase.Total))
+        {
+        }
+
+        RopeProfiler.Untrack(other);
+        var afterUnknownUntrack = RopeProfiler.TakeSnapshot();
+
+        RopeProfiler.ClearTrackedRopes();
+
+        using (RopeProfiler.Measure(tracked, RopePhase.Total))
+        {
+        }
+
+        RopeProfiler.ClearTrackedRopes();
+        var afterEmptyClear = RopeProfiler.TakeSnapshot();
+
+        AssertThat(afterDuplicateTrack.Steps).IsEqual(1);
+        AssertThat(afterUnknownUntrack.Steps).IsEqual(1);
+        AssertThat(afterEmptyClear.Steps).IsEqual(1);
     }
 
     [TestCase]

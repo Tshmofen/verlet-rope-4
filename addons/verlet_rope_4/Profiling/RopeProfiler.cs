@@ -6,10 +6,11 @@ using System.Diagnostics;
 namespace VerletRope4.Profiling;
 
 /// <summary>
-/// Times the phases of a rope step, optionally only for ropes added with <see cref="Track"/>. A scope, the tracked selection,
-/// a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that steps the ropes: a snapshot clears what the
-/// steps are still accumulating into, so a second thread would race it instead of reading a stale number, and the mean it
-/// returns carries the cost of the bookkeeping that measured the step.
+/// Times the phases of a rope step, optionally only for ropes added with <see cref="Track"/>. An empty selection measures
+/// every rope; changing the selection drops whatever was accumulated and is refused while a measured step is open. A scope,
+/// the tracked selection, a snapshot and the <see cref="IsEnabled"/> switch belong to the thread that steps the ropes: a
+/// snapshot clears what the steps are still accumulating into, so a second thread would race it instead of reading a stale
+/// number, and the mean it returns carries the cost of the bookkeeping that measured the step.
 /// </summary>
 public static class RopeProfiler
 {
@@ -55,11 +56,7 @@ public static class RopeProfiler
         }
     }
 
-    /// <summary>
-    /// Adds a rope to the selection that limits measurements to those ropes. The first tracked rope starts a filtered window;
-    /// an empty selection measures every rope. Adding a new rope drops the accumulated window, and the change is refused while a
-    /// measured step is open.
-    /// </summary>
+    /// <summary> Adds a rope to the measured selection. </summary>
     public static void Track(Node3D rope)
     {
         var ropeId = rope.GetInstanceId();
@@ -73,11 +70,7 @@ public static class RopeProfiler
         Reset();
     }
 
-    /// <summary>
-    /// Removes a rope from the selection. Untracking the last rope returns to measuring every rope; either membership change
-    /// drops the accumulated window and is refused while a measured step is open. A freed rope cannot be untracked; call
-    /// <see cref="ClearTrackedRopes"/> instead.
-    /// </summary>
+    /// <summary> Removes a rope from the measured selection. A freed rope stays registered; call <see cref="ClearTrackedRopes"/> instead. </summary>
     public static void Untrack(Node3D rope)
     {
         var ropeId = rope.GetInstanceId();
@@ -91,10 +84,7 @@ public static class RopeProfiler
         Reset();
     }
 
-    /// <summary>
-    /// Restores measuring every rope. Clearing a non-empty selection drops the accumulated window, and the change is refused
-    /// while a measured step is open.
-    /// </summary>
+    /// <summary> Clears the tracked selection. </summary>
     public static void ClearTrackedRopes()
     {
         if (TrackedRopes.Count == 0 || !CanChangeTrackedRopes())
@@ -133,8 +123,8 @@ public static class RopeProfiler
 
     /// <summary>
     /// Returns the mean per-step cost of every phase, what the phases measured outside a step took, and the cost of every
-    /// tick the measured steps ran in, then clears the counters. Returns an empty profile while disabled or during an open step,
-    /// in which case the counters are left for the next call.
+    /// tick the measured steps ran in, then clears the counters. During an open step it returns an empty profile and leaves the
+    /// counters for the next call; while disabled it returns an empty profile and clears the counters.
     /// </summary>
     public static RopeProfile TakeSnapshot()
     {
