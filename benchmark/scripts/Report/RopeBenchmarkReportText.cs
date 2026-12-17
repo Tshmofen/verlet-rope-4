@@ -110,7 +110,7 @@ public static class RopeBenchmarkReportText
     private static string DescribeTuning(RopeBenchmarkRigSnapshot rig)
     {
         return FormattableString.Invariant(
-            $"Stiffness {rig.Stiffness:0.00} x{rig.StiffnessIterations} | Damping {rig.DampingFactor:0.0#} | Bodies {rig.MaxDynamicCollisions} | Radius {rig.SelfCollisionRadius:0.##}"
+            $"Stiffness {rig.Stiffness:0.00} x{rig.StiffnessIterations} | Damping {rig.DampingFactor:0.0#} | Max hits {rig.MaxDynamicCollisions} | Radius {rig.SelfCollisionRadius:0.##}"
         );
     }
 
@@ -263,13 +263,6 @@ public static class RopeBenchmarkReportText
     /// <summary> Cost a phase leaves unattributed, floored at zero so a row never reports a negative cost. </summary>
     public static double Unattributed(double whole, double parts, string container)
     {
-        var rest = whole - parts;
-        if (rest >= 0.0)
-        {
-            return rest;
-        }
-
-        GD.PushWarning($"The phases add up to {(-rest).ToString("F1", CultureInfo.InvariantCulture)} us more than the {container} they sit in.");
-        return 0.0;
+        return RopeBenchmarkStatistics.Unattributed(whole, parts, container);
     }
 }

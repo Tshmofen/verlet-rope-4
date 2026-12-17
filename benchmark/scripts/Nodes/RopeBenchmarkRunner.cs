@@ -15,7 +15,6 @@ public partial class RopeBenchmarkRunner : Node
 {
     private const int MinRounds = 2;
     private const int MaxRounds = 10;
-    private const int RunsPerRound = 4;
 
     private readonly List<RopeBenchmarkComparisonRun> _runs = [];
     private readonly List<RopeBenchmarkCaseSummary> _armCases = [];
@@ -32,7 +31,6 @@ public partial class RopeBenchmarkRunner : Node
     private bool _hasBaseline;
     private bool _isArmRunning;
     private int _runIndex;
-    private int _pair;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
@@ -89,14 +87,14 @@ public partial class RopeBenchmarkRunner : Node
             new RopeBenchmarkComparisonRun
             {
                 Round = RoundNumber,
-                Pair = _pair,
+                Pair = RopeBenchmarkSchedule.At(_runIndex).Pair,
                 Arm = CurrentArm,
                 Cases = _armCases.ToArray()
             }
         );
 
         _runIndex++;
-        if (_runIndex >= Rounds * RunsPerRound)
+        if (_runIndex >= RopeBenchmarkSchedule.RunCount(Rounds))
         {
             Complete();
             return;
@@ -191,7 +189,6 @@ public partial class RopeBenchmarkRunner : Node
         _runs.Clear();
         _armCases.Clear();
         _runIndex = 0;
-        _pair = 1;
         _hud.IsComparing = true;
         _hud.JsonPath = string.Empty;
         _sweep.CsvPath = string.Empty;
@@ -217,17 +214,15 @@ public partial class RopeBenchmarkRunner : Node
 
     private void StartArm()
     {
-        if (_runIndex >= Rounds * RunsPerRound)
+        if (_runIndex >= RopeBenchmarkSchedule.RunCount(Rounds))
         {
             Complete();
             return;
         }
 
-        var round = (_runIndex / RunsPerRound) + 1;
-        var slot = _runIndex % RunsPerRound;
-        CurrentArm = slot is 0 or RunsPerRound - 1 ? RopeBenchmarkArm.Baseline : RopeBenchmarkArm.Candidate;
-        _pair = slot < 2 ? 1 : 2;
-        RoundNumber = round;
+        var slot = RopeBenchmarkSchedule.At(_runIndex);
+        CurrentArm = slot.Arm;
+        RoundNumber = slot.Round;
         _armCases.Clear();
         (CurrentArm == RopeBenchmarkArm.Baseline ? _baseline : _candidate).Apply(_rig);
         _hud.JsonPath = string.Empty;
@@ -241,7 +236,7 @@ public partial class RopeBenchmarkRunner : Node
         }
 
         _isArmRunning = true;
-        GD.Print($"# ab round {RoundNumber} pair {_pair} {(CurrentArm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate")}");
+        GD.Print($"# ab round {RoundNumber} pair {slot.Pair} {(CurrentArm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate")}");
         Changed?.Invoke();
     }
 

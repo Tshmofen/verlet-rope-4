@@ -1,0 +1,165 @@
+﻿using GdUnit4;
+using System.Collections.Generic;
+using System.Linq;
+using VerletRope4.Benchmark.Measurement;
+using VerletRope4.Benchmark.Nodes;
+using VerletRope4.Benchmark.Report;
+using VerletRope4.Profiling;
+using static GdUnit4.Assertions;
+
+namespace VerletRope4.Tests.Unit;
+
+/// <summary> The arithmetic one sampled window becomes a report with and the report rows that describe the rig.</summary>
+[TestSuite]
+[RequireGodotRuntime]
+[Trait("lane", "unit")]
+public class BenchmarkReportTest
+{
+    [TestCase]
+    public void AWindowReportDerivesItsCostsFromTheProfileAndSampler()
+    {
+        var profile = Profile(
+            steps: 10,
+            total: 100.0,
+            constraints: 30.0,
+            forces: 10.0,
+            verlet: 10.0,
+            draw: 20.0,
+            outsideDraw: 500.0,
+            outsideDraws: 2,
+            stepSamples: [90.0, 110.0],
+            tickSamples: [1000.0, 2000.0]);
+
+        var report = RopeBenchmarkReportBuilder.Create(
+            profile,
+            [10.0, 20.0, 30.0],
+            ticks: 5,
+            allocatedBytes: 4096,
+            ropes: 4,
+            particles: 7,
+            tickMilliseconds: 10.0,
+            isProfiling: true,
+            previousWindows: [(50.0, 0.05)],
+            repeats: 2);
+
+        AssertThat(report.Frames).IsEqual(3);
+        AssertThat(report.Ticks).IsEqual(5);
+        AssertThat(report.Seconds).IsEqualApprox(0.06, 0.000001);
+        AssertThat(report.Frame.Mean).IsEqualApprox(20.0, 0.0001);
+        AssertThat(report.AllocatedBytesPerFrame).IsEqualApprox(4096.0 / 3.0, 0.0001);
+        AssertThat(report.AllocatedBytesPerTick).IsEqualApprox(819.2, 0.0001);
+        AssertThat(report.Steps).IsEqual(10L);
+        AssertThat(report.Step.Mean).IsEqualApprox(100.0, 0.0001);
+        AssertThat(report.Step.Samples).IsEqual(2);
+        AssertThat(report.SimulationMicroseconds).IsEqualApprox(50.0, 0.0001);
+        AssertThat(report.RebuildMicroseconds).IsEqualApprox(20.0, 0.0001);
+        AssertThat(report.OtherMicroseconds).IsEqualApprox(30.0, 0.0001);
+        AssertThat(report.OffStepMicroseconds).IsEqualApprox(500.0, 0.0001);
+        AssertThat(report.OffStepDraws).IsEqual(2L);
+        AssertThat(report.SimulationMillisecondsPerTick).IsEqualApprox(0.1, 0.0001);
+        AssertThat(report.RebuildMillisecondsPerTick).IsEqualApprox(0.04, 0.0001);
+        AssertThat(report.OffStepMillisecondsPerTick).IsEqualApprox(0.1, 0.0001);
+        AssertThat(report.FieldMillisecondsPerTick).IsEqualApprox(0.3, 0.0001);
+        AssertThat(report.LimitRopes).IsEqualApprox(4.0 * 10.0 / 0.3, 0.0001);
+        AssertThat(report.Ropes).IsEqual(4);
+        AssertThat(report.Particles).IsEqual(7);
+        AssertThat(report.Tick.Samples).IsEqual(2);
+        AssertThat(report.Tick.Mean).IsEqualApprox(1.6, 0.0001);
+        AssertThat(report.Tick.P50).IsEqualApprox(1.6, 0.0001);
+        AssertThat(report.Tick.P95).IsEqualApprox(2.1, 0.0001);
+        AssertThat(report.Tick.P99).IsEqualApprox(2.1, 0.0001);
+        AssertThat(report.PhaseMicroseconds[RopePhase.Stiff]).IsEqualApprox(7.0, 0.0001);
+        AssertThat(report.RepeatWindows).IsEqual(2);
+        AssertThat(report.RepeatStepMedianMicroseconds).IsEqualApprox(75.0, 0.0001);
+        AssertThat(report.RepeatStepMinMicroseconds).IsEqualApprox(50.0, 0.0001);
+        AssertThat(report.RepeatStepMaxMicroseconds).IsEqualApprox(100.0, 0.0001);
+        AssertThat(report.RepeatFieldMedianMilliseconds).IsEqualApprox(0.175, 0.0001);
+    }
+
+    [TestCase]
+    public void AWindowWithoutStepsKeepsItsEarlierRepeatWindows()
+    {
+        var profile = Profile(
+            steps: 0,
+            total: 0.0,
+            constraints: 0.0,
+            forces: 0.0,
+            verlet: 0.0,
+            draw: 0.0,
+            outsideDraw: 250.0,
+            outsideDraws: 1,
+            stepSamples: [],
+            tickSamples: [1000.0, 3000.0]);
+
+        var report = RopeBenchmarkReportBuilder.Create(
+            profile,
+            [10.0],
+            ticks: 2,
+            allocatedBytes: 0,
+            ropes: 3,
+            particles: 5,
+            tickMilliseconds: 10.0,
+            isProfiling: true,
+            previousWindows: [(50.0, 0.05)],
+            repeats: 2);
+
+        AssertThat(report.Steps).IsEqual(0L);
+        AssertThat(report.OffStepMillisecondsPerTick).IsEqualApprox(0.125, 0.0001);
+        AssertThat(report.FieldMillisecondsPerTick).IsEqualApprox(0.125, 0.0001);
+        AssertThat(report.Tick.Mean).IsEqualApprox(2.125, 0.0001);
+        AssertThat(report.LimitRopes).IsEqualApprox(3.0 * 10.0 / 0.125, 0.0001);
+        AssertThat(report.RepeatWindows).IsEqual(1);
+        AssertThat(report.RepeatStepMedianMicroseconds).IsEqualApprox(50.0, 0.0001);
+        AssertThat(report.RepeatFieldMedianMilliseconds).IsEqualApprox(0.05, 0.0001);
+    }
+
+    [TestCase]
+    public void TheTuningRowNamesTheMaxHitsCap()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+        rig.Stiffness = 0.75f;
+        rig.StiffnessIterations = 3;
+        rig.DampingFactor = 1.5f;
+        rig.MaxDynamicCollisions = 6;
+        rig.SelfCollisionRadius = 0.25f;
+        var lines = RopeBenchmarkReportText.Compose(new RopeBenchmarkReport(), rig, 16.0, false, false);
+        var tuning = lines.Single(line => line.Plain.StartsWith("Tuning", System.StringComparison.Ordinal)).Plain;
+
+        AssertThat(tuning).IsEqual("Tuning   Stiffness 0.75 x3 | Damping 1.5 | Max hits 6 | Radius 0.25");
+    }
+
+    #region Utility
+
+    /// <summary> One profiler snapshot with distinct values for every cost the report derives from it.</summary>
+    private static RopeProfile Profile(
+        long steps,
+        double total,
+        double constraints,
+        double forces,
+        double verlet,
+        double draw,
+        double outsideDraw,
+        long outsideDraws,
+        double[] stepSamples,
+        double[] tickSamples)
+    {
+        var means = RopeBenchmarkPhaseInfo.All.ToDictionary(phase => phase, _ => 0.0);
+        means[RopePhase.Total] = total;
+        means[RopePhase.Constraints] = constraints;
+        means[RopePhase.Forces] = forces;
+        means[RopePhase.Verlet] = verlet;
+        means[RopePhase.Draw] = draw;
+        means[RopePhase.Stiff] = 7.0;
+
+        return new RopeProfile(
+            steps,
+            means,
+            stepSamples,
+            tickSamples,
+            tickSamples.Length,
+            new Dictionary<RopePhase, double> { [RopePhase.DrawOutsideStep] = outsideDraw },
+            new Dictionary<RopePhase, long> { [RopePhase.DrawOutsideStep] = outsideDraws });
+    }
+
+    #endregion
+}

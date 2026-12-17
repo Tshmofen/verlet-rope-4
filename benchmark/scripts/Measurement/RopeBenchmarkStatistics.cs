@@ -1,5 +1,7 @@
-﻿using System;
+﻿using Godot;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace VerletRope4.Benchmark.Measurement;
@@ -25,6 +27,19 @@ public static class RopeBenchmarkStatistics
     public static RopeBenchmarkSpread Spread(IEnumerable<double> samples, double mean)
     {
         return Summarize(Sorted(samples), mean);
+    }
+
+    /// <summary> Cost a phase leaves unattributed, floored at zero so a row never reports a negative cost.</summary>
+    internal static double Unattributed(double whole, double parts, string container)
+    {
+        var rest = whole - parts;
+        if (rest >= 0.0)
+        {
+            return rest;
+        }
+
+        GD.PushWarning($"The phases add up to {(-rest).ToString("F1", CultureInfo.InvariantCulture)} us more than the {container} they sit in.");
+        return 0.0;
     }
 
     #region Utils

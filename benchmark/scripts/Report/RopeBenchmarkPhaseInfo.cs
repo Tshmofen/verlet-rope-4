@@ -47,6 +47,25 @@ public static class RopeBenchmarkPhaseInfo
         };
     }
 
+    /// <summary> The name <paramref name="phase"/> is keyed by in the JSON report, which is its schema `2` wire name.</summary>
+    public static string WireName(RopePhase phase)
+    {
+        return phase switch
+        {
+            RopePhase.Total => "Total",
+            RopePhase.Constraints => "Constraints",
+            RopePhase.Forces => "Forces",
+            RopePhase.Verlet => "Verlet",
+            RopePhase.Stiff => "Stiff",
+            RopePhase.SelfCollision => "SelfCollision",
+            RopePhase.DynamicTracking => "DynamicTracking",
+            RopePhase.Collision => "Collision",
+            RopePhase.Draw => "Draw",
+            RopePhase.DrawOutsideStep => "DrawOutsideStep",
+            _ => phase.ToString()
+        };
+    }
+
     public static bool IsIdle(RopePhase phase, RopeBenchmarkRig rig)
     {
         if (rig == null)

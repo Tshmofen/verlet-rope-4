@@ -20,7 +20,7 @@ public sealed class RopeBenchmarkComparison
     public double ThresholdPercent { get; init; }
 
     /// <summary> Pairs each round measures; each pair measures each arm once. </summary>
-    public int PairsPerRound => 2;
+    public int PairsPerRound => RopeBenchmarkSchedule.PairsPerRound;
 
     /// <summary> Rounds whose change has to move in the same direction for a verdict beyond the threshold. </summary>
     public int RequiredAgreement => Math.Max(0, Rounds - 1);
@@ -31,7 +31,8 @@ public sealed class RopeBenchmarkComparison
     /// <summary> The verdict of every case, ordered by the case number its sweep gives it. </summary>
     public IReadOnlyList<RopeBenchmarkCaseComparison> Cases { get; init; }
 
-    /// <summary> Folds the paired runs into per-case median comparisons. </summary>
+    /// <summary> Folds the paired runs into per-case median comparisons.</summary>
+    /// <exception cref="ArgumentException">The runs are not the complete ABBA schedule of <paramref name="rounds"/> rounds.</exception>
     public static RopeBenchmarkComparison Create(
         IReadOnlyList<RopeBenchmarkComparisonRun> runs,
         RopeBenchmarkRigSnapshot baseline,
@@ -39,6 +40,8 @@ public sealed class RopeBenchmarkComparison
         int rounds,
         double thresholdPercent)
     {
+        RopeBenchmarkSchedule.Validate(runs, rounds);
+
         var lookup = new Dictionary<(int Round, int Pair, RopeBenchmarkArm Arm), Dictionary<int, RopeBenchmarkCaseSummary>>();
         var cases = new SortedDictionary<int, RopeBenchmarkCaseSummary>();
         var caseNumbers = new SortedSet<int>();
@@ -94,15 +97,15 @@ public sealed class RopeBenchmarkComparison
         double thresholdPercent,
         Func<RopeBenchmarkCaseSummary, double> read)
     {
-        var baselineValues = new List<double>(rounds * 2);
-        var candidateValues = new List<double>(rounds * 2);
+        var baselineValues = new List<double>(rounds * RopeBenchmarkSchedule.PairsPerRound);
+        var candidateValues = new List<double>(rounds * RopeBenchmarkSchedule.PairsPerRound);
         var roundChanges = new double[rounds];
 
         for (var round = 1; round <= rounds; round++)
         {
-            var pairChanges = new double[2];
+            var pairChanges = new double[RopeBenchmarkSchedule.PairsPerRound];
 
-            for (var pair = 1; pair <= 2; pair++)
+            for (var pair = 1; pair <= RopeBenchmarkSchedule.PairsPerRound; pair++)
             {
                 if (!TryRead(lookup, round, pair, RopeBenchmarkArm.Baseline, caseNumber, read, out var baseline)
                     || !TryRead(lookup, round, pair, RopeBenchmarkArm.Candidate, caseNumber, read, out var candidate)

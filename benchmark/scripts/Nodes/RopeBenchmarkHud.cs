@@ -1,6 +1,5 @@
 ﻿using Godot;
 using System;
-using System.Linq;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Report;
 using VerletRope4.Profiling;
@@ -18,21 +17,13 @@ namespace VerletRope4.Benchmark.Nodes;
 public partial class RopeBenchmarkHud : CanvasLayer
 {
     private const int HeadlessReportCount = 2;
-    private const double CopiedFeedbackSeconds = 1.0;
     private const double MillisecondsPerSecond = 1000.0;
-    private const double MicrosecondsPerMillisecond = 1000.0;
-    private const string CopyText = "Copy";
-    private const string CopiedText = "Copied";
 
-    private readonly RopeBenchmarkJsonFile _json = new();
     private readonly RopeBenchmarkSampler _sampler = new();
 
-    private Button _copyButton;
-    private RichTextLabel _label;
-    private RopeBenchmarkWindow _panel;
-    private Viewport _viewport;
+    private RopeBenchmarkJsonRun _jsonRun;
+    private RopeBenchmarkReportView _reportView;
     private RopeBenchmarkRig _rig;
-    private double _copiedSeconds;
     private bool _hasWarnedSweepWithoutSweep;
     private int _generation;
     private int _reportCount;
@@ -40,8 +31,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private bool _isProfiling = true;
     private RopeBenchmarkFramePacing _framePacing = RopeBenchmarkFramePacing.Project;
     private RopeBenchmarkOutput _output;
-    private string _jsonFailurePath = string.Empty;
-    private string _jsonPath = string.Empty;
     private bool _wasProfilingEnabled;
     private DisplayServer.VSyncMode _savedVsyncMode;
     private int _savedMaxFps;
@@ -120,7 +109,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
             if (value != RopeBenchmarkOutput.Run)
             {
-                CloseJson();
+                _jsonRun?.Close();
             }
         }
     }
@@ -143,7 +132,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
             if (value)
             {
-                _json.Pause();
+                _jsonRun?.Pause();
             }
         }
     }
@@ -165,7 +154,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private double TickMilliseconds => TargetFrameMilliseconds > 0.0f ? TargetFrameMilliseconds : MillisecondsPerSecond / Mathf.Max(1, Engine.PhysicsTicksPerSecond);
 
     /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
-    public string LastReport { get; private set; }
+    public string LastReport => _reportView != null ? _reportView.LastReport : string.Empty;
 
     public override void _Ready()
     {
@@ -173,11 +162,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         FontSize = Mathf.Max(1, FontSize);
         Repeats = Mathf.Max(1, Repeats);
 
-        _viewport = GetViewport();
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
-        CreateReport();
-        ApplyScale();
-        _viewport.SizeChanged += ApplyScale;
+        _jsonRun = new RopeBenchmarkJsonRun(Name);
+        _reportView = new RopeBenchmarkReportView(this);
+        _reportView.Fit(FontSize, ReferenceWidth);
 
         if (_rig != null)
         {
@@ -206,7 +194,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     public override void _Process(double delta)
     {
-        UpdateCopyFeedback(delta);
+        _reportView.UpdateCopyFeedback(delta);
 
         if (_rig != null && _rig.Generation != _generation)
         {
@@ -246,16 +234,16 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
 
         // Only the drawing is hidden, so the window keeps measuring and the next report is already on the label.
-        _panel.Toggle();
+        _reportView.Toggle();
         GetViewport().SetInputAsHandled();
     }
 
     public override void _ExitTree()
     {
-        _viewport.SizeChanged -= ApplyScale;
+        _reportView.Close();
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
         RestoreFramePacing();
-        CloseJson();
+        _jsonRun.Close();
     }
 
     #region Report
@@ -265,81 +253,33 @@ public partial class RopeBenchmarkHud : CanvasLayer
         // Read before the snapshot, so the arrays it allocates are not counted as a cost of the window.
         var allocated = _sampler.AllocatedBytes;
         var profile = RopeProfiler.TakeSnapshot();
-        var frames = _sampler.Frames.Count;
-        var ticks = _sampler.Ticks;
-        var seconds = _sampler.Frames.Sum() / MillisecondsPerSecond;
-        var ropes = Mathf.Max(1, _rig?.BuiltRopeCount ?? 1);
         var tick = TickMilliseconds;
         var hasSteps = _isProfiling && profile.Steps > 0;
-
-        var total = profile.GetMicroseconds(RopePhase.Total);
-        var constraints = profile.GetMicroseconds(RopePhase.Constraints);
-        var forces = profile.GetMicroseconds(RopePhase.Forces);
-        var verlet = profile.GetMicroseconds(RopePhase.Verlet);
-        var meshRebuild = profile.GetMicroseconds(RopePhase.Draw);
-        var simulation = constraints + forces + verlet;
-        var other = RopeBenchmarkReportText.Unattributed(total, simulation + meshRebuild, "step");
-        var offStepDraws = profile.GetOutsideScopes(RopePhase.DrawOutsideStep);
-        var offStep = profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep);
-        var hasCost = hasSteps || offStepDraws > 0;
-        var field = hasCost && ticks > 0 ? PerTick(total * profile.Steps + offStep, ticks) : 0.0;
-        var simulationPerTick = hasSteps && ticks > 0 ? PerTick(simulation * profile.Steps, ticks) : 0.0;
-        var rebuildPerTick = hasSteps && ticks > 0 ? PerTick(meshRebuild * profile.Steps, ticks) : 0.0;
-        var offStepPerTick = hasCost && ticks > 0 ? PerTick(offStep, ticks) : 0.0;
-        var tickMilliseconds = new double[profile.TickMicroseconds.Length];
-
-        for (var i = 0; i < tickMilliseconds.Length; i++)
-        {
-            tickMilliseconds[i] = (profile.TickMicroseconds[i] / MicrosecondsPerMillisecond) + offStepPerTick;
-        }
+        var report = RopeBenchmarkReportBuilder.Create(
+            profile,
+            _sampler.Frames,
+            _sampler.Ticks,
+            allocated,
+            _rig?.BuiltRopeCount ?? 0,
+            _rig?.SimulationParticles ?? 0,
+            tick,
+            _isProfiling,
+            _sampler.Windows,
+            Repeats
+        );
 
         if (hasSteps)
         {
-            _sampler.RememberWindow(total, field, Repeats);
+            _sampler.RememberWindow(report.Step.Mean, report.FieldMillisecondsPerTick, Repeats);
         }
-
-        var report = new RopeBenchmarkReport
-        {
-            Frames = frames,
-            Ticks = ticks,
-            Seconds = seconds,
-            Frame = RopeBenchmarkStatistics.Spread(_sampler.Frames),
-            AllocatedBytesPerFrame = frames > 0 ? allocated / (double)frames : 0.0,
-            AllocatedBytesPerTick = ticks > 0 ? allocated / (double)ticks : 0.0,
-            Steps = profile.Steps,
-            Step = RopeBenchmarkStatistics.Spread(profile.StepMicroseconds, total),
-            Tick = RopeBenchmarkStatistics.Spread(tickMilliseconds),
-            SimulationMicroseconds = simulation,
-            RebuildMicroseconds = meshRebuild,
-            OtherMicroseconds = other,
-            OffStepMicroseconds = offStep,
-            OffStepDraws = offStepDraws,
-            SimulationMillisecondsPerTick = simulationPerTick,
-            RebuildMillisecondsPerTick = rebuildPerTick,
-            OffStepMillisecondsPerTick = offStepPerTick,
-            FieldMillisecondsPerTick = field,
-            LimitRopes = field > 0.0 ? ropes * tick / field : 0.0,
-            Ropes = _rig?.BuiltRopeCount ?? 0,
-            Particles = _rig?.SimulationParticles ?? 0,
-            PhaseMicroseconds = RopeBenchmarkPhaseInfo.All.ToDictionary(phase => phase, profile.GetMicroseconds),
-            RepeatWindows = _sampler.Windows.Count,
-            RepeatStepMedianMicroseconds = RopeBenchmarkStatistics.Median(_sampler.Windows.Select(window => window.StepMicroseconds)),
-            RepeatStepMinMicroseconds = _sampler.Windows.Count > 0 ? _sampler.Windows.Min(window => window.StepMicroseconds) : 0.0,
-            RepeatStepMaxMicroseconds = _sampler.Windows.Count > 0 ? _sampler.Windows.Max(window => window.StepMicroseconds) : 0.0,
-            RepeatFieldMedianMilliseconds = RopeBenchmarkStatistics.Median(_sampler.Windows.Select(window => window.FieldMilliseconds))
-        };
 
         var lines = RopeBenchmarkReportText.Compose(report, _rig, tick, hasSteps, _isProfiling);
 
-        LastReport = string.Join("\n", lines.Select(line => line.Plain));
+        _reportView.Show(lines);
         if (IsPrinting)
         {
-            GD.Print(LastReport);
+            GD.Print(_reportView.LastReport);
         }
-
-        _copyButton.Disabled = false;
-        _label.Text = string.Join("\n", lines.Select(line => line.Rich));
-        Callable.From(ApplyScale).CallDeferred();
 
         WriteJson(report);
 
@@ -356,14 +296,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private void ShowPlaceholder()
     {
         var lines = RopeBenchmarkReportText.ComposePlaceholder((long)(WarmupWindows + 1) * SampleFrames);
-        _copyButton.Disabled = true;
-        _label.Text = string.Join("\n", lines.Select(line => line.Rich));
-        Callable.From(ApplyScale).CallDeferred();
-    }
-
-    private static double PerTick(double microseconds, int ticks)
-    {
-        return microseconds / ticks / MicrosecondsPerMillisecond;
+        _reportView.ShowPlaceholder(lines);
     }
 
     private void WriteJson(RopeBenchmarkReport report)
@@ -384,34 +317,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
             return;
         }
 
-        if (!string.Equals(JsonPath, _jsonPath, StringComparison.Ordinal))
-        {
-            CloseJson();
-        }
-
-        if (JsonPath.Length == 0
-            || (_jsonFailurePath.Length > 0 && string.Equals(JsonPath, _jsonFailurePath, StringComparison.Ordinal)))
-        {
-            return;
-        }
-
-        if (!_json.IsOpen && _json.IsPaused)
-        {
-            if (!_json.Resume())
-            {
-                GD.PushWarning($"`{Name}` could not resume `{JsonPath}` after the comparison, so the remaining window reports are not written.");
-                _jsonFailurePath = JsonPath;
-                return;
-            }
-        }
-
-        if (!_json.IsOpen && !OpenJson())
-        {
-            _jsonFailurePath = JsonPath;
-            return;
-        }
-
-        _json.Append(RopeBenchmarkJson.Describe(report, _rig, RopeBenchmarkRunInfo.Capture(this)));
+        _jsonRun.Write(JsonPath, () => RopeBenchmarkJson.Describe(report, _rig, RopeBenchmarkRunInfo.Capture(this)));
     }
 
     /// <summary> Warns once that `Sweep` writes case files rather than the window reports this HUD would add to <see cref="JsonPath"/>. </summary>
@@ -426,85 +332,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         GD.PushWarning($"`{Name}` has `Output` set to `Sweep`, which writes one JSON object and one CSV row per completed "
                        + "sweep case, so this window report is not written: set `Output` to `Run` for window objects, "
                        + "or start a sweep.");
-    }
-
-    /// <summary> Opens <see cref="JsonPath"/> as an empty array, which is what every report of the run is added to. </summary>
-    private bool OpenJson()
-    {
-        if (!_json.Open(JsonPath))
-        {
-            GD.PushWarning($"`{Name}` could not open `{JsonPath}` for the report: {FileAccess.GetOpenError()}.");
-            return false;
-        }
-
-        _jsonPath = JsonPath;
-        return true;
-    }
-
-    /// <summary> Releases the array file, which is already closed and valid after every report. </summary>
-    private void CloseJson()
-    {
-        _json.Dispose();
-        _jsonPath = string.Empty;
-    }
-
-    #endregion
-
-    #region Window
-
-    private void CreateReport()
-    {
-        _panel = new RopeBenchmarkWindow("Report");
-        _label = RopeBenchmarkTheme.CreateLabel();
-        _copyButton = new Button
-        {
-            Name = "Copy",
-            Text = CopyText,
-            Disabled = true,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-        };
-
-        _copyButton.Pressed += CopyReport;
-        _panel.Box.AddChild(_label);
-        _panel.Box.AddChild(_copyButton);
-        AddChild(_panel.Panel);
-    }
-
-    private void ApplyScale()
-    {
-        var viewportSize = _viewport.GetVisibleRect().Size;
-        var (fontSize, margin, padding, left) = RopeBenchmarkTheme.FitReport(_label, _panel.Style, FontSize, ReferenceWidth, viewportSize);
-
-        _panel.Theme.DefaultFontSize = fontSize;
-        _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(padding));
-        _copyButton.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(fontSize, padding));
-        _panel.Place(left, margin);
-    }
-
-    private void CopyReport()
-    {
-        if (string.IsNullOrEmpty(LastReport))
-        {
-            return;
-        }
-
-        DisplayServer.ClipboardSet(LastReport);
-        _copyButton.Text = CopiedText;
-        _copiedSeconds = CopiedFeedbackSeconds;
-    }
-
-    private void UpdateCopyFeedback(double delta)
-    {
-        if (_copiedSeconds <= 0.0)
-        {
-            return;
-        }
-
-        _copiedSeconds -= delta;
-        if (_copiedSeconds <= 0.0)
-        {
-            _copyButton.Text = CopyText;
-        }
     }
 
     #endregion
@@ -559,7 +386,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     public void RefreshLayout()
     {
-        Callable.From(ApplyScale).CallDeferred();
+        _reportView.RefreshLayout();
     }
 
     #endregion

@@ -23,7 +23,7 @@ public static class RopeBenchmarkJson
                 continue;
             }
 
-            phases[phase.ToString()] = Round(microseconds);
+            phases[RopeBenchmarkPhaseInfo.WireName(phase)] = Round(microseconds);
         }
 
         var frame = SpreadJson("ms", report.Frame);
@@ -321,7 +321,7 @@ public static class RopeBenchmarkJson
 
             if (parent.Length > 0)
             {
-                parents[phase.ToString()] = parent;
+                parents[RopeBenchmarkPhaseInfo.WireName(phase)] = parent;
             }
         }
 

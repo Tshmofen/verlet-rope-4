@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using VerletRope4.Benchmark.Measurement;
 using VerletRope4.Benchmark.Report;
+using VerletRope4.Tests.Unit.Harness;
 using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
@@ -14,6 +15,57 @@ namespace VerletRope4.Tests.Unit;
 [Trait("lane", "unit")]
 public class BenchmarkComparisonTest
 {
+    [TestCase]
+    public void TheScheduleRepeatsAbbaInEveryRound()
+    {
+        var arms = new[]
+        {
+            RopeBenchmarkArm.Baseline,
+            RopeBenchmarkArm.Candidate,
+            RopeBenchmarkArm.Candidate,
+            RopeBenchmarkArm.Baseline
+        };
+
+        AssertThat(RopeBenchmarkSchedule.RunCount(2)).IsEqual(8);
+
+        for (var run = 0; run < RopeBenchmarkSchedule.RunCount(2); run++)
+        {
+            var slot = RopeBenchmarkSchedule.At(run);
+            var position = run % 4;
+
+            AssertThat(slot.Round).IsEqual((run / 4) + 1);
+            AssertThat(slot.Pair).IsEqual(position < 2 ? 1 : 2);
+            AssertThat(slot.Arm).IsEqual(arms[position]);
+        }
+    }
+
+    [TestCase]
+    public void AComparisonRejectsARunSetThatBreaksTheAbbaOrder()
+    {
+        var runs = Runs(2, _ => 90.0);
+        (runs[1], runs[2]) = (runs[2], runs[1]);
+
+        var thrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(runs, new(), new(), 2, 2.0));
+
+        AssertThat(thrown is ArgumentException).IsTrue();
+        AssertThat(thrown.Message.Contains("ABBA", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [TestCase]
+    public void AComparisonRejectsMissingOrExtraRuns()
+    {
+        var missing = Runs(2, _ => 90.0);
+        missing.RemoveAt(0);
+        var extra = Runs(2, _ => 90.0);
+        extra.Add(Run(3, 1, RopeBenchmarkArm.Baseline, 100.0));
+
+        var missingThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(missing, new(), new(), 2, 2.0));
+        var extraThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(extra, new(), new(), 2, 2.0));
+
+        AssertThat(missingThrown is ArgumentException).IsTrue();
+        AssertThat(extraThrown is ArgumentException).IsTrue();
+    }
+
     [TestCase]
     public void AFasterCandidateIsDecidedWhenEveryRoundAgrees()
     {

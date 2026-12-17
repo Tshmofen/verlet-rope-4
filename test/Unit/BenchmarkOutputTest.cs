@@ -1,7 +1,9 @@
 ﻿using GdUnit4;
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using VerletRope4.Benchmark.Measurement;
@@ -174,8 +176,27 @@ public class BenchmarkOutputTest
     {
         var row = RopeBenchmarkCsv.Row(CreateSummary());
 
-        AssertThat(row.Contains("123.456")).IsTrue();
-        AssertThat(row.Contains("Sweep")).IsFalse();
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "sweep_case")).IsEqual("1");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "rig_ropes")).IsEqual("2");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "rig_particles")).IsEqual("4");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_reports")).IsEqual("3");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_frames")).IsEqual("240");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_ticks")).IsEqual("242");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_seconds")).IsEqual("4.125");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_steps")).IsEqual("14400");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_step_median_us")).IsEqual("123.456");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_step_min_us")).IsEqual("101.111");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_step_max_us")).IsEqual("151.222");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_step_p95_us")).IsEqual("141.333");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_step_p99_us")).IsEqual("146.444");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_field_median_ms")).IsEqual("0.750");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_field_min_ms")).IsEqual("0.511");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_field_max_ms")).IsEqual("1.011");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_tick_median_ms")).IsEqual("1.500");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_tick_min_ms")).IsEqual("0.501");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_tick_max_ms")).IsEqual("2.502");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_tick_p95_ms")).IsEqual("1.601");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.Columns, "case_tick_p99_ms")).IsEqual("1.702");
     }
 
     [TestCase]
@@ -183,9 +204,10 @@ public class BenchmarkOutputTest
     {
         var row = RopeBenchmarkCsv.ConfigRow(CreateSummary(), CreateRun(), null);
 
-        AssertThat(row.Contains("Sweep")).IsTrue();
-        AssertThat(row.Contains("0123456789abcdef")).IsTrue();
-        AssertThat(row.Contains("\"GPU, Inc.\"")).IsTrue();
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.ConfigColumns, "run_output")).IsEqual("Sweep");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.ConfigColumns, "run_commit")).IsEqual("0123456789abcdef");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.ConfigColumns, "run_gpu")).IsEqual("GPU, Inc.");
+        AssertThat(CsvCell(row, RopeBenchmarkCsv.ConfigColumns, "sweep_reports_per_case")).IsEqual("3");
     }
 
     [TestCase]
@@ -209,7 +231,15 @@ public class BenchmarkOutputTest
     [TestCase]
     public void TheCompactRowHoldsOneCellPerConsoleColumn()
     {
-        AssertThat(RopeBenchmarkCsv.CompactRow(CreateSummary()).Split(',').Length).IsEqual(8);
+        var row = RopeBenchmarkCsv.CompactRow(CreateSummary());
+        var columns = RopeBenchmarkCsv.CompactHeader.Split(',');
+
+        AssertThat(row.Split(',').Length).IsEqual(8);
+        AssertThat(CsvCell(row, columns, "reports")).IsEqual("3");
+        AssertThat(CsvCell(row, columns, "step_median_us")).IsEqual("123.456");
+        AssertThat(CsvCell(row, columns, "field_median_ms")).IsEqual("0.750");
+        AssertThat(CsvCell(row, columns, "tick_p95_ms")).IsEqual("1.601");
+        AssertThat(CsvCell(row, columns, "steps")).IsEqual("14400");
     }
 
     [TestCase]
@@ -222,11 +252,11 @@ public class BenchmarkOutputTest
         AssertThat(json["run"]["commit"].GetValue<string>()).IsEqual("0123456789abcdef");
         AssertThat(json["run"]["frame_pacing"].GetValue<string>()).IsEqual("Uncapped");
         AssertThat(json["run"]["sample_frames"].GetValue<int>()).IsEqual(10);
-        AssertThat(json["sweep"]["reports_per_case"].GetValue<int>()).IsEqual(2);
-        AssertThat(json["case"]["reports"].GetValue<int>()).IsEqual(2);
+        AssertThat(json["sweep"]["reports_per_case"].GetValue<int>()).IsEqual(3);
+        AssertThat(json["case"]["reports"].GetValue<int>()).IsEqual(3);
         AssertThat(json["case"]["step"]["median_us"].GetValue<double>()).IsEqualApprox(123.456, 0.0001);
         AssertThat(json["case"]["field"]["median_ms"].GetValue<double>()).IsEqualApprox(0.75, 0.0001);
-        AssertThat(json["case"]["tick"]["p95_ms"].GetValue<double>()).IsEqualApprox(1.25, 0.0001);
+        AssertThat(json["case"]["tick"]["p95_ms"].GetValue<double>()).IsEqualApprox(1.601, 0.0001);
         AssertThat(json["rig"].AsObject().Count).IsEqual(0);
     }
 
@@ -251,6 +281,13 @@ public class BenchmarkOutputTest
         AssertThat(json["run"]["output"].GetValue<string>()).IsEqual("Sweep");
         AssertThat(json["window"]["frames"].GetValue<int>()).IsEqual(120);
         AssertThat(json["phase_parents"]["Collision"].GetValue<string>()).IsEqual("Constraints");
+        AssertThat(json["phase_parents"]["DynamicTracking"].GetValue<string>()).IsEqual("Constraints");
+        AssertThat(json["phase_parents"]["Stiff"].GetValue<string>()).IsEqual("Constraints");
+        AssertThat(json["phase_parents"]["SelfCollision"].GetValue<string>()).IsEqual("Constraints");
+        AssertThat(json["phase_parents"].AsObject().Count).IsEqual(4);
+        AssertThat(json["phases_us"]["Stiff"].GetValue<double>()).IsEqualApprox(1.0, 0.0001);
+        AssertThat(RopeBenchmarkPhaseInfo.WireName(RopePhase.Stiff)).IsEqual("Stiff");
+        AssertThat(RopeBenchmarkPhaseInfo.WireName(RopePhase.SelfCollision)).IsEqual("SelfCollision");
     }
 
     [TestCase]
@@ -538,17 +575,17 @@ public class BenchmarkOutputTest
         {
             Ropes = 2,
             Particles = 4,
-            Reports = 2,
+            Reports = 3,
             Frames = 240,
-            Ticks = 240,
-            Seconds = 4.0,
+            Ticks = 242,
+            Seconds = 4.125,
             Steps = 14400,
-            Step = new RopeBenchmarkCaseMetric { Median = 123.456, Min = 100.0, Max = 150.0, P95 = 140.0, P99 = 145.0 },
-            Field = new RopeBenchmarkCaseMetric { Median = 0.75, Min = 0.5, Max = 1.0 },
-            Tick = new RopeBenchmarkCaseMetric { Median = 1.5, Min = 1.0, Max = 2.0, P95 = 1.25, P99 = 1.75 },
+            Step = new RopeBenchmarkCaseMetric { Median = 123.456, Min = 101.111, Max = 151.222, P95 = 141.333, P99 = 146.444 },
+            Field = new RopeBenchmarkCaseMetric { Median = 0.75, Min = 0.511, Max = 1.011 },
+            Tick = new RopeBenchmarkCaseMetric { Median = 1.5, Min = 0.501, Max = 2.502, P95 = 1.601, P99 = 1.702 },
             CaseNumber = 1,
             TotalCases = 2,
-            ReportsPerCase = 2,
+            ReportsPerCase = 3,
             RopeCounts = [2],
             ParticleCounts = [4]
         };
@@ -577,6 +614,63 @@ public class BenchmarkOutputTest
             WindowWidth = 1152,
             WindowHeight = 648
         };
+    }
+
+    /// <summary> The cell under <paramref name="column"/> in a CSV row, which handles the quoting the GPU cell needs.</summary>
+    private static string CsvCell(string row, string[] columns, string column)
+    {
+        var index = Array.IndexOf(columns, column);
+
+        AssertThat(index >= 0).IsTrue();
+        var cells = CsvCells(row);
+        AssertThat(cells.Count).IsEqual(columns.Length);
+
+        return cells[index];
+    }
+
+    private static List<string> CsvCells(string row)
+    {
+        var cells = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+
+        for (var i = 0; i < row.Length; i++)
+        {
+            var character = row[i];
+
+            if (quoted)
+            {
+                if (character == '"' && i + 1 < row.Length && row[i + 1] == '"')
+                {
+                    cell.Append('"');
+                    i++;
+                }
+                else if (character == '"')
+                {
+                    quoted = false;
+                }
+                else
+                {
+                    cell.Append(character);
+                }
+            }
+            else if (character == '"')
+            {
+                quoted = true;
+            }
+            else if (character == ',')
+            {
+                cells.Add(cell.ToString());
+                cell.Clear();
+            }
+            else
+            {
+                cell.Append(character);
+            }
+        }
+
+        cells.Add(cell.ToString());
+        return cells;
     }
 
     #endregion

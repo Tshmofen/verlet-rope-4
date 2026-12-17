@@ -530,10 +530,22 @@ public class BenchmarkSweepTest
 
         if (runs.Count == 8)
         {
-            checks.Check(runs[0]["arm"].GetValue<string>() == "baseline", "round one starts with the baseline");
-            checks.Check(runs[1]["arm"].GetValue<string>() == "candidate", "round one follows it with the candidate");
-            checks.Check(runs[2]["arm"].GetValue<string>() == "candidate", "round one repeats the candidate");
-            checks.Check(runs[3]["arm"].GetValue<string>() == "baseline", "round one ends with the baseline");
+            var arms = new[] { "baseline", "candidate", "candidate", "baseline" };
+
+            for (var i = 0; i < runs.Count; i++)
+            {
+                var position = i % 4;
+                var round = (i / 4) + 1;
+                var pair = position < 2 ? 1 : 2;
+                var arm = runs[i]["arm"].GetValue<string>();
+                var runRound = runs[i]["round"].GetValue<int>();
+                var runPair = runs[i]["pair"].GetValue<int>();
+
+                checks.Check(runRound == round, $"ABBA run {i + 1} belongs to round {round}, it records round {runRound}");
+                checks.Check(runPair == pair, $"ABBA run {i + 1} belongs to pair {pair}, it records pair {runPair}");
+                checks.Check(arm == arms[position], $"ABBA run {i + 1} measures the {arms[position]}, it records `{arm}`");
+                checks.Check(runs[i]["cases"].AsArray().Count == 1, $"ABBA run {i + 1} carries its one sweep case");
+            }
         }
 
         checks.Check(cases.Count == 1, $"the comparison judges the one case, it judges {cases.Count}");
