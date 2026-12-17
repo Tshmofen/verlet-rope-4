@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using VerletRope4.Data;
 using VerletRope4.Physics.Joints;
+using VerletRope4.Profiling;
 using VerletRope4.Utility;
 
 namespace VerletRope4.Physics;
@@ -241,19 +242,22 @@ public partial class VerletRopeRigid : BaseVerletRopePhysical, IVerletExported
             return;
         }
 
-        if (_segmentBodies.Count > 0)
+        using (RopeProfiler.Measure(this, RopePhase.Total))
         {
-            var segmentLength = GetSegmentLength();
-            var endPosition = new Vector3(0, segmentLength, 0);
-            for (var i = 0; i < ParticleData!.Count; i++)
+            if (_segmentBodies.Count > 0)
             {
-                ParticleData[i].PositionCurrent = (i == ParticleData.Count - 1) // One less segment than particles, handle separately
-                    ? _segmentBodies[i - 1].ToGlobal(endPosition)
-                    : _segmentBodies[i].GlobalPosition;
+                var segmentLength = GetSegmentLength();
+                var endPosition = new Vector3(0, segmentLength, 0);
+                for (var i = 0; i < ParticleData!.Count; i++)
+                {
+                    ParticleData[i].PositionCurrent = (i == ParticleData.Count - 1) // One less segment than particles, handle separately
+                        ? _segmentBodies[i - 1].ToGlobal(endPosition)
+                        : _segmentBodies[i].GlobalPosition;
+                }
             }
-        }
 
-        TryDrawRope();
+            TryDrawRope();
+        }
 
 #if TOOLS
         UpdateEditorCollision(ParticleData);
