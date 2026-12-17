@@ -165,6 +165,8 @@ The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.js
 
 A row is only staged when it changes and nothing is written until `Apply` since a rebuild is `Ropes × Preprocess` rope steps and not a free update. While rows are staged, `Sweep`, `Set base` and `Compare` are off and the status starts with `Apply first | `; pressing `Apply` or `Default` clears that state.
 
+Rows with ambiguous labels and the comparison actions show a short explanation when hovered. Hovering a file-path field shows its full current value, including when it is too long to fit in the row.
+
 Applying a change starts the warm-up over as well, so the first report after it does not measure the rebuild.
 
 ---

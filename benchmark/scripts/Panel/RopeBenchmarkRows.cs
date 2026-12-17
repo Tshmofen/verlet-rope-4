@@ -76,7 +76,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
     }
 
-    public SpinBox AddInt(Node source, string label, string property, Func<int> get, Action<int> set)
+    public SpinBox AddInt(Node source, string label, string property, Func<int> get, Action<int> set, string tooltip = null)
     {
         return AddNumber(source, label, property, get(), true, spin =>
         {
@@ -86,10 +86,10 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             {
                 set(value);
             }
-        });
+        }, tooltip);
     }
 
-    public void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set)
+    public void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set, string tooltip = null)
     {
         AddNumber(source, label, property, get(), false, spin =>
         {
@@ -99,10 +99,10 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             {
                 set(value);
             }
-        });
+        }, tooltip);
     }
 
-    public void AddChoice<TEnum>(string label, Func<TEnum> get, Action<TEnum> set) where TEnum : struct, Enum
+    public void AddChoice<TEnum>(string label, Func<TEnum> get, Action<TEnum> set, string tooltip = null) where TEnum : struct, Enum
     {
         var names = Enum.GetNames<TEnum>();
         var values = Enum.GetValues<TEnum>();
@@ -133,10 +133,10 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
 
         _rows.Add((ApplyChoice, RestoreChoice));
-        AddRow(label, options);
+        AddRow(label, options, tooltip);
     }
 
-    public void AddFlag(string label, Func<bool> get, Action<bool> set)
+    public void AddFlag(string label, Func<bool> get, Action<bool> set, string tooltip = null)
     {
         var initial = get();
         var field = new Button
@@ -179,12 +179,12 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
 
         _rows.Add((ApplyChoice, RestoreChoice));
-        AddRow(label, field);
+        AddRow(label, field, tooltip);
     }
 
-    public void AddString(string label, string name, Func<string> get, Action<string> set)
+    public LineEdit AddString(string label, string name, Func<string> get, Action<string> set)
     {
-        AddTextRow(label, name, get(), field =>
+        return AddTextRow(label, name, get(), field =>
         {
             var text = field.Text.Trim();
 
@@ -195,7 +195,14 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         });
     }
 
-    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum)
+    public void AddPath(string label, string name, Func<string> get, Action<string> set)
+    {
+        var field = AddString(label, name, get, set);
+        field.TooltipText = field.Text;
+        field.TextChanged += _ => field.TooltipText = field.Text;
+    }
+
+    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null)
     {
         AddTextRow(label, name, RopeBenchmarkCounts.Describe(get()), field =>
         {
@@ -224,20 +231,33 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             }
 
             set(counts);
-        });
+        }, tooltip);
     }
 
-    private void AddRow(string label, Control control)
+    private void AddRow(string label, Control control, string tooltip = null)
     {
         var title = new Label { Text = label, VerticalAlignment = VerticalAlignment.Center };
+
+        if (tooltip != null)
+        {
+            title.TooltipText = tooltip;
+            title.MouseFilter = Control.MouseFilterEnum.Pass;
+            control.TooltipText = tooltip;
+        }
+
         _rowLabels.Add(title);
         grid.AddChild(title);
         grid.AddChild(control);
     }
 
-    private SpinBox AddNumber(Node source, string label, string property, double initial, bool isRounded, Action<SpinBox> apply)
+    private SpinBox AddNumber(Node source, string label, string property, double initial, bool isRounded, Action<SpinBox> apply, string tooltip = null)
     {
         var spin = CreateNumber(source, label, property, initial, isRounded);
+
+        if (tooltip != null)
+        {
+            spin.GetLineEdit().TooltipText = tooltip;
+        }
 
         void RestoreChoice()
         {
@@ -245,11 +265,11 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
 
         _rows.Add((() => apply(spin), RestoreChoice));
-        AddRow(label, spin);
+        AddRow(label, spin, tooltip);
         return spin;
     }
 
-    private LineEdit AddTextRow(string label, string name, string initial, Action<LineEdit> apply)
+    private LineEdit AddTextRow(string label, string name, string initial, Action<LineEdit> apply, string tooltip = null)
     {
         var field = CreateText(name, initial);
 
@@ -260,7 +280,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
 
         _rows.Add((() => apply(field), RestoreChoice));
         field.TextChanged += _ => onStaged();
-        AddRow(label, field);
+        AddRow(label, field, tooltip);
         return field;
     }
 

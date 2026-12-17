@@ -129,22 +129,38 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         if (_hud != null)
         {
             _rows.AddSection("Measure");
-            _rows.AddInt(_hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value);
-            _rows.AddInt(_hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value);
+            _rows.AddInt(
+                _hud, "Warmup", nameof(RopeBenchmarkHud.WarmupWindows), () => _hud.WarmupWindows, value => _hud.WarmupWindows = value,
+                "Number of measurement windows skipped before the first report."
+            );
+            _rows.AddInt(
+                _hud, "Frames", nameof(RopeBenchmarkHud.SampleFrames), () => _hud.SampleFrames, value => _hud.SampleFrames = value,
+                "Frames in each measurement window."
+            );
             _rows.AddInt(_hud, "Repeats", nameof(RopeBenchmarkHud.Repeats), () => _hud.Repeats, value => _hud.Repeats = value);
             _rows.AddFlag("Profiling", () => _hud.IsProfiling, value => _hud.IsProfiling = value);
             _rows.AddChoice("Pacing", () => _hud.FramePacing, value => _hud.FramePacing = value);
-            _rows.AddFloat(_hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds, value => _hud.TargetFrameMilliseconds = value);
+            _rows.AddFloat(
+                _hud, "Target tick", nameof(RopeBenchmarkHud.TargetFrameMilliseconds), () => _hud.TargetFrameMilliseconds,
+                value => _hud.TargetFrameMilliseconds = value,
+                "Budget in milliseconds used by Field and Limit; 0 follows the physics rate."
+            );
             _rows.AddInt(_hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value);
 
             _rows.AddSection("Output");
-            _rows.AddFlag("Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value);
-            _rows.AddChoice("Output", () => _hud.Output, value => _hud.Output = value);
-            _rows.AddString("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
+            _rows.AddFlag(
+                "Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value,
+                "Also print each report to the output console."
+            );
+            _rows.AddChoice(
+                "Output", () => _hud.Output, value => _hud.Output = value,
+                "Files written: Off writes nothing; Run writes one JSON object per window; Sweep writes JSON and CSV per case when a sweep runs."
+            );
+            _rows.AddPath("JSON path", nameof(RopeBenchmarkHud.JsonPath), () => _hud.JsonPath, value => _hud.JsonPath = value);
 
             if (_sweep != null)
             {
-                _rows.AddString("CSV path", nameof(RopeBenchmarkSweep.CsvPath), () => _sweep.CsvPath, value => _sweep.CsvPath = value);
+                _rows.AddPath("CSV path", nameof(RopeBenchmarkSweep.CsvPath), () => _sweep.CsvPath, value => _sweep.CsvPath = value);
             }
         }
 
@@ -153,11 +169,11 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             _rows.AddSection("Sweep");
             _rows.AddCounts(
                 "Ropes", nameof(RopeBenchmarkSweep.RopeCounts), () => _sweep.RopeCounts, value => _sweep.RopeCounts = value,
-                RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount
+                RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount, "Comma-separated rope counts to measure, from 1 to 200."
             );
             _rows.AddCounts(
                 "Particles", nameof(RopeBenchmarkSweep.ParticleCounts), () => _sweep.ParticleCounts, value => _sweep.ParticleCounts = value,
-                RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles
+                RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles, "Comma-separated particle counts to measure, from 3 to 100."
             );
             _rows.AddInt(_sweep, "Reports", nameof(RopeBenchmarkSweep.ReportsPerCase), () => _sweep.ReportsPerCase, value => _sweep.ReportsPerCase = value);
         }
@@ -166,15 +182,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         {
             _rows.AddSection("Compare");
             _rows.AddInt(_runner, "Rounds", nameof(RopeBenchmarkRunner.Rounds), () => _runner.Rounds, value => _runner.Rounds = value);
-            _rows.AddFloat(_runner, "Threshold", nameof(RopeBenchmarkRunner.ThresholdPercent), () => _runner.ThresholdPercent, value => _runner.ThresholdPercent = value);
-            _rows.AddString("AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value);
+            _rows.AddFloat(
+                _runner, "Threshold", nameof(RopeBenchmarkRunner.ThresholdPercent), () => _runner.ThresholdPercent, value => _runner.ThresholdPercent = value,
+                "Percentage change a comparison must exceed to call it faster or slower."
+            );
+            _rows.AddPath("AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value);
         }
 
         if (_hud != null)
         {
             _rows.AddSection("Display");
             _rows.AddInt(_hud, "Font size", nameof(RopeBenchmarkHud.FontSize), () => _hud.FontSize, value => _hud.FontSize = value);
-            _rows.AddInt(_hud, "Ref width", nameof(RopeBenchmarkHud.ReferenceWidth), () => _hud.ReferenceWidth, value => _hud.ReferenceWidth = value);
+            _rows.AddInt(
+                _hud, "Ref width", nameof(RopeBenchmarkHud.ReferenceWidth), () => _hud.ReferenceWidth, value => _hud.ReferenceWidth = value,
+                "Viewport width in pixels that Font size is designed for."
+            );
         }
     }
 
@@ -200,9 +222,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _rebuildButton = CreateAction("Rebuild", () => _rig.Regenerate());
         _defaultButton = CreateAction("Default", RestoreDefaults);
+        _defaultButton.TooltipText = "Restore the scene's starting values and apply them immediately.";
         _sweepButton = CreateAction("Sweep", ToggleSweep);
         _baselineButton = CreateAction("Set base", CaptureBaseline);
+        _baselineButton.TooltipText = "Save the applied rig as the baseline for Compare; measurement settings are shared.";
         _compareButton = CreateAction("Compare", ToggleComparison);
+        _compareButton.TooltipText = "Compare the applied rig with the saved baseline; set a baseline first.";
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
         _sweepStatus.Name = "Status";
         _sweepStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;

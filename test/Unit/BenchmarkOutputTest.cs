@@ -448,6 +448,47 @@ public class BenchmarkOutputTest
     }
 
     [TestCase]
+    public async Task SettingsTooltipsExplainItsOpaqueControls()
+    {
+        var root = new Node { Name = "Benchmark" };
+        root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
+        root.AddChild(new RopeBenchmarkHud { Name = "Hud" });
+        root.AddChild(new RopeBenchmarkSweep { Name = "Sweep" });
+        root.AddChild(new RopeBenchmarkRunner { Name = "Runner" });
+        root.AddChild(new RopeBenchmarkSettings { Name = "Settings" });
+
+        ISceneRunner.Load(root);
+        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        var rows = root.GetNode("Settings/Panel/Window/Scroll/Rows");
+
+        AssertThat(rows.GetNode<SpinBox>("Warmup").TooltipText).IsEqual("Number of measurement windows skipped before the first report.");
+        AssertThat(rows.GetNode<SpinBox>("Frames").TooltipText).IsEqual("Frames in each measurement window.");
+        AssertThat(rows.GetNode<SpinBox>("Target tick").TooltipText).IsEqual("Budget in milliseconds used by Field and Limit; 0 follows the physics rate.");
+        AssertThat(rows.GetNode<Button>("Printing").TooltipText).IsEqual("Also print each report to the output console.");
+        AssertThat(rows.GetNode<OptionButton>("Output").TooltipText).IsEqual(
+            "Files written: Off writes nothing; Run writes one JSON object per window; Sweep writes JSON and CSV per case when a sweep runs."
+        );
+        AssertThat(rows.GetNode<LineEdit>("RopeCounts").TooltipText).IsEqual("Comma-separated rope counts to measure, from 1 to 200.");
+        AssertThat(rows.GetNode<LineEdit>("ParticleCounts").TooltipText).IsEqual("Comma-separated particle counts to measure, from 3 to 100.");
+        AssertThat(rows.GetNode<SpinBox>("Threshold").TooltipText).IsEqual("Percentage change a comparison must exceed to call it faster or slower.");
+        AssertThat(rows.GetNode<SpinBox>("Ref width").TooltipText).IsEqual("Viewport width in pixels that Font size is designed for.");
+        AssertThat(root.GetNode<Button>("Settings/Panel/Window/Footer/Actions/Default").TooltipText).IsEqual("Restore the scene's starting values and apply them immediately.");
+        AssertThat(root.GetNode<Button>("Settings/Panel/Window/Footer/Compare/Set base").TooltipText).IsEqual("Save the applied rig as the baseline for Compare; measurement settings are shared.");
+        AssertThat(root.GetNode<Button>("Settings/Panel/Window/Footer/Compare/Compare").TooltipText).IsEqual("Compare the applied rig with the saved baseline; set a baseline first.");
+
+        foreach (var name in new[] { "JsonPath", "CsvPath", "ResultPath" })
+        {
+            var field = rows.GetNode<LineEdit>(name);
+            var path = $"res://.temp/{name}-{new string('x', 64)}.json";
+            field.Text = path;
+            field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
+
+            AssertThat(field.TooltipText).IsEqual(path);
+        }
+    }
+
+    [TestCase]
     public void TheRigClampsTheCountsItIsGiven()
     {
         var rig = AutoFree(new RopeBenchmarkRig());
