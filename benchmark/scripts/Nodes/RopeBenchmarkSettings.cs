@@ -1,7 +1,9 @@
 ﻿using Godot;
 using System;
+using System.Diagnostics;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
+using VerletRope4.Benchmark.Measurement.Progress;
 using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.View;
@@ -27,6 +29,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private Button _resultsButton;
     private Label _sweepStatus;
     private Label _resultStatus;
+    private VBoxContainer _progressBlock;
+    private ProgressBar _progressBar;
+    private Label _progressNumbers;
     private SpinBox _particlesField;
     private SpinBox _ropesField;
     private Viewport _viewport;
@@ -35,8 +40,13 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private RopeBenchmarkSweep _sweep;
     private RopeBenchmarkRunner _runner;
     private RopeBenchmarkResultsView _resultsView;
+    private readonly Stopwatch _runWatch = new();
     private bool _isStaged;
     private bool _wasSweeping;
+    private bool _wasBusy;
+    private int _shownPercent = -1;
+    private int _shownElapsedSeconds = -1;
+    private ProgressState _shownProgressState;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
@@ -82,6 +92,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     public override void _Process(double delta)
     {
         _resultsView?.UpdateCopyFeedback(delta);
+        UpdateProgress();
     }
 
     public override void _Input(InputEvent @event)
@@ -351,6 +362,22 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
         _sweepStatus.Name = "Status";
         _sweepStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _progressBlock = new VBoxContainer { Name = "Progress", Visible = false };
+        _progressBar = new ProgressBar
+        {
+            Name = "Bar",
+            MinValue = 0.0,
+            MaxValue = 100.0,
+            ShowPercentage = false,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        _progressBar.AddThemeStyleboxOverride("background", RopeBenchmarkTheme.CreateInputStyle());
+        _progressBar.AddThemeStyleboxOverride("fill", RopeBenchmarkTheme.CreateProgressStyle());
+        _progressNumbers = RopeBenchmarkTheme.CreateHint("0% | elapsed 00:00");
+        _progressNumbers.Name = "Numbers";
+        _progressNumbers.HorizontalAlignment = HorizontalAlignment.Right;
+        _progressBlock.AddChild(_progressBar);
+        _progressBlock.AddChild(_progressNumbers);
 
         actions.AddChild(_rebuildButton);
         actions.AddChild(_defaultButton);
@@ -366,6 +393,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         keys.AddChild(quitButton);
 
         footer.AddChild(new HSeparator());
+        footer.AddChild(_progressBlock);
         footer.AddChild(_sweepStatus);
         footer.AddChild(result);
         footer.AddChild(_applyButton);
@@ -444,20 +472,147 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
     private void UpdateStatus()
     {
+        var isBusy = IsBusy();
+
+        if (isBusy && !_wasBusy)
+        {
+            _runWatch.Restart();
+            _shownPercent = -1;
+            _shownElapsedSeconds = -1;
+        }
+        else if (!isBusy && _wasBusy)
+        {
+            _runWatch.Stop();
+        }
+
+        _wasBusy = isBusy;
+        _progressBlock.Visible = isBusy;
         _sweepStatus.Text = DescribeStatus();
+        _shownProgressState = CaptureProgressState();
+
+        if (isBusy)
+        {
+            UpdateProgress();
+        }
     }
 
     private string DescribeStatus()
     {
         if (_runner is { IsRunning: true })
         {
-            return $"Compare {_runner.RoundNumber}/{_runner.Rounds} | {_runner.CurrentArm} ({_sweep?.ProgressPercent ?? 0}%)";
+            var progress = $"Compare {_runner.ArmNumber}/{_runner.TotalArms} arms | Round {_runner.RoundNumber}/{_runner.Rounds}";
+
+            if (_runner.IsFinishing)
+            {
+                return $"{progress} | finishing comparison";
+            }
+
+            var arm = $"arm {_runner.ArmInRound}/{_runner.ArmsPerRound} {_runner.CurrentArm}";
+
+            return _sweep is { IsRunning: true }
+                ? $"{progress} | {arm} | {DescribeSweepProgress()}"
+                : $"{progress} | {arm} | finishing arm";
         }
 
         var sweep = DescribeSweep();
         var status = _runner is { HasBaseline: true } ? $"Baseline set | {sweep}" : sweep;
 
         return _isStaged ? $"Apply first | {status}" : status;
+    }
+
+    private void UpdateProgress()
+    {
+        if (!_wasBusy)
+        {
+            return;
+        }
+
+        var fraction = _runner is { IsRunning: true } ? _runner.ProgressFraction : _sweep?.ProgressFraction ?? 0.0;
+        var percent = Math.Clamp((int)Math.Floor(Math.Clamp(fraction, 0.0, 1.0) * 100.0), 0, 99);
+        var elapsedSeconds = (int)_runWatch.Elapsed.TotalSeconds;
+        var hasChanged = false;
+        var progressState = CaptureProgressState();
+
+        if (percent != _shownPercent)
+        {
+            _shownPercent = percent;
+            _progressBar.Value = percent;
+            hasChanged = true;
+        }
+
+        if (elapsedSeconds != _shownElapsedSeconds)
+        {
+            _shownElapsedSeconds = elapsedSeconds;
+            hasChanged = true;
+        }
+
+        if (progressState != _shownProgressState)
+        {
+            _shownProgressState = progressState;
+            _sweepStatus.Text = DescribeStatus();
+        }
+
+        if (hasChanged)
+        {
+            _progressNumbers.Text = $"{percent}% | elapsed {Elapsed(elapsedSeconds)}";
+        }
+    }
+
+    private bool IsBusy()
+    {
+        return _sweep is { IsRunning: true } || _runner is { IsRunning: true };
+    }
+
+    private static string Elapsed(int seconds)
+    {
+        var time = TimeSpan.FromSeconds(seconds);
+
+        return time.TotalHours >= 1.0
+            ? $"{(int)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}"
+            : $"{time.Minutes:00}:{time.Seconds:00}";
+    }
+
+    private ProgressState CaptureProgressState()
+    {
+        if (_runner is { IsRunning: true })
+        {
+            return new ProgressState(
+                true,
+                _sweep is { IsRunning: true } ? _sweep.Phase : RopeBenchmarkRunPhase.Finishing,
+                _runner.ArmNumber,
+                _runner.RoundNumber,
+                _runner.ArmInRound,
+                _runner.CurrentArm,
+                _runner.IsFinishing,
+                _sweep?.CaseNumber ?? 0,
+                _sweep?.TotalCases ?? 0,
+                _sweep is { IsRunning: true } ? _sweep.CaseRopes : 0,
+                _sweep is { IsRunning: true } ? _sweep.CaseParticles : 0,
+                _sweep is { IsRunning: true } ? _sweep.ProgressWindowNumber : 0,
+                _sweep is { IsRunning: true } ? _sweep.ProgressWindowCount : 0
+            );
+        }
+
+        if (_sweep is { IsRunning: true })
+        {
+            return new ProgressState(
+                false,
+                _sweep.Phase,
+                0,
+                0,
+                0,
+                RopeBenchmarkArm.Baseline,
+                false,
+                _sweep.CaseNumber,
+                _sweep.TotalCases,
+                _sweep.CaseRopes,
+                _sweep.CaseParticles,
+                _sweep.ProgressWindowNumber,
+                _sweep.ProgressWindowCount
+            );
+        }
+
+        return default;
     }
 
     private void UpdateActions()
@@ -564,8 +719,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         if (_sweep.IsRunning)
         {
-            return $"Sweep {_sweep.CaseNumber}/{_sweep.TotalCases} | {_sweep.CaseRopes}x{_sweep.CaseParticles} | window "
-                   + $"{_sweep.CaseReports}/{Mathf.Max(1, _sweep.ReportsPerCase)}";
+            return $"Sweep {DescribeSweepProgress()}";
         }
 
         if (!_sweep.HasCounts)
@@ -574,6 +728,21 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         }
 
         return $"Sweep {RopeBenchmarkCounts.Describe(_sweep.RopeCounts)} x {RopeBenchmarkCounts.Describe(_sweep.ParticleCounts)}";
+    }
+
+    private string DescribeSweepProgress()
+    {
+        var position = $"case {_sweep.CaseNumber}/{_sweep.TotalCases} | {_sweep.CaseRopes}x{_sweep.CaseParticles}";
+        var stage = _sweep.Phase switch
+        {
+            RopeBenchmarkRunPhase.Rebuilding => "rebuilding field",
+            RopeBenchmarkRunPhase.WarmingUp => $"warming up {_sweep.ProgressWindowNumber}/{_sweep.ProgressWindowCount}",
+            RopeBenchmarkRunPhase.Measuring => $"window {_sweep.ProgressWindowNumber}/{_sweep.ProgressWindowCount}",
+            RopeBenchmarkRunPhase.Finishing => _sweep.CaseNumber >= _sweep.TotalCases ? "finishing sweep" : "finishing case",
+            _ => "finishing arm"
+        };
+
+        return $"{position} | {stage}";
     }
 
     private bool RequireAppliedRows()
@@ -602,6 +771,22 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     #endregion
 
     #region Panel
+
+    private readonly record struct ProgressState(
+        bool Comparing,
+        RopeBenchmarkRunPhase Phase,
+        int ArmNumber,
+        int Round,
+        int ArmInRound,
+        RopeBenchmarkArm Arm,
+        bool IsFinishing,
+        int CaseNumber,
+        int TotalCases,
+        int Ropes,
+        int Particles,
+        int WindowNumber,
+        int WindowCount
+    );
 
     private void CreatePanel()
     {
@@ -643,6 +828,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _resultsView?.Fit(hudFontSize, referenceWidth);
         _panel.Theme.DefaultFontSize = fontSize;
         _panel.Style.SetContentMarginAll(padding);
+        _progressBar.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(fontSize, padding));
         _panel.Panel.CustomMinimumSize = new Vector2(settingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, margin));
         _panel.Place(left, margin);
         _grid.AddThemeConstantOverride("h_separation", padding);

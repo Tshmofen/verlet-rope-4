@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
+using VerletRope4.Benchmark.Measurement.Progress;
 using VerletRope4.Benchmark.Measurement.Rig;
 using VerletRope4.Benchmark.Report.Csv;
 using VerletRope4.Benchmark.Report.Json;
@@ -34,6 +35,7 @@ public partial class RopeBenchmarkRunner : Node
     private bool _savedQuitWhenDone;
     private bool _hasBaseline;
     private bool _isArmRunning;
+    private bool _isFinishing;
     private int _runIndex;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
@@ -54,8 +56,60 @@ public partial class RopeBenchmarkRunner : Node
 
     public bool IsRunning { get; private set; }
     public bool HasBaseline => _hasBaseline;
+    public bool IsFinishing => _isFinishing;
     public int RoundNumber { get; private set; }
     public RopeBenchmarkArm CurrentArm { get; private set; }
+    /// <summary> Arm sweeps in one ABBA round: baseline, candidate, candidate, baseline. </summary>
+    public int ArmsPerRound => RopeBenchmarkSchedule.RunCount(1);
+    /// <summary> Arm sweeps the configured rounds measure in total. </summary>
+    public int TotalArms => RopeBenchmarkSchedule.RunCount(Rounds);
+    /// <summary> One-based arm sweep being measured, clamped to the last arm while the comparison finishes. </summary>
+    public int ArmNumber => CurrentArmIndex + 1;
+    /// <summary> One-based position of the current arm in its round. </summary>
+    public int ArmInRound => (CurrentArmIndex % Math.Max(1, ArmsPerRound)) + 1;
+    /// <summary> Completed arms plus the current arm's window progress, over every arm the comparison will run. </summary>
+    public double ProgressFraction
+    {
+        get
+        {
+            var totalArms = Math.Max(1, TotalArms);
+
+            if (!IsRunning)
+            {
+                return 0.0;
+            }
+
+            if (_isFinishing)
+            {
+                return 1.0;
+            }
+
+            var armProgress = _sweep is { IsRunning: true } ? _sweep.ProgressFraction : _isArmRunning ? 1.0 : 0.0;
+
+            return Math.Clamp((_runIndex + armProgress) / totalArms, 0.0, 1.0);
+        }
+    }
+
+    /// <summary> The current arm's stage, or the comparison's final assembly and write. </summary>
+    public RopeBenchmarkRunPhase Phase
+    {
+        get
+        {
+            if (!IsRunning)
+            {
+                return RopeBenchmarkRunPhase.Idle;
+            }
+
+            if (_isFinishing)
+            {
+                return RopeBenchmarkRunPhase.Finishing;
+            }
+
+            return _sweep is { IsRunning: true } ? _sweep.Phase : RopeBenchmarkRunPhase.Finishing;
+        }
+    }
+
+    private int CurrentArmIndex => Math.Clamp(_runIndex, 0, Math.Max(0, TotalArms - 1));
 
     public override void _Ready()
     {
@@ -66,7 +120,19 @@ public partial class RopeBenchmarkRunner : Node
 
     public override void _Process(double delta)
     {
-        if (!IsRunning || !_isArmRunning)
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        if (_isFinishing)
+        {
+            _isFinishing = false;
+            Complete();
+            return;
+        }
+
+        if (!_isArmRunning)
         {
             return;
         }
@@ -103,7 +169,8 @@ public partial class RopeBenchmarkRunner : Node
         _runIndex++;
         if (_runIndex >= RopeBenchmarkSchedule.RunCount(Rounds))
         {
-            Complete();
+            _isFinishing = true;
+            Changed?.Invoke();
             return;
         }
 
@@ -196,6 +263,7 @@ public partial class RopeBenchmarkRunner : Node
         _runs.Clear();
         _armCases.Clear();
         _runIndex = 0;
+        _isFinishing = false;
         _hud.IsComparing = true;
         _hud.JsonPath = string.Empty;
         _sweep.CsvPath = string.Empty;
@@ -323,6 +391,7 @@ public partial class RopeBenchmarkRunner : Node
 
         IsRunning = false;
         _isArmRunning = false;
+        _isFinishing = false;
         _runs.Clear();
         _armCases.Clear();
 

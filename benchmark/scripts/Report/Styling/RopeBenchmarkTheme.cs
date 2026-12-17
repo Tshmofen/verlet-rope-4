@@ -93,6 +93,11 @@ public static class RopeBenchmarkTheme
         return new StyleBoxFlat { BgColor = InputBackground };
     }
 
+    public static StyleBoxFlat CreateProgressStyle()
+    {
+        return new StyleBoxFlat { BgColor = new Color(TitleColor) };
+    }
+
     #endregion
 
     #region Layout

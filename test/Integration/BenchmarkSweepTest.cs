@@ -68,17 +68,38 @@ public class BenchmarkSweepTest
             sweep.ParticleCounts = [4];
             sweep.ReportsPerCase = 1;
             sweep.IsQuittingWhenDone = false;
+            var progressBlock = settings.GetNode<Control>("Panel/Window/Footer/Progress");
+            var progressBar = settings.GetNode<ProgressBar>("Panel/Window/Footer/Progress/Bar");
+            var progressNumbers = settings.GetNode<Label>("Panel/Window/Footer/Progress/Numbers");
+            var progressStatus = settings.GetNode<Label>("Panel/Window/Footer/Status");
 
             sweep.StartSweep();
 
             var frames = 0;
+            var lastPercent = -1.0;
+            var isMonotonic = true;
+            var sawPartialProgress = false;
+            var sawMeasuringPhase = false;
             while (sweep.IsRunning && frames < SweepFrames)
             {
                 await SceneHarness.WaitPhysicsFrames(root, 1);
                 frames++;
+
+                if (sweep.IsRunning)
+                {
+                    isMonotonic &= progressBar.Value >= lastPercent;
+                    lastPercent = progressBar.Value;
+                    sawPartialProgress |= progressBlock.Visible && progressBar.Value > 0.0 && progressBar.Value < 100.0;
+                    sawMeasuringPhase |= progressStatus.Text.Contains(" | window ", StringComparison.Ordinal);
+                }
             }
 
             checks.Check(!sweep.IsRunning, $"the sweep finishes its one case, it was still running after {frames} physics frames");
+            checks.Check(sawPartialProgress, "a running sweep shows progress before it completes");
+            checks.Check(isMonotonic, "standalone sweep progress never moves backwards");
+            checks.Check(sawMeasuringPhase, "the sweep status names the measurement window instead of the rebuild phase");
+            checks.Check(progressNumbers.Text.Contains("% | elapsed "), "the sweep progress shows its percent and elapsed time");
+            checks.Check(!progressBlock.Visible, "the completed sweep removes its progress bar");
 
             await CheckSweepResults(checks, hud, settings);
             CheckCaseObject(checks, jsonPath);
@@ -210,14 +231,33 @@ public class BenchmarkSweepTest
 
         checks.Check(runner.IsRunning, "the comparison starts its ABBA runs");
 
+        var progressBlock = settings.GetNode<Control>("Panel/Window/Footer/Progress");
+        var progressBar = settings.GetNode<ProgressBar>("Panel/Window/Footer/Progress/Bar");
+        var status = settings.GetNode<Label>("Panel/Window/Footer/Status");
         var frames = 0;
+        var lastPercent = -1.0;
+        var isMonotonic = true;
+        var sawArmLabel = false;
+        var sawProgressBar = false;
         while (runner.IsRunning && frames < ComparisonFrames)
         {
             await SceneHarness.WaitPhysicsFrames(rig, 1);
             frames++;
+
+            if (runner.IsRunning)
+            {
+                isMonotonic &= progressBar.Value >= lastPercent;
+                lastPercent = progressBar.Value;
+                sawArmLabel |= status.Text.Contains("/8 arms", StringComparison.Ordinal);
+                sawProgressBar |= progressBlock.Visible;
+            }
         }
 
         checks.Check(!runner.IsRunning, $"the comparison finishes, it was still running after {frames} physics frames");
+        checks.Check(sawProgressBar && lastPercent > 50.0, "the comparison reports progress across all of its arms");
+        checks.Check(isMonotonic, "comparison progress does not restart when it starts another arm");
+        checks.Check(sawArmLabel, "the comparison reports its position out of every arm");
+        checks.Check(!progressBlock.Visible, "the completed comparison removes its progress bar");
         checks.Check(!runner.HasBaseline, "the completed comparison clears its baseline");
         checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the comparison puts the candidate configuration back");
         checks.Check(hud.Output == RopeBenchmarkOutput.Run, "the comparison leaves the HUD output mode alone");
@@ -321,8 +361,8 @@ public class BenchmarkSweepTest
             var percent = sweep.ProgressPercent;
             checks.Check(percent > 0 && percent < 100, $"the current arm reports progress in percent, it reports {percent}%");
             checks.Check(
-                status.Text == $"Compare 1/2 | Baseline ({percent}%)",
-                $"the status shows the current arm's percentage, it reads `{status.Text}`"
+                status.Text.StartsWith("Compare 1/8 arms | Round 1/2 | arm 1/4 Baseline | case 1/1 | 3x5 | ", StringComparison.Ordinal),
+                $"the status names the whole comparison's arm and the current sweep, it reads `{status.Text}`"
             );
 
             compareButton.EmitSignal(BaseButton.SignalName.Pressed);

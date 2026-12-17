@@ -17,6 +17,12 @@ public sealed class RopeBenchmarkSampler
     public IReadOnlyList<double> Frames => _frames;
     public IReadOnlyList<(double StepMicroseconds, double FieldMilliseconds)> Windows => _windows;
 
+    /// <summary> Frames the current measurement or warm-up window already holds. </summary>
+    public int WindowFrames => _frames.Count;
+
+    /// <summary> Warm-up windows already skipped since the sampler last restarted. </summary>
+    public int WarmupWindowsSkipped => _skippedWindows;
+
     public int Ticks { get; private set; }
 
     /// <summary> Bytes allocated since the window started, which a report reads before it takes a snapshot. </summary>

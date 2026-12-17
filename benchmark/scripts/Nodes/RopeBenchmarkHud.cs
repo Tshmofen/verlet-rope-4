@@ -160,6 +160,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
     public string LastReport => _reportView != null ? _reportView.LastReport : string.Empty;
 
+    /// <summary> Frames the sampler holds in its current window, which the settings panel reads for progress without changing the sampler.</summary>
+    internal int SampledWindowFrames => _sampler.WindowFrames;
+
+    /// <summary> Warm-up windows skipped since this sampler cycle began.</summary>
+    internal int SkippedWarmupWindows => _sampler.WarmupWindowsSkipped;
+
     public override void _Ready()
     {
         SampleFrames = Mathf.Max(1, SampleFrames);

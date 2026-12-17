@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement.Cases;
+using VerletRope4.Benchmark.Measurement.Progress;
 using VerletRope4.Benchmark.Measurement.Sampling;
 using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report.Csv;
@@ -67,23 +68,104 @@ public partial class RopeBenchmarkSweep : Node
     public int CaseRopes { get; private set; }
     public int CaseParticles { get; private set; }
     public int CaseReports => _reports.Count;
-    /// <summary> Percentage of the sweep's reports collected so far, from the finished cases and the current one. </summary>
-    public int ProgressPercent
+
+    /// <summary> What the sweep is doing now: rebuilding, warming up, collecting a window or closing the current case. </summary>
+    public RopeBenchmarkRunPhase Phase
     {
         get
         {
-            var totalReports = (long)TotalCases * ReportsPerCase;
-
-            if (totalReports <= 0)
+            if (!IsRunning)
             {
-                return 0;
+                return RopeBenchmarkRunPhase.Idle;
             }
 
-            var collected = ((long)_caseIndex * ReportsPerCase) + _reports.Count;
+            if (_rig == null || _rig.IsRebuildPending || _rig.Generation != _expectedGeneration || !_isCollecting)
+            {
+                return RopeBenchmarkRunPhase.Rebuilding;
+            }
 
-            return Mathf.Clamp((int)(collected * 100 / totalReports), 0, 100);
+            if (_reports.Count >= ReportsPerCase)
+            {
+                return RopeBenchmarkRunPhase.Finishing;
+            }
+
+            return (_hud?.SkippedWarmupWindows ?? 0) < WarmupWindowCount
+                ? RopeBenchmarkRunPhase.WarmingUp
+                : RopeBenchmarkRunPhase.Measuring;
         }
     }
+
+    /// <summary> Completed warm-up and measured windows, with the current window's frames, over every planned window. </summary>
+    public double ProgressFraction
+    {
+        get
+        {
+            if (!IsRunning || TotalCases <= 0)
+            {
+                return 0.0;
+            }
+
+            var warmups = WarmupWindowCount;
+            var reports = Math.Max(1, ReportsPerCase);
+            var perCase = warmups + reports;
+            var total = (double)TotalCases * perCase;
+            var completed = (double)Math.Clamp(_caseIndex, 0, TotalCases) * perCase;
+
+            switch (Phase)
+            {
+                case RopeBenchmarkRunPhase.WarmingUp:
+                    completed += Math.Clamp(_hud?.SkippedWarmupWindows ?? 0, 0, warmups) + CurrentWindowFraction;
+                    break;
+                case RopeBenchmarkRunPhase.Measuring:
+                    completed += warmups + Math.Clamp(_reports.Count, 0, reports) + CurrentWindowFraction;
+                    break;
+                case RopeBenchmarkRunPhase.Finishing:
+                    completed += perCase;
+                    break;
+            }
+
+            return Math.Clamp(completed / total, 0.0, 1.0);
+        }
+    }
+
+    /// <summary> Whole-percent progress, where 100 is the end of the sweep's planned windows rather than the UI hiding its progress.</summary>
+    public int ProgressPercent => (int)Math.Floor(ProgressFraction * 100.0);
+
+    /// <summary> Current warm-up or measurement window, one-based, or zero while rebuilding or finishing.</summary>
+    public int ProgressWindowNumber => Phase switch
+    {
+        RopeBenchmarkRunPhase.WarmingUp => Math.Clamp((_hud?.SkippedWarmupWindows ?? 0) + 1, 1, Math.Max(1, WarmupWindowCount)),
+        RopeBenchmarkRunPhase.Measuring => Math.Clamp(_reports.Count + 1, 1, Math.Max(1, ReportsPerCase)),
+        _ => 0
+    };
+
+    /// <summary> Windows in the current stage, or zero while rebuilding or finishing.</summary>
+    public int ProgressWindowCount => Phase switch
+    {
+        RopeBenchmarkRunPhase.WarmingUp => WarmupWindowCount,
+        RopeBenchmarkRunPhase.Measuring => Math.Max(1, ReportsPerCase),
+        _ => 0
+    };
+
+    private int WarmupWindowCount => Math.Max(0, _hud?.WarmupWindows ?? 0);
+
+    private double CurrentWindowFraction
+    {
+        get
+        {
+            if (_hud == null)
+            {
+                return 0.0;
+            }
+
+            var frames = _hud.SampledWindowFrames;
+            var sampleFrames = Math.Max(1, _hud.SampleFrames);
+
+            // The report event fires before the sampler closes the completed window, so a full window is not added twice.
+            return frames >= sampleFrames ? 0.0 : Math.Clamp(frames / (double)sampleFrames, 0.0, 1.0);
+        }
+    }
+
     /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
     public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts, RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount)
                              && RopeBenchmarkCounts.IsUsable(ParticleCounts, RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles);
