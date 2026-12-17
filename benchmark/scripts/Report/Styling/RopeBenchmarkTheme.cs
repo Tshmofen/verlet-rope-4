@@ -150,13 +150,17 @@ public static class RopeBenchmarkTheme
 
     /// <summary>
     /// Sizes the report text and places the pair of windows. The label is measured against the box less the footer row the
-    /// copy button draws in, so the footer cannot push the text past the height the two windows share.
+    /// copy button draws in and, for a captioned table, its caption, so neither pushes the text past the shared height.
     /// </summary>
-    public static (int FontSize, int Margin, int Padding, float Left) FitReport(RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize)
+    public static (int FontSize, int Margin, int Padding, float Left) FitReport(
+        RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize, bool hasCaption = false
+    )
     {
         var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
-        var footerHeight = ControlHeight(scaledFontSize, padding) + RowGap(padding);
-        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding) - footerHeight);
+        var gap = RowGap(padding);
+        var footerHeight = ControlHeight(scaledFontSize, padding) + gap;
+        var captionHeight = hasCaption ? ConsoleFont.GetHeight(scaledFontSize) + gap : 0.0f;
+        var innerHeight = Mathf.Max(0.0f, WindowHeight(viewportSize, margin) - (2 * padding) - footerHeight - captionHeight);
 
         label.AddThemeFontSizeOverride("normal_font_size", scaledFontSize);
         label.CustomMinimumSize = new Vector2(TextWidth(ReportColumns, scaledFontSize), innerHeight);

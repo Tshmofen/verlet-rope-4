@@ -1,6 +1,7 @@
 ﻿using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Sampling;
 using VerletRope4.Benchmark.Panel;
@@ -22,6 +23,7 @@ public partial class RopeBenchmarkSweep : Node
 
     private readonly RopeBenchmarkJsonFile _json = new();
     private readonly List<RopeBenchmarkReport> _reports = [];
+    private readonly List<RopeBenchmarkCaseSummary> _cases = [];
 
     private FileAccess _csv;
     private FileAccess _csvConfig;
@@ -54,6 +56,9 @@ public partial class RopeBenchmarkSweep : Node
 
     /// <summary> Raised once for every completed case, which is what the ABBA runner collects its runs from. </summary>
     public event Action<RopeBenchmarkCaseSummary> CaseMeasured;
+
+    /// <summary> Raised when a sweep stops, with the cases it completed and whether it finished its grid. </summary>
+    public event Action<RopeBenchmarkSweepResult> Finished;
 
     public bool IsRunning { get; private set; }
     public int TotalCases => (RopeCounts?.Length ?? 0) * (ParticleCounts?.Length ?? 0);
@@ -148,6 +153,7 @@ public partial class RopeBenchmarkSweep : Node
         }
 
         ReportsPerCase = Mathf.Clamp(ReportsPerCase, 1, MaxReportsPerCase);
+        _cases.Clear();
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
 
@@ -337,6 +343,7 @@ public partial class RopeBenchmarkSweep : Node
         var run = RopeBenchmarkRunInfo.Capture(_hud);
 
         GD.Print(RopeBenchmarkCsv.CompactRow(summary));
+        _cases.Add(summary);
         CaseMeasured?.Invoke(summary);
 
         if (_hud.Output != RopeBenchmarkOutput.Sweep)
@@ -372,6 +379,18 @@ public partial class RopeBenchmarkSweep : Node
 
     private void Stop(bool isCompleted, bool notify = true, bool announce = true)
     {
+        var result = notify
+            ? new RopeBenchmarkSweepResult
+            {
+                Cases = _cases.ToArray(),
+                TotalCases = TotalCases,
+                IsComplete = isCompleted,
+                ReportsPerCase = ReportsPerCase,
+                RopeCounts = RopeCounts?.ToArray() ?? [],
+                ParticleCounts = ParticleCounts?.ToArray() ?? []
+            }
+            : null;
+
         if (_hud != null && GodotObject.IsInstanceValid(_hud))
         {
             _hud.IsSweeping = false;
@@ -396,6 +415,7 @@ public partial class RopeBenchmarkSweep : Node
 
         if (notify)
         {
+            Finished?.Invoke(result);
             Changed?.Invoke();
         }
 

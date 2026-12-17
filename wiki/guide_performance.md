@@ -125,6 +125,8 @@ The `Sweep` node measures every combination of two lists of counts, `RopeCounts`
 
 While a sweep runs, the status row above the buttons reports the progress: it reads `Sweep 3/6 | 16x10 | window 2/3`, and the `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. The `Sweep` button reads `Cancel` while it runs; cancelling stops before the current case completes, puts back the field, the printing and the quit-after setting the sweep opened with, and leaves the cases already printed and written. `Apply`, `Rebuild`, `Default`, `Set base` and `Compare` are off until it ends, because the sweep owns the field for as long as it measures, and a completed sweep puts back those same settings. The console closes a completed run with `sweep done` and a cancelled one with `sweep cancelled`; with `Output` `Sweep`, the case CSV holds its trimmed header and one row a case, its sidecar holds the header and one configuration row, and the JSON array holds one object a case. The array is closed again after every case, so a reader that opens it between cases finds valid JSON, while the case CSV, its configuration sidecar and the JSON array are released when the sweep ends. A sweep in `Off`/`Run` warns that it writes no files and measures anyway, and one whose CSV, configuration sidecar or JSON paths collide warns and opens none of them, since no single file holds both a CSV and an array at once. The collision check covers every write candidate, including a `res://` path and its `user://` fallback, and treats case-only differences as equal on Windows.
 
+In a windowed run, a sweep that completes opens the results table described under [Results](#results). A cancelled sweep instead opens a partial table labelled `Sweep cancelled after N of M cases`, with the cases it finished before the cancellation.
+
 `Sweep` stays off while either list is empty, and an entry that is not a count in the rig's range (1..200 ropes, 3..100 particles), or an empty field, keeps the list that is already there instead of measuring nothing.
 
 The block below is the console of a small run, `RopeCounts` `2`, `ParticleCounts` `4` and `ReportsPerCase` `1`, so its one line is what a single window folded:
@@ -147,12 +149,20 @@ Each round measures baseline, candidate, candidate and baseline, and each of tho
 
 The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.json` by default, as `schema` `1`: it records the `run` (with `output` `Compare`), the `comparison` settings, both rig `configurations`, every arm run with the medians of its cases, and the per-case verdicts. The arm sweeps write no case files of their own. The HUD's window JSON is suspended while the comparison runs, then resumes through the same open array; windows written before and after the comparison remain in the file. The console labels each arm and, when the comparison completes, ends with one row per case and metric; a cancelled one ends with `ab cancelled`. The runner puts back the candidate rig, the HUD and sweep paths, and the quit-after setting when it ends, leaving the HUD's output mode as it found it; a completed comparison clears the baseline, and an aborted or cancelled one keeps it. Removing the runner or the sweep from the scene tree during a run performs the same cleanup as cancelling it.
 
+### Results
+
+A completed sweep or comparison opens its results table automatically in a windowed run, in the place the live report occupied. The table replaces the live report only while it is open; `Close` returns to the live report. `F2` continues to show or hide the live report, and a hiding made while the results are open is kept when the report returns.
+
+The settings panel keeps a summary of the latest result, such as `Sweep complete | 6 cases` or `Compare complete | 18 verdicts`, beside the `Results` button. Closing the table keeps that summary and the button, so the retained result can be opened again. Starting another run does not clear it; the next completed sweep or comparison replaces it. Only the latest result is kept in memory, and nothing is reloaded when the scene starts again. A cancelled comparison writes no result and leaves the previous table unchanged.
+
+The sweep table has one row per completed case, with its case number, ropes, particles, reports, median step and step `p95` in microseconds, median field and tick `p95` in milliseconds, and steps. Its heading records the count grid and reports per case. The comparison table has Step (us), Field (ms) and Tick (ms) rows for every case, showing the baseline, candidate, change and verdict; its heading records the number of rounds, pairs and the threshold. `faster` and `slower` verdicts are highlighted, the other verdicts stay muted, and an unavailable change reads `n/a`. Both tables scroll when they exceed the window and have a `Copy` button that copies their plain text.
+
 ### Controls
 
 | Control   | What it does                                                                                                         |
 | --------- | -------------------------------------------------------------------------------------------------------------------- |
 | `F1`      | Shows or hides the settings panel.                                                                                   |
-| `F2`      | Shows or hides the report. The window keeps measuring while it is hidden.                                            |
+| `F2`      | Shows or hides the live report. The window keeps measuring while it is hidden; the results table occupies its place while open. |
 | `Performance guide` | Opens this page in the default browser.                                                                     |
 | `Apply`   | Writes the staged rows as one batch and starts the warm-up over.                                                     |
 | `Rebuild` | Rebuilds the field from the values the nodes already carry.                                                          |
@@ -160,8 +170,10 @@ The comparison is written to `AB path`, `res://.temp/verlet-rope-benchmark-ab.js
 | `Sweep`   | Runs the rope/particle sweep described above. While it runs the button reads `Cancel` and stops the sweep; it is off while a list is empty, while rows are staged, or while a comparison is running. |
 | `Set base` | Captures the current rig configuration as the baseline of the next comparison, and is off while rows are staged or a sweep or comparison runs. |
 | `Compare` | Runs the ABBA comparison described above. While it runs the button reads `Cancel` and abandons the comparison; it is off until a baseline exists, while rows are staged, or while a sweep is running. |
+| `Results` | Opens the last completed sweep or comparison result in the report's place, and is off until a sweep or comparison produces one. |
 | `Quit`    | Ends the run.                                                                                                        |
-| `Copy`    | Copies the last report to the clipboard - the report can also be printed to the console with `Printing` on, so a run can be logged instead. |
+| `Copy`    | Copies the last live report, or the open results table, to the clipboard - the live report can also be printed to the console with `Printing` on, so a run can be logged instead. |
+| `Close`   | Closes the results table and returns to the live report.                                                             |
 
 A row is only staged when it changes and nothing is written until `Apply` since a rebuild is `Ropes × Preprocess` rope steps and not a free update. While rows are staged, `Sweep`, `Set base` and `Compare` are off and the status starts with `Apply first | `; pressing `Apply` or `Default` clears that state.
 

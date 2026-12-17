@@ -80,9 +80,10 @@ public class BenchmarkSweepTest
 
             checks.Check(!sweep.IsRunning, $"the sweep finishes its one case, it was still running after {frames} physics frames");
 
+            await CheckSweepResults(checks, hud, settings);
             CheckCaseObject(checks, jsonPath);
             CheckCsv(checks, csvPath, configPath);
-            await CheckComparisonAsync(checks, rig, hud, sweep, runner, csvPath, comparisonPath, windowPath);
+            await CheckComparisonAsync(checks, rig, hud, sweep, runner, settings, csvPath, comparisonPath, windowPath);
             await CheckCancellationAsync(checks, rig, hud, sweep, runner, settings, csvPath, windowPath);
             await CheckStagedActionsAsync(checks, rig, sweep, runner, settings);
             await CheckNodeExitAsync(checks, root, rig, hud, sweep, runner, settings);
@@ -97,12 +98,78 @@ public class BenchmarkSweepTest
         }
     }
 
+    private static async Task CheckSweepResults(SceneChecks checks, RopeBenchmarkHud hud, RopeBenchmarkSettings settings)
+    {
+        await settings.ToSignal(settings.GetTree(), SceneTree.SignalName.ProcessFrame);
+        var results = settings.GetNode<Control>("Results");
+        var report = hud.GetNode<Control>("Report");
+        var caption = settings.GetNode<Label>("Results/Window/Header/Caption");
+        var text = settings.GetNode<RichTextLabel>("Results/Window/Text");
+        var summary = settings.GetNode<Label>("Panel/Window/Footer/Result/Summary");
+        var resultsButton = settings.GetNode<Button>("Panel/Window/Footer/Result/Results");
+        var close = settings.GetNode<Button>("Results/Window/Actions/Close");
+
+        checks.Check(results.Visible, "the completed sweep opens the results window");
+        checks.Check(caption.Text == "Sweep results", "the sweep result identifies its table");
+        checks.Check(text.Text.Contains("Sweep complete | 1 case"), "the sweep table reports the completed case");
+        checks.Check(text.Text.Contains("Step med") && text.Text.Contains("Field med"), "the sweep table carries its metric headings");
+        checks.Check(summary.Text == "Sweep complete | 1 case", "the settings panel keeps the completed sweep's summary");
+        checks.Check(!resultsButton.Disabled, "Results becomes available after the sweep completes");
+        checks.Check(!report.Visible, "the results take the live report's window slot");
+        checks.Check(
+            results.Position.IsEqualApprox(report.Position),
+            $"the results are placed where the live report sits: results {results.Position}, report {report.Position}"
+        );
+        checks.Check(
+            results.Size.IsEqualApprox(report.Size),
+            $"the results occupy the same window size as the live report: results {results.Size}, report {report.Size}"
+        );
+
+        close.EmitSignal(BaseButton.SignalName.Pressed);
+
+        checks.Check(!results.Visible && report.Visible, "closing the results returns to the live report");
+
+        hud._Input(new InputEventKey { Keycode = Key.F2, Pressed = true });
+        checks.Check(!report.Visible, "F2 still hides the live report while no results are open");
+
+        resultsButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+        checks.Check(results.Visible && !report.Visible, "Results reopens the retained sweep table");
+
+        close.EmitSignal(BaseButton.SignalName.Pressed);
+
+        checks.Check(!results.Visible && !report.Visible, "closing the results keeps the report hidden when F2 hid it");
+
+        hud._Input(new InputEventKey { Keycode = Key.F2, Pressed = true });
+        checks.Check(report.Visible, "F2 shows the live report again after the results close");
+    }
+
+    private static void CheckComparisonResults(SceneChecks checks, RopeBenchmarkHud hud, RopeBenchmarkSettings settings)
+    {
+        var results = settings.GetNode<Control>("Results");
+        var report = hud.GetNode<Control>("Report");
+        var caption = settings.GetNode<Label>("Results/Window/Header/Caption");
+        var text = settings.GetNode<RichTextLabel>("Results/Window/Text");
+        var summary = settings.GetNode<Label>("Panel/Window/Footer/Result/Summary");
+        var close = settings.GetNode<Button>("Results/Window/Actions/Close");
+
+        checks.Check(results.Visible && !report.Visible, "the completed comparison opens its results in the report slot");
+        checks.Check(caption.Text == "Compare results", "the comparison result identifies its table");
+        checks.Check(text.Text.Contains("Compare complete | 3 verdicts"), "the comparison table reports every metric's verdict");
+        checks.Check(text.Text.Contains("Step (us)") && text.Text.Contains("Verdict"), "the comparison table carries its columns");
+        checks.Check(summary.Text == "Compare complete | 3 verdicts", "the settings panel keeps the completed comparison's summary");
+
+        close.EmitSignal(BaseButton.SignalName.Pressed);
+        checks.Check(!results.Visible && report.Visible, "closing the comparison results returns to the live report");
+    }
+
     private static async Task CheckComparisonAsync(
         SceneChecks checks,
         RopeBenchmarkRig rig,
         RopeBenchmarkHud hud,
         RopeBenchmarkSweep sweep,
         RopeBenchmarkRunner runner,
+        RopeBenchmarkSettings settings,
         string csvPath,
         string comparisonPath,
         string windowPath)
@@ -159,6 +226,7 @@ public class BenchmarkSweepTest
         checks.Check(!hud.IsComparing, "the comparison releases the HUD window reports when it ends");
         checks.Check(WindowCount(windowPath) == windowsBefore, "the comparison keeps its window reports out of the HUD JSON file");
         CheckComparison(checks, comparisonPath);
+        CheckComparisonResults(checks, hud, settings);
 
         waitFrames = 0;
         while (WindowCount(windowPath) <= windowsBefore && waitFrames < WindowWaitFrames)
@@ -218,6 +286,14 @@ public class BenchmarkSweepTest
             checks.Check(hud.IsPrinting, "the cancelled sweep restores the HUD printing");
             checks.Check(hud.QuitAfterReports == 1000, "the cancelled sweep restores the HUD quit-after setting");
             checks.Check(rig.RopeCount == savedRopes && rig.SimulationParticles == savedParticles, "the cancelled sweep restores the field's rope and particle counts");
+            var results = settings.GetNode<Control>("Results");
+            var caption = settings.GetNode<Label>("Results/Window/Header/Caption");
+            var text = settings.GetNode<RichTextLabel>("Results/Window/Text");
+            var summary = settings.GetNode<Label>("Panel/Window/Footer/Result/Summary");
+            checks.Check(results.Visible && caption.Text == "Sweep results", "the cancelled sweep opens its partial results");
+            checks.Check(text.Text.Contains("Sweep cancelled after"), "the results table marks the sweep as cancelled");
+            var partialText = text.Text;
+            var partialSummary = summary.Text;
 
             await WaitForRebuildAsync(rig);
             hud.Output = RopeBenchmarkOutput.Run;
@@ -261,6 +337,8 @@ public class BenchmarkSweepTest
             checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the cancelled comparison restores the sweep CSV path");
             checks.Check(compareButton.Text == "Compare" && !compareButton.Disabled, "Compare returns with the retained baseline");
             checks.Check(sweepButton.Text == "Sweep" && !sweepButton.Disabled, "Sweep returns after the comparison is cancelled");
+            checks.Check(results.Visible && caption.Text == "Sweep results" && text.Text == partialText && summary.Text == partialSummary,
+                "the cancelled comparison keeps the cancelled sweep's partial results on screen");
         }
         finally
         {

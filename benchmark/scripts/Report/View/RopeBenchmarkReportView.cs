@@ -20,6 +20,8 @@ internal sealed class RopeBenchmarkReportView
     private int _fontSize = RopeBenchmarkTheme.DefaultFontSize;
     private int _referenceWidth = 1536;
     private double _copiedSeconds;
+    private bool _isShown = true;
+    private bool _isSuppressed;
 
     public RopeBenchmarkReportView(Node owner)
     {
@@ -52,7 +54,14 @@ internal sealed class RopeBenchmarkReportView
 
     public void Toggle()
     {
-        _panel.Toggle();
+        _isShown = !_isShown;
+        ApplyVisibility();
+    }
+
+    public void SetSuppressed(bool suppressed)
+    {
+        _isSuppressed = suppressed;
+        ApplyVisibility();
     }
 
     public void Show(List<(string Plain, string Rich)> lines)
@@ -117,5 +126,10 @@ internal sealed class RopeBenchmarkReportView
         DisplayServer.ClipboardSet(LastReport);
         _copyButton.Text = CopiedText;
         _copiedSeconds = CopiedFeedbackSeconds;
+    }
+
+    private void ApplyVisibility()
+    {
+        _panel.Panel.Visible = _isShown && !_isSuppressed;
     }
 }

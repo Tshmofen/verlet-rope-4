@@ -1,5 +1,7 @@
 ﻿using Godot;
 using System;
+using VerletRope4.Benchmark.Measurement.Cases;
+using VerletRope4.Benchmark.Measurement.Comparisons;
 using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.View;
@@ -22,7 +24,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private Button _sweepButton;
     private Button _baselineButton;
     private Button _compareButton;
+    private Button _resultsButton;
     private Label _sweepStatus;
+    private Label _resultStatus;
     private SpinBox _particlesField;
     private SpinBox _ropesField;
     private Viewport _viewport;
@@ -30,6 +34,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private RopeBenchmarkHud _hud;
     private RopeBenchmarkSweep _sweep;
     private RopeBenchmarkRunner _runner;
+    private RopeBenchmarkResultsView _resultsView;
     private bool _isStaged;
     private bool _wasSweeping;
 
@@ -55,6 +60,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _rows = new RopeBenchmarkRows(_grid, Stage);
         BuildRows();
         CreateActions();
+        _resultsView = new RopeBenchmarkResultsView(this, SuppressReport);
 
         _viewport = GetViewport();
 
@@ -68,7 +74,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         _sweep?.Changed += UpdateSweep;
         _runner?.Changed += UpdateRunner;
+        _sweep?.Finished += ShowSweepResult;
+        _runner?.Completed += ShowComparisonResult;
         UpdateSweep();
+    }
+
+    public override void _Process(double delta)
+    {
+        _resultsView?.UpdateCopyFeedback(delta);
     }
 
     public override void _Input(InputEvent @event)
@@ -86,6 +99,10 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         _sweep?.Changed -= UpdateSweep;
         _runner?.Changed -= UpdateRunner;
+        _sweep?.Finished -= ShowSweepResult;
+        _runner?.Completed -= ShowComparisonResult;
+        _resultsView?.Release();
+        _hud?.SuppressReport(false);
         if (_panel == null)
         {
             return;
@@ -302,6 +319,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         var footer = new VBoxContainer { Name = "Footer" };
         var actions = new HBoxContainer { Name = "Actions" };
         var compareActions = new HBoxContainer { Name = "Compare" };
+        var result = new HBoxContainer { Name = "Result" };
         var keys = new HBoxContainer { Name = "Keys" };
 
         _applyButton = new Button
@@ -324,6 +342,12 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _baselineButton.TooltipText = "Save the applied rig as the baseline for Compare; measurement settings are shared.";
         _compareButton = CreateAction("Compare", ToggleComparison);
         _compareButton.TooltipText = "Compare the applied rig with the saved baseline; set a baseline first.";
+        _resultsButton = CreateAction("Results", ShowResults, false);
+        _resultsButton.Disabled = true;
+        _resultsButton.TooltipText = "Show the latest sweep or comparison results in the report slot.";
+        _resultStatus = RopeBenchmarkTheme.CreateHint("No results yet");
+        _resultStatus.Name = "Summary";
+        _resultStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _sweepStatus = RopeBenchmarkTheme.CreateHint(string.Empty);
         _sweepStatus.Name = "Status";
         _sweepStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -333,6 +357,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         actions.AddChild(_sweepButton);
         compareActions.AddChild(_baselineButton);
         compareActions.AddChild(_compareButton);
+        result.AddChild(_resultStatus);
+        result.AddChild(_resultsButton);
 
         keys.AddChild(RopeBenchmarkTheme.CreateHint("F1 settings | F2 report"));
         var quitButton = CreateAction("Quit", () => GetTree().Quit(), false);
@@ -341,6 +367,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
 
         footer.AddChild(new HSeparator());
         footer.AddChild(_sweepStatus);
+        footer.AddChild(result);
         footer.AddChild(_applyButton);
         footer.AddChild(actions);
         footer.AddChild(compareActions);
@@ -488,6 +515,46 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _runner.StartComparison();
     }
 
+    private void ShowResults()
+    {
+        _resultsView.Open();
+    }
+
+    private void ShowSweepResult(RopeBenchmarkSweepResult result)
+    {
+        if (_runner is { IsRunning: true })
+        {
+            return;
+        }
+
+        _resultsView.ShowSweep(result);
+        _resultsButton.Disabled = false;
+        SetResultSummary(
+            result.IsComplete
+                ? $"Sweep complete | {(result.Cases.Count == 1 ? "1 case" : $"{result.Cases.Count} cases")}"
+                : $"Sweep cancelled | {result.Cases.Count} of {result.TotalCases} cases",
+            result.IsComplete ? RopeBenchmarkTheme.CountColor : RopeBenchmarkTheme.ShareColor
+        );
+    }
+
+    private void ShowComparisonResult(RopeBenchmarkComparison comparison)
+    {
+        _resultsView.ShowComparison(comparison);
+        _resultsButton.Disabled = false;
+        SetResultSummary($"Compare complete | {comparison.Cases.Count * 3} verdicts", RopeBenchmarkTheme.CountColor);
+    }
+
+    private void SetResultSummary(string text, string color)
+    {
+        _resultStatus.Text = text;
+        _resultStatus.AddThemeColorOverride("font_color", new Color(color));
+    }
+
+    private void SuppressReport(bool suppressed)
+    {
+        _hud?.SuppressReport(suppressed);
+    }
+
     private string DescribeSweep()
     {
         if (_sweep == null)
@@ -567,10 +634,13 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void FitPanel()
     {
         var viewportSize = _viewport.GetVisibleRect().Size;
+        var hudFontSize = _hud?.FontSize ?? RopeBenchmarkTheme.DefaultFontSize;
+        var referenceWidth = _hud?.ReferenceWidth ?? (int)viewportSize.X;
         var (fontSize, margin, padding, left, settingsWidth) = RopeBenchmarkTheme.FitSettings(
-            _hud?.FontSize ?? RopeBenchmarkTheme.DefaultFontSize, _hud?.ReferenceWidth ?? (int)viewportSize.X, viewportSize
+            hudFontSize, referenceWidth, viewportSize
         );
 
+        _resultsView?.Fit(hudFontSize, referenceWidth);
         _panel.Theme.DefaultFontSize = fontSize;
         _panel.Style.SetContentMarginAll(padding);
         _panel.Panel.CustomMinimumSize = new Vector2(settingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, margin));

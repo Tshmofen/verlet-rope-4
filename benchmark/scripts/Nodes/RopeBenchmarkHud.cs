@@ -393,5 +393,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _reportView.RefreshLayout();
     }
 
+    /// <summary> Hides the live report while another view owns its window slot, keeping the F2 visibility state for when it returns.</summary>
+    internal void SuppressReport(bool suppressed)
+    {
+        _reportView?.SetSuppressed(suppressed);
+    }
+
     #endregion
 }

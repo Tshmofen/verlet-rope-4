@@ -448,6 +448,28 @@ public class BenchmarkOutputTest
     }
 
     [TestCase]
+    public async Task SettingsKeepsItsResultSlotClosedUntilARunCompletes()
+    {
+        var root = new Node { Name = "Benchmark" };
+        root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
+        root.AddChild(new RopeBenchmarkHud { Name = "Hud" });
+        root.AddChild(new RopeBenchmarkSweep { Name = "Sweep" });
+        root.AddChild(new RopeBenchmarkRunner { Name = "Runner" });
+        root.AddChild(new RopeBenchmarkSettings { Name = "Settings" });
+
+        ISceneRunner.Load(root);
+        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        var results = root.GetNode<Control>("Settings/Results");
+        var resultsButton = root.GetNode<Button>("Settings/Panel/Window/Footer/Result/Results");
+        var summary = root.GetNode<Label>("Settings/Panel/Window/Footer/Result/Summary");
+
+        AssertThat(results.Visible).IsFalse();
+        AssertThat(resultsButton.Disabled).IsTrue();
+        AssertThat(summary.Text).IsEqual("No results yet");
+    }
+
+    [TestCase]
     public async Task SettingsTooltipsExplainEveryControl()
     {
         var root = new Node { Name = "Benchmark" };
@@ -496,8 +518,11 @@ public class BenchmarkOutputTest
             "Settings/Panel/Window/Footer/Actions/Sweep",
             "Settings/Panel/Window/Footer/Compare/Set base",
             "Settings/Panel/Window/Footer/Compare/Compare",
+            "Settings/Panel/Window/Footer/Result/Results",
             "Settings/Panel/Window/Footer/Keys/Quit",
-            "Hud/Report/Window/Copy"
+            "Hud/Report/Window/Copy",
+            "Settings/Results/Window/Actions/Copy",
+            "Settings/Results/Window/Actions/Close"
         };
 
         foreach (var button in buttons)

@@ -49,6 +49,9 @@ public partial class RopeBenchmarkRunner : Node
     /// <summary> Raised when the baseline, the running state or the current arm changes. </summary>
     public event Action Changed;
 
+    /// <summary> Raised after a completed comparison has written its result and restored the benchmark state. </summary>
+    public event Action<RopeBenchmarkComparison> Completed;
+
     public bool IsRunning { get; private set; }
     public bool HasBaseline => _hasBaseline;
     public int RoundNumber { get; private set; }
@@ -273,6 +276,7 @@ public partial class RopeBenchmarkRunner : Node
 
         PrintComparison(comparison);
         End(true);
+        Completed?.Invoke(comparison);
     }
 
     private void Abort(string reason)

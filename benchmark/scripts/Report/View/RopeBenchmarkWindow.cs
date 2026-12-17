@@ -17,7 +17,9 @@ public sealed class RopeBenchmarkWindow
         {
             var header = new HBoxContainer { Name = "Header" };
             var title = RopeBenchmarkTheme.CreateCaption(caption);
+            title.Name = "Caption";
             title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            Caption = title;
             header.AddChild(title);
 
             if (captionAccessory != null)
@@ -39,6 +41,8 @@ public sealed class RopeBenchmarkWindow
     public StyleBoxFlat Style { get; }
 
     public Theme Theme { get; }
+
+    public Label Caption { get; }
 
     public void Toggle()
     {
