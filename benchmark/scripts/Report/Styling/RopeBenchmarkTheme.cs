@@ -22,7 +22,8 @@ public static class RopeBenchmarkTheme
 
     // Column budgets
     private const int ReportColumns = 90;
-    private const int SettingsColumns = 38;
+    // One spare column keeps the budget above the minimum widths of the controls at small font sizes.
+    private const int SettingsColumns = 39;
     private const int SettingsLabelColumns = 12;
 
     // The scroll container draws the vertical scrollbar beside its child, so the settings budget carries that width as well;
@@ -30,7 +31,7 @@ public static class RopeBenchmarkTheme
     private const int ScrollBarWidth = 8;
 
     private const int PaddingPerMargin = 2;
-    private const int MinFontSize = 10;
+    public const int MinFontSize = 10;
     private const float MaxScale = 3.0f;
 
     private static readonly SystemFont ConsoleFont = new() { FontNames = ["Consolas", "DejaVu Sans Mono", "Menlo"] };
@@ -102,17 +103,64 @@ public static class RopeBenchmarkTheme
 
     #region Layout
 
-    public static int ScaleFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
+    /// <summary> The fitted metrics and positions the settings panel and the report share.</summary>
+    public readonly record struct WindowLayout(
+        int FontSize,
+        int Margin,
+        int Padding,
+        float SettingsWidth,
+        float ReportWidth,
+        float SettingsLeft,
+        float ReportLeft
+    );
+
+    /// <summary> Font size the display settings ask for at this viewport, before fitting the pair to the available width.</summary>
+    public static int RequestedFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
-        return Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportSize.X / Mathf.Max(1, referenceWidth), MaxScale)));
+        fontSize = Mathf.Max(1, fontSize);
+
+        return DesiredFontSize(fontSize, referenceWidth, viewportSize.X);
     }
 
-    public static (int FontSize, int Margin, int Padding) MeasureWindow(int fontSize, int referenceWidth, Vector2 viewportSize)
+    /// <summary>
+    /// Computes both windows from one text scale. A requested font is first scaled to the viewport and then reduced to the
+    /// largest size whose settings panel, gap, report and outer margins still fit, so the pair never has to overlap.
+    /// </summary>
+    public static WindowLayout MeasureLayout(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
-        var scaledFontSize = ScaleFontSize(fontSize, referenceWidth, viewportSize);
-        var margin = Mathf.RoundToInt(Margin * scaledFontSize / (float)Mathf.Max(1, fontSize));
+        fontSize = Mathf.Max(1, fontSize);
+        var desiredFontSize = DesiredFontSize(fontSize, referenceWidth, viewportSize.X);
+        var fittedFontSize = FittedFontSize(desiredFontSize, fontSize, viewportSize.X);
 
-        return (scaledFontSize, margin, margin / PaddingPerMargin);
+        return LayoutForFont(fittedFontSize, fontSize, viewportSize);
+    }
+
+    /// <summary>
+    /// Places the pair for a chosen effective font. A settings minimum wider than the text budget is reserved instead, and
+    /// the caller uses that to fit against the controls' measured minimum rather than an estimate.
+    /// </summary>
+    public static WindowLayout LayoutForFont(
+        int fittedFontSize, int requestedFontSize, Vector2 viewportSize, float settingsMinimumWidth = 0.0f
+    )
+    {
+        fittedFontSize = Mathf.Max(1, fittedFontSize);
+        var margin = MarginForFont(fittedFontSize, requestedFontSize);
+        var padding = margin / PaddingPerMargin;
+        var settingsWidth = Mathf.Max(SettingsWidth(fittedFontSize, padding), settingsMinimumWidth);
+        var reportWidth = ReportWidth(fittedFontSize, padding);
+        var (settingsLeft, reportLeft) = WindowLefts(settingsWidth, reportWidth, margin, viewportSize);
+
+        return new WindowLayout(fittedFontSize, margin, padding, settingsWidth, reportWidth, settingsLeft, reportLeft);
+    }
+
+    /// <summary> Narrowest viewport the pair fits at the smallest readable font, which a windowed benchmark enforces.</summary>
+    public static int MinimumViewportWidth()
+    {
+        var margin = MarginForFont(MinFontSize, MinFontSize);
+        var padding = margin / PaddingPerMargin;
+        var width = SettingsWidth(MinFontSize, padding) + margin + ReportWidth(MinFontSize, padding);
+
+        return Mathf.CeilToInt(width + (2 * margin));
     }
 
     public static float WindowHeight(Vector2 viewportSize, int margin)
@@ -154,14 +202,16 @@ public static class RopeBenchmarkTheme
     }
 
     /// <summary>
-    /// Sizes the report text and places the pair of windows. The label is measured against the box less the footer row the
-    /// copy button draws in and, for a captioned table, its caption, so neither pushes the text past the shared height.
+    /// Sizes the report text from a fitted layout. The label is measured against the box less the footer row the copy
+    /// button draws in and, for a captioned table, its caption, so neither pushes the text past the shared height.
     /// </summary>
-    public static (int FontSize, int Margin, int Padding, float Left) FitReport(
-        RichTextLabel label, StyleBoxFlat style, int fontSize, int referenceWidth, Vector2 viewportSize, bool hasCaption = false
+    public static void FitReport(
+        RichTextLabel label, StyleBoxFlat style, WindowLayout layout, Vector2 viewportSize, bool hasCaption = false
     )
     {
-        var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
+        var scaledFontSize = layout.FontSize;
+        var margin = layout.Margin;
+        var padding = layout.Padding;
         var gap = RowGap(padding);
         var footerHeight = ControlHeight(scaledFontSize, padding) + gap;
         var captionHeight = hasCaption ? ConsoleFont.GetHeight(scaledFontSize) + gap : 0.0f;
@@ -171,20 +221,31 @@ public static class RopeBenchmarkTheme
         label.CustomMinimumSize = new Vector2(TextWidth(ReportColumns, scaledFontSize), innerHeight);
         label.ScrollActive = label.GetContentHeight() > innerHeight;
         style.SetContentMarginAll(padding);
-
-        var (_, left) = WindowLefts(SettingsWidth(scaledFontSize, padding), ReportWidth(scaledFontSize, padding), margin, viewportSize);
-
-        return (scaledFontSize, margin, padding, left);
     }
 
-    /// <summary> Sizes the settings panel against the report it sits beside, and returns where the pair starts. </summary>
-    public static (int FontSize, int Margin, int Padding, float Left, float Width) FitSettings(int fontSize, int referenceWidth, Vector2 viewportSize)
+    private static int DesiredFontSize(int fontSize, int referenceWidth, float viewportWidth)
     {
-        var (scaledFontSize, margin, padding) = MeasureWindow(fontSize, referenceWidth, viewportSize);
-        var settingsWidth = SettingsWidth(scaledFontSize, padding);
-        var (left, _) = WindowLefts(settingsWidth, ReportWidth(scaledFontSize, padding), margin, viewportSize);
+        return Mathf.Max(MinFontSize, Mathf.RoundToInt(fontSize * Mathf.Min(viewportWidth / Mathf.Max(1, referenceWidth), MaxScale)));
+    }
 
-        return (scaledFontSize, margin, padding, left, settingsWidth);
+    private static int FittedFontSize(int desiredFontSize, int requestedFontSize, float viewportWidth)
+    {
+        for (var fontSize = desiredFontSize; fontSize > 1; fontSize--)
+        {
+            var layout = LayoutForFont(fontSize, requestedFontSize, new Vector2(viewportWidth, 0.0f));
+
+            if (layout.ReportLeft + layout.ReportWidth <= viewportWidth)
+            {
+                return fontSize;
+            }
+        }
+
+        return 1;
+    }
+
+    private static int MarginForFont(int fontSize, int requestedFontSize)
+    {
+        return Mathf.RoundToInt(Margin * fontSize / (float)Mathf.Max(1, requestedFontSize));
     }
 
     private static float TextWidth(int columns, int fontSize)

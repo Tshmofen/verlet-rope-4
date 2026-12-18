@@ -314,8 +314,10 @@ The settings panel is built from the exposed properties of the five benchmark no
 
 | Row         | How it works                                                                   | Where it shows                           |
 | ----------- | ------------------------------------------------------------------------------ | ---------------------------------------- |
-| `Font size` | Font size at `Ref width`, which both windows scale from.                       | Both windows - applying it re-fits them. |
-| `Ref width` | Window width that font size is meant for, so a wider screen draws larger text. | Both windows, the same way.              |
+| `Font size` | Base font size at `Ref width`, from `10` to `20` and opening at `20`; both windows scale it with the viewport width. | Both windows - applying refits them. |
+| `Ref width` | Smallest viewport width that font size is meant for, from `1536` to `3840` and opening at `1536`, so a wider screen draws larger text. | Both windows, the same way. |
+
+The defaults are the densest settings: both rows can only make the text smaller at a given viewport width, while a wider viewport still scales the default text up. A windowed benchmark keeps its window at least wide enough for the smallest readable text, and the pair is always fitted to the largest text that leaves both windows and their outer margins inside the viewport.
 
 ---
 

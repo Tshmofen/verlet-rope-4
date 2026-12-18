@@ -40,10 +40,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private RopeBenchmarkSweep _sweep;
     private RopeBenchmarkRunner _runner;
     private RopeBenchmarkResultsView _resultsView;
+    private Window _window;
+    private Vector2I _savedWindowMinSize;
     private readonly Stopwatch _runWatch = new();
     private bool _isStaged;
     private bool _wasSweeping;
     private bool _wasBusy;
+    private bool _hasSavedWindowMinSize;
+    private bool _isFitPending;
     private int _shownPercent = -1;
     private int _shownElapsedSeconds = -1;
     private ProgressState _shownProgressState;
@@ -78,9 +82,19 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         {
             _panel.Panel.Visible = false;
         }
+        else
+        {
+            _window = GetWindow();
+            _savedWindowMinSize = _window.MinSize;
+            _hasSavedWindowMinSize = true;
+        }
 
         _viewport.SizeChanged += FitPanel;
         FitPanel();
+        if (_hasSavedWindowMinSize)
+        {
+            GrantWindowMinimumWidth();
+        }
 
         _sweep?.Changed += UpdateSweep;
         _runner?.Changed += UpdateRunner;
@@ -112,8 +126,14 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _runner?.Changed -= UpdateRunner;
         _sweep?.Finished -= ShowSweepResult;
         _runner?.Completed -= ShowComparisonResult;
-        _resultsView?.Release();
         _hud?.SuppressReport(false);
+        _hud?.ReleaseLayout();
+        if (_hasSavedWindowMinSize)
+        {
+            _window.MinSize = _savedWindowMinSize;
+            _hasSavedWindowMinSize = false;
+        }
+
         if (_panel == null)
         {
             return;
@@ -417,6 +437,7 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _hud?.RestartMeasurement();
         _hud?.RefreshLayout();
         FitPanel();
+        QueueSettledFit();
         UpdateSweep();
     }
 
@@ -815,21 +836,96 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private void FitPanel()
     {
         var viewportSize = _viewport.GetVisibleRect().Size;
-        var hudFontSize = _hud?.FontSize ?? RopeBenchmarkTheme.DefaultFontSize;
-        var referenceWidth = _hud?.ReferenceWidth ?? (int)viewportSize.X;
-        var (fontSize, margin, padding, left, settingsWidth) = RopeBenchmarkTheme.FitSettings(
-            hudFontSize, referenceWidth, viewportSize
-        );
+        var requestedFontSize = Mathf.Max(1, _hud?.FontSize ?? RopeBenchmarkTheme.DefaultFontSize);
+        var referenceWidth = Mathf.Max(1, _hud?.ReferenceWidth ?? (int)viewportSize.X);
+        var layout = FitSettingsLayout(requestedFontSize, referenceWidth, viewportSize);
 
-        _resultsView?.Fit(hudFontSize, referenceWidth);
-        _panel.Theme.DefaultFontSize = fontSize;
-        _panel.Style.SetContentMarginAll(padding);
-        _progressBar.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(fontSize, padding));
-        _panel.Panel.CustomMinimumSize = new Vector2(settingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, margin));
-        _panel.Place(left, margin);
-        _grid.AddThemeConstantOverride("h_separation", padding);
-        _grid.AddThemeConstantOverride("v_separation", RopeBenchmarkTheme.RowGap(padding));
-        _rows.Fit(fontSize, padding);
+        ApplySettingsTypography(layout);
+        _panel.Panel.CustomMinimumSize = new Vector2(layout.SettingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, layout.Margin));
+        _panel.Place(layout.SettingsLeft, layout.Margin);
+        _hud?.ApplyLayout(layout);
+        _resultsView?.Fit(layout);
+    }
+
+    /// <summary>
+    /// The controls' own minimum width can exceed the text budget, especially under fallback fonts, so after each candidate
+    /// is applied that measured width is reserved and the font is reduced until both windows and their gaps fit.
+    /// </summary>
+    private RopeBenchmarkTheme.WindowLayout FitSettingsLayout(int requestedFontSize, int referenceWidth, Vector2 viewportSize)
+    {
+        var candidate = RopeBenchmarkTheme.RequestedFontSize(requestedFontSize, referenceWidth, viewportSize);
+
+        while (true)
+        {
+            var spacing = RopeBenchmarkTheme.LayoutForFont(candidate, requestedFontSize, viewportSize);
+            ApplySettingsTypography(spacing);
+            _panel.Panel.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.WindowHeight(viewportSize, spacing.Margin));
+            RefreshMinimumSizes(_panel.Panel);
+            var layout = RopeBenchmarkTheme.LayoutForFont(
+                candidate, requestedFontSize, viewportSize, _panel.Panel.GetCombinedMinimumSize().X
+            );
+
+            if (candidate <= 1 || layout.ReportLeft + layout.ReportWidth <= viewportSize.X)
+            {
+                return layout;
+            }
+
+            candidate--;
+        }
+    }
+
+    private void ApplySettingsTypography(RopeBenchmarkTheme.WindowLayout layout)
+    {
+        _panel.Theme.DefaultFontSize = layout.FontSize;
+        _panel.Style.SetContentMarginAll(layout.Padding);
+        _progressBar.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(layout.FontSize, layout.Padding));
+        _grid.AddThemeConstantOverride("h_separation", layout.Padding);
+        _grid.AddThemeConstantOverride("v_separation", RopeBenchmarkTheme.RowGap(layout.Padding));
+        _rows.Fit(layout.FontSize, layout.Padding);
+    }
+
+    private void GrantWindowMinimumWidth()
+    {
+        _window.MinSize = new Vector2I(
+            Mathf.Max(_savedWindowMinSize.X, RopeBenchmarkTheme.MinimumViewportWidth()), _savedWindowMinSize.Y
+        );
+    }
+
+    /// <summary> Invalidates the controls' minimum-size caches bottom-up after their font and padding changed.</summary>
+    private static void RefreshMinimumSizes(Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            RefreshMinimumSizes(child);
+        }
+
+        if (node is Control control)
+        {
+            control.UpdateMinimumSize();
+        }
+    }
+
+    /// <summary> Refits once the controls have adopted the new theme, so a shrink can release the previous font's width.</summary>
+    private void QueueSettledFit()
+    {
+        if (_isFitPending)
+        {
+            return;
+        }
+
+        _isFitPending = true;
+        GetTree().CreateTimer(0.0).Timeout += SettledFit;
+    }
+
+    private void SettledFit()
+    {
+        _isFitPending = false;
+        if (!IsInsideTree())
+        {
+            return;
+        }
+
+        FitPanel();
     }
 
     #endregion

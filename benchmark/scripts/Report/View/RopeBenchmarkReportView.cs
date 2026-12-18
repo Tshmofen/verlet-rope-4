@@ -17,8 +17,7 @@ internal sealed class RopeBenchmarkReportView
     private readonly RopeBenchmarkWindow _panel;
     private readonly RichTextLabel _label;
     private readonly Button _copyButton;
-    private int _fontSize = RopeBenchmarkTheme.DefaultFontSize;
-    private int _referenceWidth = 1536;
+    private RopeBenchmarkTheme.WindowLayout _layout;
     private double _copiedSeconds;
     private bool _isShown = true;
     private bool _isSuppressed;
@@ -41,16 +40,10 @@ internal sealed class RopeBenchmarkReportView
         _panel.Box.AddChild(_label);
         _panel.Box.AddChild(_copyButton);
         owner.AddChild(_panel.Panel);
-        _viewport.SizeChanged += Fit;
     }
 
     /// <summary> Text of the last report, which is what the copy button hands to the clipboard.</summary>
     public string LastReport { get; private set; }
-
-    public void Close()
-    {
-        _viewport.SizeChanged -= Fit;
-    }
 
     public void Toggle()
     {
@@ -81,8 +74,13 @@ internal sealed class RopeBenchmarkReportView
 
     public void Fit(int fontSize, int referenceWidth)
     {
-        _fontSize = fontSize;
-        _referenceWidth = referenceWidth;
+        _layout = RopeBenchmarkTheme.MeasureLayout(fontSize, referenceWidth, _viewport.GetVisibleRect().Size);
+        Fit();
+    }
+
+    public void ApplyLayout(RopeBenchmarkTheme.WindowLayout layout)
+    {
+        _layout = layout;
         Fit();
     }
 
@@ -108,12 +106,12 @@ internal sealed class RopeBenchmarkReportView
     private void Fit()
     {
         var viewportSize = _viewport.GetVisibleRect().Size;
-        var (fontSize, margin, padding, left) = RopeBenchmarkTheme.FitReport(_label, _panel.Style, _fontSize, _referenceWidth, viewportSize);
+        RopeBenchmarkTheme.FitReport(_label, _panel.Style, _layout, viewportSize);
 
-        _panel.Theme.DefaultFontSize = fontSize;
-        _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(padding));
-        _copyButton.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(fontSize, padding));
-        _panel.Place(left, margin);
+        _panel.Theme.DefaultFontSize = _layout.FontSize;
+        _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(_layout.Padding));
+        _copyButton.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.ControlHeight(_layout.FontSize, _layout.Padding));
+        _panel.Place(_layout.ReportLeft, _layout.Margin);
     }
 
     private void CopyReport()

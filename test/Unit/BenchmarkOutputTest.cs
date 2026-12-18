@@ -15,6 +15,7 @@ using VerletRope4.Benchmark.Panel;
 using VerletRope4.Benchmark.Report.Csv;
 using VerletRope4.Benchmark.Report.Json;
 using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.Text;
 using VerletRope4.Data;
 using VerletRope4.Profiling;
@@ -540,6 +541,125 @@ public class BenchmarkOutputTest
 
             AssertThat(field.TooltipText.EndsWith(path, StringComparison.Ordinal)).IsTrue();
         }
+    }
+
+    [TestCase]
+    public void DisplayLayoutsFitAtEverySupportedWidth()
+    {
+        var settings = new[]
+        {
+            (FontSize: 10, ReferenceWidth: 1536),
+            (FontSize: 10, ReferenceWidth: 3840),
+            (FontSize: 20, ReferenceWidth: 1536),
+            (FontSize: 20, ReferenceWidth: 3840),
+            (FontSize: 20, ReferenceWidth: 1024),
+            (FontSize: 48, ReferenceWidth: 640)
+        };
+        var viewports = new[]
+        {
+            new Vector2(800.0f, 648.0f),
+            new Vector2(1152.0f, 648.0f),
+            new Vector2(1920.0f, 1080.0f),
+            new Vector2(2560.0f, 1440.0f)
+        };
+
+        foreach (var viewport in viewports)
+        {
+            foreach (var (fontSize, referenceWidth) in settings)
+            {
+                var layout = RopeBenchmarkTheme.MeasureLayout(fontSize, referenceWidth, viewport);
+                var context = $"font {fontSize} at reference width {referenceWidth} in a {viewport.X}x{viewport.Y} viewport";
+
+                AssertThat(layout.FontSize).AppendFailureMessage(context).IsGreaterEqual(1);
+                AssertThat(layout.SettingsLeft).AppendFailureMessage(context).IsGreaterEqual(layout.Margin);
+                AssertThat(layout.ReportLeft - (layout.SettingsLeft + layout.SettingsWidth)).AppendFailureMessage(context).IsGreaterEqual(layout.Margin);
+                AssertThat(layout.ReportLeft + layout.ReportWidth).AppendFailureMessage(context).IsLessEqual(viewport.X);
+            }
+        }
+    }
+
+    [TestCase]
+    public void DisplayLayoutCapsDenseValuesToTheDefaultFit()
+    {
+        var viewport = new Vector2(1152.0f, 648.0f);
+        var defaults = RopeBenchmarkTheme.MeasureLayout(20, 1536, viewport);
+        var dense = RopeBenchmarkTheme.MeasureLayout(20, 1024, viewport);
+
+        AssertThat(defaults.FontSize).IsEqual(15);
+        AssertThat(dense.FontSize).IsEqual(defaults.FontSize);
+        AssertThat(dense.Margin).IsEqual(defaults.Margin);
+        AssertThat(dense.Padding).IsEqual(defaults.Padding);
+        AssertThat(dense.SettingsLeft).IsEqual(defaults.SettingsLeft);
+        AssertThat(dense.ReportLeft).IsEqual(defaults.ReportLeft);
+        AssertThat(RopeBenchmarkTheme.MeasureLayout(10, 1536, viewport).FontSize).IsEqual(10);
+        AssertThat(RopeBenchmarkTheme.MinimumViewportWidth()).IsLessEqual(800);
+    }
+
+    [TestCase]
+    public async Task ApplyingDisplaySettingsRefitsEveryWindow()
+    {
+        var root = new Node { Name = "Benchmark" };
+        root.AddChild(new RopeBenchmarkRig { Name = "Ropes" });
+        root.AddChild(new RopeBenchmarkHud { Name = "Hud" });
+        root.AddChild(new RopeBenchmarkSweep { Name = "Sweep" });
+        root.AddChild(new RopeBenchmarkRunner { Name = "Runner" });
+        root.AddChild(new RopeBenchmarkSettings { Name = "Settings" });
+
+        ISceneRunner.Load(root);
+        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        var rows = root.GetNode("Settings/Panel/Window/Scroll/Rows");
+        var fontSize = rows.GetNode<SpinBox>("Font size");
+        var referenceWidth = rows.GetNode<SpinBox>("Ref width");
+        var apply = root.GetNode<BaseButton>("Settings/Panel/Window/Footer/Apply");
+        var settings = root.GetNode<Control>("Settings/Panel");
+        var report = root.GetNode<Control>("Hud/Report");
+        var results = root.GetNode<Control>("Settings/Results");
+        var viewport = root.GetViewport().GetVisibleRect().Size;
+
+        AssertThat(fontSize.MinValue).IsEqual(10.0);
+        AssertThat(fontSize.MaxValue).IsEqual(20.0);
+        AssertThat(referenceWidth.MinValue).IsEqual(1536.0);
+        AssertThat(referenceWidth.MaxValue).IsEqual(3840.0);
+
+        fontSize.Value = 10;
+        apply.EmitSignal(BaseButton.SignalName.Pressed);
+        for (var frame = 0; frame < 2; frame++)
+        {
+            await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        var compact = RopeBenchmarkTheme.MeasureLayout(10, 1536, viewport);
+        var settingsRect = settings.GetGlobalRect();
+        var reportRect = report.GetGlobalRect();
+
+        AssertThat(settings.GetThemeDefaultFontSize()).IsEqual(compact.FontSize);
+        AssertThat(report.GetThemeDefaultFontSize()).IsEqual(compact.FontSize);
+        AssertThat(results.GetThemeDefaultFontSize()).IsEqual(compact.FontSize);
+        AssertThat(settingsRect.End.X).AppendFailureMessage(
+            $"settings {settingsRect}, minimum {settings.GetCombinedMinimumSize()}, rows minimum {((Control)rows).GetCombinedMinimumSize()}; report {reportRect}, minimum {report.GetCombinedMinimumSize()}"
+        ).IsLess(reportRect.Position.X);
+        AssertThat(reportRect.End.X).IsLessEqual(viewport.X);
+
+        fontSize.Value = 20;
+        referenceWidth.Value = 3840;
+        apply.EmitSignal(BaseButton.SignalName.Pressed);
+        for (var frame = 0; frame < 2; frame++)
+        {
+            await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        var sparse = RopeBenchmarkTheme.MeasureLayout(20, 3840, viewport);
+        settingsRect = settings.GetGlobalRect();
+        reportRect = report.GetGlobalRect();
+
+        AssertThat(settings.GetThemeDefaultFontSize()).IsEqual(sparse.FontSize);
+        AssertThat(report.GetThemeDefaultFontSize()).IsEqual(sparse.FontSize);
+        AssertThat(results.GetThemeDefaultFontSize()).IsEqual(sparse.FontSize);
+        AssertThat(settingsRect.End.X).AppendFailureMessage(
+            $"settings {settingsRect}, minimum {settings.GetCombinedMinimumSize()}, rows minimum {((Control)rows).GetCombinedMinimumSize()}; report {reportRect}, minimum {report.GetCombinedMinimumSize()}"
+        ).IsLess(reportRect.Position.X);
+        AssertThat(reportRect.End.X).IsLessEqual(viewport.X);
     }
 
     [TestCase]

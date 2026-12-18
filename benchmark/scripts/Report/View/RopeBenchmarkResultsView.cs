@@ -23,8 +23,7 @@ internal sealed class RopeBenchmarkResultsView
     private readonly Button _copyButton;
     private readonly Button _closeButton;
     private readonly Action<bool> _visibilityChanged;
-    private int _fontSize = RopeBenchmarkTheme.DefaultFontSize;
-    private int _referenceWidth = 1536;
+    private RopeBenchmarkTheme.WindowLayout _layout;
     private double _copiedSeconds;
 
     public RopeBenchmarkResultsView(Node owner, Action<bool> visibilityChanged)
@@ -57,7 +56,6 @@ internal sealed class RopeBenchmarkResultsView
         _panel.Box.AddChild(_actions);
         _panel.Panel.Visible = false;
         owner.AddChild(_panel.Panel);
-        _viewport.SizeChanged += Fit;
     }
 
     public bool IsOpen => _panel.Panel.Visible;
@@ -90,15 +88,9 @@ internal sealed class RopeBenchmarkResultsView
         SetVisible(false);
     }
 
-    public void Release()
+    public void Fit(RopeBenchmarkTheme.WindowLayout layout)
     {
-        _viewport.SizeChanged -= Fit;
-    }
-
-    public void Fit(int fontSize, int referenceWidth)
-    {
-        _fontSize = fontSize;
-        _referenceWidth = referenceWidth;
+        _layout = layout;
         Fit();
     }
 
@@ -144,18 +136,15 @@ internal sealed class RopeBenchmarkResultsView
 
     private void Fit()
     {
-        var viewportSize = _viewport.GetVisibleRect().Size;
-        var (fontSize, margin, padding, left) = RopeBenchmarkTheme.FitReport(
-            _label, _panel.Style, _fontSize, _referenceWidth, viewportSize, true
-        );
+        RopeBenchmarkTheme.FitReport(_label, _panel.Style, _layout, _viewport.GetVisibleRect().Size, true);
 
-        _panel.Theme.DefaultFontSize = fontSize;
-        _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(padding));
-        _actions.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(padding));
-        var buttonHeight = RopeBenchmarkTheme.ControlHeight(fontSize, padding);
+        _panel.Theme.DefaultFontSize = _layout.FontSize;
+        _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(_layout.Padding));
+        _actions.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(_layout.Padding));
+        var buttonHeight = RopeBenchmarkTheme.ControlHeight(_layout.FontSize, _layout.Padding);
         _copyButton.CustomMinimumSize = new Vector2(0.0f, buttonHeight);
         _closeButton.CustomMinimumSize = new Vector2(0.0f, buttonHeight);
-        _panel.Place(left, margin);
+        _panel.Place(_layout.ReportLeft, _layout.Margin);
     }
 
     private void CopyResults()

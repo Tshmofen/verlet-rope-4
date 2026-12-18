@@ -28,7 +28,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
     private RopeBenchmarkJsonRun _jsonRun;
     private RopeBenchmarkReportView _reportView;
     private RopeBenchmarkRig _rig;
+    private Viewport _viewport;
     private bool _hasWarnedSweepWithoutSweep;
+    private bool _hasFittedLayout;
     private int _generation;
     private int _reportCount;
     private bool _isComparing;
@@ -146,10 +148,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float TargetFrameMilliseconds { get; set; }
-    /// <summary> Font size at <see cref="ReferenceWidth"/>, which the rest of the report scales from. </summary>
-    [Export(PropertyHint.Range, "8,48")] public int FontSize { get; set; } = RopeBenchmarkTheme.DefaultFontSize;
-    /// <summary> Window width the report is sized for, since a wider window is read from further away. </summary>
-    [Export(PropertyHint.Range, "640,3840")] public int ReferenceWidth { get; set; } = 1536;
+    /// <summary> Font size at <see cref="ReferenceWidth"/>, which the rest of the report scales from and which is reduced when the pair would not fit. </summary>
+    [Export(PropertyHint.Range, "10,20")] public int FontSize { get; set; } = RopeBenchmarkTheme.DefaultFontSize;
+    /// <summary> Smallest window width the report is sized for, since a wider window is read from further away. </summary>
+    [Export(PropertyHint.Range, "1536,3840")] public int ReferenceWidth { get; set; } = 1536;
     /// <summary> Reports after which the scene quits, so a headless run ends by itself. Zero keeps it running, and a headless run defaults to two. </summary>
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
     /// <summary> Raised once per report, which is what a sweep or an external logger collects windows from. </summary>
@@ -173,9 +175,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         Repeats = Mathf.Max(1, Repeats);
 
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
+        _viewport = GetViewport();
         _jsonRun = new RopeBenchmarkJsonRun(Name);
         _reportView = new RopeBenchmarkReportView(this);
         _reportView.Fit(FontSize, ReferenceWidth);
+        _viewport.SizeChanged += RefreshLayout;
 
         if (_rig != null)
         {
@@ -250,7 +254,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     public override void _ExitTree()
     {
-        _reportView.Close();
+        _viewport.SizeChanged -= RefreshLayout;
         RopeProfiler.IsEnabled = _wasProfilingEnabled;
         RestoreFramePacing();
         _jsonRun.Close();
@@ -396,7 +400,26 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     public void RefreshLayout()
     {
-        _reportView.RefreshLayout();
+        if (_hasFittedLayout)
+        {
+            return;
+        }
+
+        _reportView.Fit(FontSize, ReferenceWidth);
+    }
+
+    /// <summary> Uses the layout the settings panel fitted against the measured controls, for as long as the panel owns the scene.</summary>
+    public void ApplyLayout(RopeBenchmarkTheme.WindowLayout layout)
+    {
+        _hasFittedLayout = true;
+        _reportView.ApplyLayout(layout);
+    }
+
+    /// <summary> Returns the report to sizing itself from its exported display properties.</summary>
+    public void ReleaseLayout()
+    {
+        _hasFittedLayout = false;
+        RefreshLayout();
     }
 
     /// <summary> Hides the live report while another view owns its window slot, keeping the F2 visibility state for when it returns.</summary>
