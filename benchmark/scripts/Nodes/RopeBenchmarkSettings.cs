@@ -245,11 +245,6 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 value => _hud.TargetFrameMilliseconds = value,
                 "Budget in milliseconds used by Field and Limit; 0 follows the physics rate."
             );
-            _rows.AddInt(
-                _hud, "Quit after", nameof(RopeBenchmarkHud.QuitAfterReports), () => _hud.QuitAfterReports, value => _hud.QuitAfterReports = value,
-                "Reports after which the scene quits; 0 keeps it running."
-            );
-
             _rows.AddSection("Output");
             _rows.AddFlag(
                 "Printing", () => _hud.IsPrinting, value => _hud.IsPrinting = value,

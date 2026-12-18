@@ -231,7 +231,7 @@ A pass that the setup leaves idle reads `n/a` instead of `0.0 us`, e.g. a rope w
 
 ## 4. What Each Setting Changes
 
-The settings panel is built from the exposed properties of the five benchmark nodes, so every row below is a property of `RopeBenchmarkRig`, `RopeBenchmarkHud`, `RopeBenchmarkSweep` or `RopeBenchmarkRunner` - the node paths and the two flags a headless run sets (`IsStartingOnReady`, `IsQuittingWhenDone`) are the only exports it leaves out. Nothing about a run needs the inspector.
+The settings panel is built from the exposed properties of the five benchmark nodes, so every row below is a property of `RopeBenchmarkRig`, `RopeBenchmarkHud`, `RopeBenchmarkSweep` or `RopeBenchmarkRunner`. The node paths, `QuitAfterReports` and the two flags a headless run sets (`IsStartingOnReady`, `IsQuittingWhenDone`) are left out of the panel; a headless run sets `QuitAfterReports` itself. Nothing about a run needs the inspector.
 
 <img width="440" alt="The top of the settings panel, with the Field and Rope rows above the footer" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings.png"/>
 <img width="440" alt="The bottom of the settings panel, with the Measure, Output, Sweep, Compare and Display rows" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_settings_more.png"/>
@@ -283,7 +283,6 @@ The settings panel is built from the exposed properties of the five benchmark no
 | `Profiling`   | Whether the phases are measured at all.                                                                       | `Step`, `Tick`, `Per step`, `Off-step` and the tree; `Field` reads "Nothing measured" off. |
 | `Pacing`      | `Project` leaves vertical sync and the frame cap to the project and the command line; `Uncapped` disables vertical sync and the cap while the HUD is in the tree, then puts both back. A headless run records its VSync as `headless`. | `Frame`, and `run.frame_pacing`, `run.vsync` and `run.max_fps` in the JSON and configuration CSV. |
 | `Target tick` | Tick a report compares the field against, where `0` follows the physics rate instead of a hardcoded `16.67`.  | `Field` and `Off-step` read against it, and the rope count `Limit` turns it into.       |
-| `Quit after`  | Reports after which the scene quits, where `0` keeps it running. A headless run starts at `2` instead of `0`. | Nothing - it decides when the run ends.                                                 |
 
 ### Output
 

@@ -484,6 +484,7 @@ public class BenchmarkOutputTest
 
         var rows = root.GetNode("Settings/Panel/Window/Scroll/Rows");
 
+        AssertThat(rows.GetNodeOrNull<SpinBox>("Quit after")).IsNull();
         AssertThat(rows.GetNode<SpinBox>("Warmup").TooltipText).IsEqual("Number of measurement windows skipped before the first report.");
         AssertThat(rows.GetNode<SpinBox>("Frames").TooltipText).IsEqual("Frames in each measurement window.");
         AssertThat(rows.GetNode<SpinBox>("Target tick").TooltipText).IsEqual("Budget in milliseconds used by Field and Limit; 0 follows the physics rate.");
