@@ -55,7 +55,7 @@ public partial class RopeBenchmarkSweep : Node
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
     public event Action Changed;
 
-    /// <summary> Raised once for every completed case, which is what the ABBA runner collects its runs from. </summary>
+    /// <summary> Raised once for every completed case, which is what the comparison runner collects its runs from. </summary>
     public event Action<RopeBenchmarkCaseSummary> CaseMeasured;
 
     /// <summary> Raised when a sweep stops, with the cases it completed and whether it finished its grid. </summary>

@@ -19,8 +19,8 @@ public class BenchmarkSweepTest
     /// <summary> Physics frames a sweep is given for its one case, which is a couple of ten-frame windows. </summary>
     private const int SweepFrames = 600;
 
-    /// <summary> Physics frames the eight ABBA sweeps of the comparison are given. </summary>
-    private const int ComparisonFrames = 2400;
+    /// <summary> Physics frames the comparison sweeps are given. </summary>
+    private const int ComparisonFrames = 1800;
 
     /// <summary> Physics frames a HUD window is given to appear or resume after a run action. </summary>
     private const int WindowWaitFrames = 300;
@@ -32,7 +32,7 @@ public class BenchmarkSweepTest
     private const int ConfigCells = 48;
 
     [TestCase]
-    public async Task TheSceneWritesItsSweepAndAbbaComparison()
+    public async Task TheSceneWritesItsSweepAndComparison()
     {
         await SceneHarness.RunAsync("res://benchmark/benchmark.tscn", RunSceneAsync);
     }
@@ -49,12 +49,21 @@ public class BenchmarkSweepTest
         var jsonPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.json";
         var csvPath = $"user://.temp/verlet-rope-benchmark-sweep-{Guid.NewGuid():N}.csv";
         var configPath = RopeBenchmarkCsv.ConfigPath(csvPath);
-        var comparisonPath = $"user://.temp/verlet-rope-benchmark-ab-{Guid.NewGuid():N}.json";
+        var comparisonPath = $"user://.temp/verlet-rope-benchmark-compare-{Guid.NewGuid():N}.json";
         var windowPath = $"user://.temp/verlet-rope-benchmark-window-{Guid.NewGuid():N}.json";
+        var comparisonRuns = settings.GetNode<SpinBox>("Panel/Window/Scroll/Rows/Runs");
+        var comparisonWindows = settings.GetNode<SpinBox>("Panel/Window/Scroll/Rows/Windows");
 
         try
         {
             checks.Check(hud.IsPrinting, "a headless run prints the reports it measures");
+            checks.Check(comparisonRuns.Value == 3, "a comparison opens at three runs per arm");
+            checks.Check(comparisonWindows.Value == 3, "a comparison opens at three windows per case");
+            checks.Check(
+                settings.GetNodeOrNull<SpinBox>("Panel/Window/Scroll/Rows/Rounds") == null
+                && settings.GetNodeOrNull<Label>("Panel/Window/Scroll/Rows/Plan") == null,
+                "the comparison has no rounds setting or plan row"
+            );
 
             hud.QuitAfterReports = 0;
             hud.IsPrinting = false;
@@ -178,6 +187,10 @@ public class BenchmarkSweepTest
         checks.Check(caption.Text == "Compare results", "the comparison result identifies its table");
         checks.Check(text.Text.Contains("Compare complete | 3 verdicts"), "the comparison table reports every metric's verdict");
         checks.Check(text.Text.Contains("Step (us)") && text.Text.Contains("Verdict"), "the comparison table carries its columns");
+        checks.Check(
+            text.Text.Contains("2 runs per arm | 2 windows per case") && !text.Text.Contains("ABBA"),
+            "the comparison table names its configured runs and windows"
+        );
         checks.Check(summary.Text == "Compare complete | 3 verdicts", "the settings panel keeps the completed comparison's summary");
 
         close.EmitSignal(BaseButton.SignalName.Pressed);
@@ -195,6 +208,10 @@ public class BenchmarkSweepTest
         string comparisonPath,
         string windowPath)
     {
+        runner.RunsPerArm = 2;
+        runner.WindowsPerCase = 2;
+        var savedReportsPerCase = sweep.ReportsPerCase;
+
         hud.JsonPath = windowPath;
         hud.Output = RopeBenchmarkOutput.Run;
         hud.RestartMeasurement();
@@ -209,7 +226,6 @@ public class BenchmarkSweepTest
         checks.Check(FileAccess.FileExists(windowPath), "the HUD writes a window before the comparison starts");
         var windowsBefore = WindowCount(windowPath);
 
-        runner.Rounds = 2;
         runner.ThresholdPercent = 100.0f;
         runner.ResultPath = comparisonPath;
         rig.RopeWidth = 0.07f;
@@ -229,7 +245,7 @@ public class BenchmarkSweepTest
 
         runner.StartComparison();
 
-        checks.Check(runner.IsRunning, "the comparison starts its ABBA runs");
+        checks.Check(runner.IsRunning && runner.TotalRuns == 4, "the comparison starts its four baseline and candidate runs");
 
         var progressBlock = settings.GetNode<Control>("Panel/Window/Footer/Progress");
         var progressBar = settings.GetNode<ProgressBar>("Panel/Window/Footer/Progress/Bar");
@@ -237,7 +253,7 @@ public class BenchmarkSweepTest
         var frames = 0;
         var lastPercent = -1.0;
         var isMonotonic = true;
-        var sawArmLabel = false;
+        var sawRunLabel = false;
         var sawProgressBar = false;
         while (runner.IsRunning && frames < ComparisonFrames)
         {
@@ -248,18 +264,19 @@ public class BenchmarkSweepTest
             {
                 isMonotonic &= progressBar.Value >= lastPercent;
                 lastPercent = progressBar.Value;
-                sawArmLabel |= status.Text.Contains("/8 arms", StringComparison.Ordinal);
+                sawRunLabel |= status.Text.Contains("/4 runs", StringComparison.Ordinal);
                 sawProgressBar |= progressBlock.Visible;
             }
         }
 
         checks.Check(!runner.IsRunning, $"the comparison finishes, it was still running after {frames} physics frames");
-        checks.Check(sawProgressBar && lastPercent > 50.0, "the comparison reports progress across all of its arms");
-        checks.Check(isMonotonic, "comparison progress does not restart when it starts another arm");
-        checks.Check(sawArmLabel, "the comparison reports its position out of every arm");
+        checks.Check(sawProgressBar && lastPercent > 50.0, "the comparison reports progress across all of its runs");
+        checks.Check(isMonotonic, "comparison progress does not restart when it starts another run");
+        checks.Check(sawRunLabel, "the comparison reports its position out of every run");
         checks.Check(!progressBlock.Visible, "the completed comparison removes its progress bar");
         checks.Check(!runner.HasBaseline, "the completed comparison clears its baseline");
         checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the comparison puts the candidate configuration back");
+        checks.Check(sweep.ReportsPerCase == savedReportsPerCase, "the comparison restores the standalone sweep's reports per case");
         checks.Check(hud.Output == RopeBenchmarkOutput.Run, "the comparison leaves the HUD output mode alone");
         checks.Check(string.Equals(hud.JsonPath, windowPath, StringComparison.Ordinal), "the comparison restores the HUD JSON path");
         checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the comparison restores the sweep CSV path");
@@ -309,7 +326,6 @@ public class BenchmarkSweepTest
             sweep.RopeCounts = [3];
             sweep.ParticleCounts = [5];
             sweep.IsQuittingWhenDone = false;
-            runner.Rounds = 2;
             runner.ResultPath = cancelPath;
 
             sweepButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -342,7 +358,6 @@ public class BenchmarkSweepTest
             hud.IsPrinting = false;
             hud.QuitAfterReports = 0;
             sweep.IsQuittingWhenDone = false;
-            runner.Rounds = 2;
             runner.ResultPath = cancelPath;
 
             compareButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -361,15 +376,16 @@ public class BenchmarkSweepTest
             var percent = sweep.ProgressPercent;
             checks.Check(percent > 0 && percent < 100, $"the current arm reports progress in percent, it reports {percent}%");
             checks.Check(
-                status.Text.StartsWith("Compare 1/8 arms | Round 1/2 | arm 1/4 Baseline | case 1/1 | 3x5 | ", StringComparison.Ordinal),
-                $"the status names the whole comparison's arm and the current sweep, it reads `{status.Text}`"
+                status.Text.StartsWith("Compare 1/4 runs | baseline run 1/2 | case 1/1 | 3x5 | ", StringComparison.Ordinal),
+                $"the status names the comparison's current run and the current sweep, it reads `{status.Text}`"
             );
 
             compareButton.EmitSignal(BaseButton.SignalName.Pressed);
 
             checks.Check(!runner.IsRunning, "the cancelled comparison stops");
-            checks.Check(!sweep.IsRunning, "the cancelled comparison stops its arm sweep");
+            checks.Check(!sweep.IsRunning, "the cancelled comparison stops its active sweep");
             checks.Check(runner.HasBaseline, "the cancelled comparison keeps its baseline");
+            checks.Check(sweep.ReportsPerCase == 3, "the cancelled comparison restores the standalone sweep's reports per case");
             checks.Check(!hud.IsComparing, "the cancelled comparison releases the HUD window reports");
             checks.Check(!FileAccess.FileExists(cancelPath), "the cancelled comparison writes no result");
             checks.Check(Mathf.IsEqualApprox(rig.RopeWidth, 0.08f), "the cancelled comparison puts the candidate rig back");
@@ -400,15 +416,23 @@ public class BenchmarkSweepTest
         var compareButton = settings.GetNode<Button>("Panel/Window/Footer/Compare/Compare");
         var status = settings.GetNode<Label>("Panel/Window/Footer/Status");
         var counts = settings.GetNode<LineEdit>("Panel/Window/Scroll/Rows/RopeCounts");
+        var runs = settings.GetNode<SpinBox>("Panel/Window/Scroll/Rows/Runs");
+        var windows = settings.GetNode<SpinBox>("Panel/Window/Scroll/Rows/Windows");
         var initial = counts.Text;
 
         checks.Check(!sweepButton.Disabled && !baselineButton.Disabled && !compareButton.Disabled, "the run actions are available before a row is staged");
         counts.Text = initial + ", 4";
         counts.EmitSignal(LineEdit.SignalName.TextChanged, counts.Text);
+        runs.Value = 1;
+        windows.Value = 1;
 
         checks.Check(sweepButton.Disabled && baselineButton.Disabled && compareButton.Disabled, "the run actions turn off while rows are staged");
         checks.Check(!applyButton.Disabled, "Apply stays available for staged rows");
         checks.Check(status.Text.StartsWith("Apply first | ", StringComparison.Ordinal), $"the status asks for the staged rows to be applied, it reads `{status.Text}`");
+        checks.Check(
+            runner.RunsPerArm == 2 && runner.WindowsPerCase == 2,
+            "staged runs and windows settings do not change the comparison until Apply"
+        );
 
         sweepButton.EmitSignal(BaseButton.SignalName.Pressed);
         compareButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -420,6 +444,11 @@ public class BenchmarkSweepTest
         defaultButton.EmitSignal(BaseButton.SignalName.Pressed);
 
         checks.Check(counts.Text == initial, "Default discards the staged row");
+        checks.Check(runs.Value == 3 && runner.RunsPerArm == 3, "Default restores the comparison's three runs per arm");
+        checks.Check(
+            windows.Value == 3 && runner.WindowsPerCase == 3,
+            "Default restores the comparison's three windows per case"
+        );
         checks.Check(applyButton.Disabled, "Apply turns off once the staged row is discarded");
         checks.Check(!status.Text.StartsWith("Apply first | ", StringComparison.Ordinal), "the apply-first status clears with the staged row");
         checks.Check(!sweepButton.Disabled && !baselineButton.Disabled && !compareButton.Disabled, "the run actions return after the staged row is discarded");
@@ -456,7 +485,6 @@ public class BenchmarkSweepTest
             hud.QuitAfterReports = 77;
             sweep.CsvPath = sweepCsvPath;
             sweep.IsQuittingWhenDone = false;
-            runner.Rounds = 2;
             runner.ResultPath = resultPath;
             runner.StartComparison();
 
@@ -618,7 +646,7 @@ public class BenchmarkSweepTest
         }
     }
 
-    /// <summary> Reads the comparison document, which holds both rigs, every ABBA run and a verdict for every case. </summary>
+    /// <summary> Reads the comparison document, which holds both rigs, every run and a verdict for every case. </summary>
     private static void CheckComparison(SceneChecks checks, string path)
     {
         checks.Check(FileAccess.FileExists(path), $"the runner writes its comparison to `{path}`");
@@ -634,36 +662,33 @@ public class BenchmarkSweepTest
         var cases = json["cases"].AsArray();
 
         var schema = json["schema"].GetValue<int>();
-        checks.Check(schema == 1, $"the comparison carries schema 1, it carries {schema}");
+        checks.Check(schema == 2, $"the comparison carries schema 2, it carries {schema}");
         checks.Check(json["run"]["output"].GetValue<string>() == "Compare", "the comparison records its own output");
-        checks.Check(settings["rounds"].GetValue<int>() == 2, "the comparison records its two rounds");
-        checks.Check(settings["pair_count"].GetValue<int>() == 4, "the comparison records its four pairs");
-        checks.Check(settings["required_agreement"].GetValue<int>() == 1, "the comparison records its required agreement");
+        checks.Check(settings["runs_per_arm"].GetValue<int>() == 2, "the comparison records its configured runs per arm");
+        checks.Check(settings["windows_per_case"].GetValue<int>() == 2, "the comparison records its configured windows per case");
+        checks.Check(settings["rounds"] is null && settings["pair_count"] is null && settings["required_agreement"] is null,
+            "the comparison records no rounds, pairs or required agreement");
 
         var baselineWidth = json["configurations"]["baseline"]["rig"]["rope_width"].GetValue<double>();
         var candidateWidth = json["configurations"]["candidate"]["rig"]["rope_width"].GetValue<double>();
         checks.Check(Mathf.IsEqualApprox((float)baselineWidth, 0.07f), $"the baseline keeps its rope width, it records {baselineWidth}");
         checks.Check(Mathf.IsEqualApprox((float)candidateWidth, 0.08f), $"the candidate keeps its rope width, it records {candidateWidth}");
 
-        checks.Check(runs.Count == 8, $"the comparison holds the eight arm runs, it holds {runs.Count}");
+        checks.Check(runs.Count == 4, $"the comparison holds the four runs, it holds {runs.Count}");
 
-        if (runs.Count == 8)
+        if (runs.Count == 4)
         {
-            var arms = new[] { "baseline", "candidate", "candidate", "baseline" };
-
             for (var i = 0; i < runs.Count; i++)
             {
-                var position = i % 4;
-                var round = (i / 4) + 1;
-                var pair = position < 2 ? 1 : 2;
+                var expectedArm = i < 2 ? "baseline" : "candidate";
+                var expectedRun = (i % 2) + 1;
                 var arm = runs[i]["arm"].GetValue<string>();
-                var runRound = runs[i]["round"].GetValue<int>();
-                var runPair = runs[i]["pair"].GetValue<int>();
+                var run = runs[i]["run"].GetValue<int>();
 
-                checks.Check(runRound == round, $"ABBA run {i + 1} belongs to round {round}, it records round {runRound}");
-                checks.Check(runPair == pair, $"ABBA run {i + 1} belongs to pair {pair}, it records pair {runPair}");
-                checks.Check(arm == arms[position], $"ABBA run {i + 1} measures the {arms[position]}, it records `{arm}`");
-                checks.Check(runs[i]["cases"].AsArray().Count == 1, $"ABBA run {i + 1} carries its one sweep case");
+                checks.Check(arm == expectedArm, $"comparison run {i + 1} measures the {expectedArm}, it records `{arm}`");
+                checks.Check(run == expectedRun, $"comparison run {i + 1} is run {expectedRun} of its arm, it records {run}");
+                checks.Check(runs[i]["round"] is null && runs[i]["pair"] is null, $"comparison run {i + 1} records no round or pair");
+                checks.Check(runs[i]["cases"].AsArray().Count == 1, $"comparison run {i + 1} carries its one sweep case");
             }
         }
 
@@ -671,6 +696,12 @@ public class BenchmarkSweepTest
 
         if (cases.Count == 1)
         {
+            checks.Check(
+                cases[0]["step"]["baseline_average_us"].GetValue<double>() > 0.0
+                && cases[0]["step"]["candidate_average_us"].GetValue<double>() > 0.0,
+                "the comparison records the average of each arm's step runs"
+            );
+            checks.Check(cases[0]["step"]["agreement"] is null, "the comparison records no agreement");
             CheckVerdict(checks, cases[0], "step");
             CheckVerdict(checks, cases[0], "field");
             CheckVerdict(checks, cases[0], "tick");
@@ -682,7 +713,7 @@ public class BenchmarkSweepTest
         var verdict = comparisonCase[metric]["verdict"].GetValue<string>();
 
         checks.Check(
-            verdict is "faster" or "slower" or "no detectable change" or "not settled" or "unavailable",
+            verdict is "faster" or "slower" or "no detectable change" or "unavailable",
             $"the {metric} metric carries a known verdict, it carries `{verdict}`");
     }
 

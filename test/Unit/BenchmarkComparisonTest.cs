@@ -12,173 +12,145 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The ABBA verdict of paired rig runs and the comparison document it is written to. </summary>
+/// <summary> The verdict of averaged runs per arm and the comparison document it is written to. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
 public class BenchmarkComparisonTest
 {
     [TestCase]
-    public void TheScheduleRepeatsAbbaInEveryRound()
+    public void AComparisonAveragesEveryRunOfEachArm()
     {
-        var arms = new[]
-        {
-            RopeBenchmarkArm.Baseline,
-            RopeBenchmarkArm.Candidate,
-            RopeBenchmarkArm.Candidate,
-            RopeBenchmarkArm.Baseline
-        };
-
-        AssertThat(RopeBenchmarkSchedule.RunCount(2)).IsEqual(8);
-
-        for (var run = 0; run < RopeBenchmarkSchedule.RunCount(2); run++)
-        {
-            var slot = RopeBenchmarkSchedule.At(run);
-            var position = run % 4;
-
-            AssertThat(slot.Round).IsEqual((run / 4) + 1);
-            AssertThat(slot.Pair).IsEqual(position < 2 ? 1 : 2);
-            AssertThat(slot.Arm).IsEqual(arms[position]);
-        }
-    }
-
-    [TestCase]
-    public void AComparisonRejectsARunSetThatBreaksTheAbbaOrder()
-    {
-        var runs = Runs(2, _ => 90.0);
-        (runs[1], runs[2]) = (runs[2], runs[1]);
-
-        var thrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(runs, new(), new(), 2, 2.0));
-
-        AssertThat(thrown is ArgumentException).IsTrue();
-        AssertThat(thrown.Message.Contains("ABBA", StringComparison.Ordinal)).IsTrue();
-    }
-
-    [TestCase]
-    public void AComparisonRejectsMissingOrExtraRuns()
-    {
-        var missing = Runs(2, _ => 90.0);
-        missing.RemoveAt(0);
-        var extra = Runs(2, _ => 90.0);
-        extra.Add(Run(3, 1, RopeBenchmarkArm.Baseline, 100.0));
-
-        var missingThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(missing, new(), new(), 2, 2.0));
-        var extraThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(extra, new(), new(), 2, 2.0));
-
-        AssertThat(missingThrown is ArgumentException).IsTrue();
-        AssertThat(extraThrown is ArgumentException).IsTrue();
-    }
-
-    [TestCase]
-    public void AFasterCandidateIsDecidedWhenEveryRoundAgrees()
-    {
-        var comparison = RopeBenchmarkComparison.Create(Runs(2, _ => 90.0), new(), new(), 2, 2.0);
+        var comparison = RopeBenchmarkComparison.Create(
+            Runs(97.0, 99.0, 101.0, 103.0),
+            Runs(78.0, 86.0, 94.0, 102.0),
+            new(),
+            new(),
+            3,
+            2.0);
         var step = comparison.Cases[0].Step;
 
-        AssertThat(comparison.RequiredAgreement).IsEqual(1);
-        AssertThat(step.BaselineMedian).IsEqualApprox(100.0, 0.0001);
-        AssertThat(step.CandidateMedian).IsEqualApprox(90.0, 0.0001);
+        AssertThat(comparison.RunsPerArm).IsEqual(4);
+        AssertThat(comparison.BaselineRuns.Count).IsEqual(4);
+        AssertThat(comparison.CandidateRuns.Count).IsEqual(4);
+        AssertThat(step.BaselineAverage).IsEqualApprox(100.0, 0.0001);
+        AssertThat(step.CandidateAverage).IsEqualApprox(90.0, 0.0001);
         AssertThat(step.ChangePercent).IsEqualApprox(-10.0, 0.0001);
-        AssertThat(step.Agreement).IsEqual(2);
         AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Faster);
         AssertThat(comparison.Cases[0].Field.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
         AssertThat(comparison.Cases[0].Tick.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
     }
 
     [TestCase]
+    public void AComparisonNeedsTheSamePositiveNumberOfRunsPerArm()
+    {
+        var baseline = Runs(100.0, 100.0, 100.0);
+        var fewerCandidates = Runs(90.0, 90.0);
+        var fewerBaseline = Runs(100.0, 100.0);
+        var moreCandidates = Runs(90.0, 90.0, 90.0, 90.0);
+        var noRuns = new List<RopeBenchmarkComparisonRun>();
+
+        var fewerCandidatesThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(baseline, fewerCandidates, new(), new(), 3, 2.0));
+        var fewerBaselineThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(fewerBaseline, Runs(90.0, 90.0, 90.0), new(), new(), 3, 2.0));
+        var moreCandidatesThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(baseline, moreCandidates, new(), new(), 3, 2.0));
+        var noRunsThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(noRuns, noRuns, new(), new(), 3, 2.0));
+
+        AssertThat(fewerCandidatesThrown is ArgumentException).IsTrue();
+        AssertThat(fewerBaselineThrown is ArgumentException).IsTrue();
+        AssertThat(moreCandidatesThrown is ArgumentException).IsTrue();
+        AssertThat(noRunsThrown is ArgumentException).IsTrue();
+        AssertThat(fewerCandidatesThrown.Message.Contains("same number", StringComparison.Ordinal)).IsTrue();
+        AssertThat(noRunsThrown.Message.Contains("at least one", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [TestCase]
     public void AChangeInsideTheThresholdIsNoDetectableChange()
     {
-        var comparison = RopeBenchmarkComparison.Create(Runs(2, _ => 101.0), new(), new(), 2, 2.0);
+        var comparison = RopeBenchmarkComparison.Create(Runs(100.0, 100.0, 100.0), Runs(101.0, 101.0, 101.0), new(), new(), 3, 2.0);
 
         AssertThat(comparison.Cases[0].Step.ChangePercent).IsEqualApprox(1.0, 0.0001);
         AssertThat(comparison.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
     }
 
     [TestCase]
-    public void AChangeWhoseRoundsDisagreeIsNotSettled()
+    public void AChangeBeyondTheThresholdIsFasterOrSlower()
     {
-        var comparison = RopeBenchmarkComparison.Create(Runs(5, round => round <= 3 ? 110.0 : 99.0), new(), new(), 5, 2.0);
-        var step = comparison.Cases[0].Step;
+        var slower = RopeBenchmarkComparison.Create(Runs(100.0, 100.0, 100.0), Runs(102.5, 102.5, 102.5), new(), new(), 3, 2.0);
+        var faster = RopeBenchmarkComparison.Create(Runs(100.0, 100.0, 100.0), Runs(97.5, 97.5, 97.5), new(), new(), 3, 2.0);
 
-        AssertThat(step.RoundChangesPercent.Length).IsEqual(5);
-        AssertThat(step.ChangePercent).IsEqualApprox(10.0, 0.0001);
-        AssertThat(step.Agreement).IsEqual(3);
-        AssertThat(comparison.RequiredAgreement).IsEqual(4);
-        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricComparison.NotSettled);
+        AssertThat(slower.Cases[0].Step.ChangePercent).IsEqualApprox(2.5, 0.0001);
+        AssertThat(slower.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Slower);
+        AssertThat(faster.Cases[0].Step.ChangePercent).IsEqualApprox(-2.5, 0.0001);
+        AssertThat(faster.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Faster);
     }
 
     [TestCase]
     public void AnUnusableBaselineMakesTheMetricUnavailable()
     {
-        var runs = new List<RopeBenchmarkComparisonRun>
-        {
-            Run(1, 1, RopeBenchmarkArm.Baseline, 0.0),
-            Run(1, 1, RopeBenchmarkArm.Candidate, 90.0),
-            Run(1, 2, RopeBenchmarkArm.Candidate, 90.0),
-            Run(1, 2, RopeBenchmarkArm.Baseline, 100.0),
-            Run(2, 1, RopeBenchmarkArm.Baseline, 100.0),
-            Run(2, 1, RopeBenchmarkArm.Candidate, 90.0),
-            Run(2, 2, RopeBenchmarkArm.Candidate, 90.0),
-            Run(2, 2, RopeBenchmarkArm.Baseline, 100.0)
-        };
-
-        var comparison = RopeBenchmarkComparison.Create(runs, new(), new(), 2, 2.0);
+        var comparison = RopeBenchmarkComparison.Create(Runs(0.0, 0.0, 0.0), Runs(90.0, 90.0, 90.0), new(), new(), 3, 2.0);
 
         AssertThat(comparison.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Unavailable);
-        AssertThat(comparison.Cases[0].Step.RoundChangesPercent.Length).IsEqual(0);
+        AssertThat(comparison.Cases[0].Step.ChangePercent).IsEqual(0.0);
     }
 
     [TestCase]
     public void TheComparisonDocumentCarriesBothRigsEveryRunAndTheVerdicts()
     {
         var comparison = RopeBenchmarkComparison.Create(
-            Runs(2, _ => 90.0),
+            Runs(100.0, 100.0, 100.0),
+            Runs(90.0, 90.0, 90.0),
             new RopeBenchmarkRigSnapshot { FieldWidth = 20.0f },
             new RopeBenchmarkRigSnapshot { FieldWidth = 22.0f },
-            2,
+            3,
             2.0);
         var json = JsonNode.Parse(RopeBenchmarkJson.DescribeComparison(comparison, CreateRun()));
 
-        AssertThat(json["schema"].GetValue<int>()).IsEqual(1);
+        AssertThat(json["schema"].GetValue<int>()).IsEqual(2);
         AssertThat(json["run"]["output"].GetValue<string>()).IsEqual("Compare");
         AssertThat(json["run"]["commit"].GetValue<string>()).IsEqual("0123456789abcdef");
-        AssertThat(json["comparison"]["rounds"].GetValue<int>()).IsEqual(2);
-        AssertThat(json["comparison"]["pair_count"].GetValue<int>()).IsEqual(4);
-        AssertThat(json["comparison"]["required_agreement"].GetValue<int>()).IsEqual(1);
+        AssertThat(json["comparison"]["runs_per_arm"].GetValue<int>()).IsEqual(3);
+        AssertThat(json["comparison"]["windows_per_case"].GetValue<int>()).IsEqual(3);
+        AssertThat(json["comparison"]["threshold_percent"].GetValue<double>()).IsEqual(2.0);
+        AssertThat(json["comparison"]["rounds"]).IsNull();
+        AssertThat(json["comparison"]["pair_count"]).IsNull();
+        AssertThat(json["comparison"]["required_agreement"]).IsNull();
         AssertThat(json["configurations"]["baseline"]["rig"]["width"].GetValue<double>()).IsEqual(20.0);
         AssertThat(json["configurations"]["candidate"]["rig"]["width"].GetValue<double>()).IsEqual(22.0);
-        AssertThat(json["runs"].AsArray().Count).IsEqual(8);
-        AssertThat(json["runs"][0]["arm"].GetValue<string>()).IsEqual("baseline");
+        AssertThat(json["runs"].AsArray().Count).IsEqual(6);
+
+        for (var i = 0; i < 6; i++)
+        {
+            AssertThat(json["runs"][i]["arm"].GetValue<string>()).IsEqual(i < 3 ? "baseline" : "candidate");
+            AssertThat(json["runs"][i]["run"].GetValue<int>()).IsEqual((i % 3) + 1);
+            AssertThat(json["runs"][i]["round"]).IsNull();
+            AssertThat(json["runs"][i]["pair"]).IsNull();
+        }
+
+        AssertThat(json["cases"][0]["step"]["baseline_average_us"].GetValue<double>()).IsEqual(100.0);
+        AssertThat(json["cases"][0]["step"]["candidate_average_us"].GetValue<double>()).IsEqual(90.0);
+        AssertThat(json["cases"][0]["step"]["change_percent"].GetValue<double>()).IsEqual(-10.0);
         AssertThat(json["cases"][0]["step"]["verdict"].GetValue<string>()).IsEqual(RopeBenchmarkMetricComparison.Faster);
+        AssertThat(json["cases"][0]["step"]["agreement"]).IsNull();
+        AssertThat(json["cases"][0]["step"]["round_changes_percent"]).IsNull();
     }
 
     #region Utility
 
-    /// <summary> Two pairs of a round for every round, with one case whose step cost <paramref name="baseline"/> or <paramref name="candidate"/>.</summary>
-    private static List<RopeBenchmarkComparisonRun> Runs(int rounds, Func<int, double> candidate)
+    private static List<RopeBenchmarkComparisonRun> Runs(params double[] steps)
     {
-        var runs = new List<RopeBenchmarkComparisonRun>();
+        var runs = new List<RopeBenchmarkComparisonRun>(steps.Length);
 
-        for (var round = 1; round <= rounds; round++)
+        foreach (var step in steps)
         {
-            runs.Add(Run(round, 1, RopeBenchmarkArm.Baseline, 100.0));
-            runs.Add(Run(round, 1, RopeBenchmarkArm.Candidate, candidate(round)));
-            runs.Add(Run(round, 2, RopeBenchmarkArm.Candidate, candidate(round)));
-            runs.Add(Run(round, 2, RopeBenchmarkArm.Baseline, 100.0));
+            runs.Add(Run(step));
         }
 
         return runs;
     }
 
-    private static RopeBenchmarkComparisonRun Run(int round, int pair, RopeBenchmarkArm arm, double step)
+    private static RopeBenchmarkComparisonRun Run(double step)
     {
-        return new RopeBenchmarkComparisonRun
-        {
-            Round = round,
-            Pair = pair,
-            Arm = arm,
-            Cases = [CreateCase(step)]
-        };
+        return new RopeBenchmarkComparisonRun { Cases = [CreateCase(step)] };
     }
 
     private static RopeBenchmarkCaseSummary CreateCase(double step)

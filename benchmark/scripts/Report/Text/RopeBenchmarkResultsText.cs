@@ -24,7 +24,7 @@ public static class RopeBenchmarkResultsText
     private const int ComparisonCaseWidth = 4;
     private const int ComparisonMetricWidth = 10;
     private const int ComparisonBaselineWidth = 12;
-    private const int ComparisonCandidateWidth = 12;
+    private const int ComparisonCandidateWidth = 13;
     private const int ComparisonChangeWidth = 10;
     private const int ComparisonVerdictWidth = 20;
 
@@ -63,7 +63,7 @@ public static class RopeBenchmarkResultsText
         RopeBenchmarkFormat.AddText(
             lines,
             RopeBenchmarkFormat.Header(
-                $"ABBA | {comparison.Rounds} rounds | {comparison.Rounds * comparison.PairsPerRound} pairs | "
+                $"{comparison.RunsPerArm} runs per arm | {comparison.WindowsPerCase} windows per case | "
                 + $"threshold {Number(comparison.ThresholdPercent)}%"
             )
         );
@@ -143,8 +143,8 @@ public static class RopeBenchmarkResultsText
             Row(
                 Cell("Case", ComparisonCaseWidth, RopeBenchmarkTheme.TitleColor, true),
                 Cell("Metric", ComparisonMetricWidth, RopeBenchmarkTheme.TitleColor, true),
-                Cell("Baseline", ComparisonBaselineWidth, RopeBenchmarkTheme.TitleColor),
-                Cell("Candidate", ComparisonCandidateWidth, RopeBenchmarkTheme.TitleColor),
+                Cell("Baseline avg", ComparisonBaselineWidth, RopeBenchmarkTheme.TitleColor),
+                Cell("Candidate avg", ComparisonCandidateWidth, RopeBenchmarkTheme.TitleColor),
                 Cell("Change", ComparisonChangeWidth, RopeBenchmarkTheme.TitleColor),
                 Cell("Verdict", ComparisonVerdictWidth, RopeBenchmarkTheme.TitleColor, true)
             )
@@ -173,8 +173,8 @@ public static class RopeBenchmarkResultsText
             Row(
                 Cell(caseNumber.ToString(CultureInfo.InvariantCulture), ComparisonCaseWidth, RopeBenchmarkTheme.ValueColor, true),
                 Cell(metric, ComparisonMetricWidth, RopeBenchmarkTheme.ValueColor, true),
-                Cell(Number(comparison.BaselineMedian), ComparisonBaselineWidth, RopeBenchmarkTheme.ValueColor),
-                Cell(Number(comparison.CandidateMedian), ComparisonCandidateWidth, RopeBenchmarkTheme.ValueColor),
+                Cell(Number(comparison.BaselineAverage), ComparisonBaselineWidth, RopeBenchmarkTheme.ValueColor),
+                Cell(Number(comparison.CandidateAverage), ComparisonCandidateWidth, RopeBenchmarkTheme.ValueColor),
                 change,
                 Cell(comparison.Verdict, ComparisonVerdictWidth, verdictColor, true)
             )

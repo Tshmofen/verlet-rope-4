@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
@@ -16,7 +17,7 @@ namespace VerletRope4.Benchmark.Report.Json;
 public static class RopeBenchmarkJson
 {
     private const int SchemaVersion = 2;
-    private const int ComparisonSchemaVersion = 1;
+    private const int ComparisonSchemaVersion = 2;
 
     public static string Describe(RopeBenchmarkReport report, RopeBenchmarkRig rig, RopeBenchmarkRunInfo run)
     {
@@ -123,7 +124,7 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
-    /// <summary> Renders the ABBA comparison of two rig configurations, with every run it measured and one verdict per case.</summary>
+    /// <summary> Renders the comparison of two rig configurations, with every run it averaged and one verdict per case.</summary>
     public static string DescribeComparison(RopeBenchmarkComparison comparison, RopeBenchmarkRunInfo run)
     {
         var json = new JsonObject
@@ -133,11 +134,9 @@ public static class RopeBenchmarkJson
             ["run"] = DescribeRun(run),
             ["comparison"] = new JsonObject
             {
-                ["rounds"] = comparison.Rounds,
-                ["threshold_percent"] = Round(comparison.ThresholdPercent),
-                ["pairs_per_round"] = comparison.PairsPerRound,
-                ["pair_count"] = comparison.Rounds * comparison.PairsPerRound,
-                ["required_agreement"] = comparison.RequiredAgreement
+                ["runs_per_arm"] = comparison.RunsPerArm,
+                ["windows_per_case"] = comparison.WindowsPerCase,
+                ["threshold_percent"] = Round(comparison.ThresholdPercent)
             },
             ["configurations"] = new JsonObject
             {
@@ -241,8 +240,17 @@ public static class RopeBenchmarkJson
     {
         var runs = new JsonArray();
 
-        foreach (var run in comparison.Runs)
+        AddComparisonRuns(runs, comparison.BaselineRuns, "baseline");
+        AddComparisonRuns(runs, comparison.CandidateRuns, "candidate");
+
+        return runs;
+    }
+
+    private static void AddComparisonRuns(JsonArray runs, IReadOnlyList<RopeBenchmarkComparisonRun> armRuns, string arm)
+    {
+        for (var runNumber = 1; runNumber <= armRuns.Count; runNumber++)
         {
+            var run = armRuns[runNumber - 1];
             var cases = new JsonArray();
 
             foreach (var summary in run.Cases)
@@ -263,15 +271,12 @@ public static class RopeBenchmarkJson
             runs.Add(
                 new JsonObject
                 {
-                    ["round"] = run.Round,
-                    ["pair"] = run.Pair,
-                    ["arm"] = run.Arm == RopeBenchmarkArm.Baseline ? "baseline" : "candidate",
+                    ["arm"] = arm,
+                    ["run"] = runNumber,
                     ["cases"] = cases
                 }
             );
         }
-
-        return runs;
     }
 
     private static JsonArray DescribeComparisonCases(RopeBenchmarkComparison comparison)
@@ -298,20 +303,11 @@ public static class RopeBenchmarkJson
 
     private static JsonObject DescribeComparisonMetric(RopeBenchmarkMetricComparison metric, string suffix)
     {
-        var roundChanges = new JsonArray();
-
-        foreach (var change in metric.RoundChangesPercent)
-        {
-            roundChanges.Add(Round(change));
-        }
-
         return new JsonObject
         {
-            [$"baseline_{suffix}"] = Round(metric.BaselineMedian),
-            [$"candidate_{suffix}"] = Round(metric.CandidateMedian),
+            [$"baseline_average_{suffix}"] = Round(metric.BaselineAverage),
+            [$"candidate_average_{suffix}"] = Round(metric.CandidateAverage),
             ["change_percent"] = Round(metric.ChangePercent),
-            ["round_changes_percent"] = roundChanges,
-            ["agreement"] = metric.Agreement,
             ["verdict"] = metric.Verdict
         };
     }

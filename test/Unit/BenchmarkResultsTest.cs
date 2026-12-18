@@ -88,7 +88,8 @@ public class BenchmarkResultsTest
     {
         var comparison = new RopeBenchmarkComparison
         {
-            Rounds = 5,
+            RunsPerArm = 3,
+            WindowsPerCase = 3,
             ThresholdPercent = 2.0,
             Cases = [ComparisonCase(1), ComparisonCase(2)]
         };
@@ -98,9 +99,9 @@ public class BenchmarkResultsTest
         var rich = string.Join("\n", lines.Select(line => line.Rich));
 
         AssertThat(lines[0].Plain).IsEqual("Compare complete | 6 verdicts");
-        AssertThat(lines[1].Plain).IsEqual("ABBA | 5 rounds | 10 pairs | threshold 2.000%");
-        AssertThat(lines[3].Plain).Contains("Baseline");
-        AssertThat(lines[3].Plain).Contains("Candidate");
+        AssertThat(lines[1].Plain).IsEqual("3 runs per arm | 3 windows per case | threshold 2.000%");
+        AssertThat(lines[3].Plain).Contains("Baseline avg");
+        AssertThat(lines[3].Plain).Contains("Candidate avg");
         AssertThat(lines[3].Plain).Contains("Verdict");
         AssertThat(lines.Count).IsEqual(10);
         AssertThat(plain.Contains("Step (us)")).IsTrue();
@@ -111,8 +112,9 @@ public class BenchmarkResultsTest
         AssertThat(plain.Contains("faster")).IsTrue();
         AssertThat(plain.Contains("slower")).IsTrue();
         AssertThat(plain.Contains("no detectable change")).IsTrue();
-        AssertThat(plain.Contains("not settled")).IsTrue();
         AssertThat(plain.Contains("unavailable")).IsTrue();
+        AssertThat(plain.Contains("not settled")).IsFalse();
+        AssertThat(plain.Contains("ABBA")).IsFalse();
         AssertThat(plain.Contains("n/a")).IsTrue();
         AssertThat(plain.Contains("[color=")).IsFalse();
         AssertThat(rich.Contains($"[color={RopeBenchmarkTheme.CountColor}]faster")).IsTrue();
@@ -123,7 +125,7 @@ public class BenchmarkResultsTest
     public void AnEmptyComparisonSaysNoCasesWereCompared()
     {
         var lines = RopeBenchmarkResultsText.ComposeComparison(
-            new RopeBenchmarkComparison { Rounds = 2, ThresholdPercent = 2.0, Cases = [] }
+            new RopeBenchmarkComparison { ThresholdPercent = 2.0, Cases = [] }
         );
 
         AssertThat(lines[0].Plain).IsEqual("Compare complete | 0 verdicts");
@@ -167,7 +169,7 @@ public class BenchmarkResultsTest
             Field = Metric(10.0, 12.0, 20.0, RopeBenchmarkMetricComparison.Slower),
             Tick = caseNumber == 1
                 ? Metric(0.0, 1.0, 0.0, RopeBenchmarkMetricComparison.Unavailable)
-                : Metric(1.0, 1.1, 10.0, RopeBenchmarkMetricComparison.NotSettled)
+                : Metric(1.0, 1.1, 10.0, RopeBenchmarkMetricComparison.Slower)
         };
     }
 
@@ -175,8 +177,8 @@ public class BenchmarkResultsTest
     {
         return new RopeBenchmarkMetricComparison
         {
-            BaselineMedian = baseline,
-            CandidateMedian = candidate,
+            BaselineAverage = baseline,
+            CandidateAverage = candidate,
             ChangePercent = change,
             Verdict = verdict
         };

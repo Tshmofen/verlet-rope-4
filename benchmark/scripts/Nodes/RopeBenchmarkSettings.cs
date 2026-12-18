@@ -294,15 +294,19 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         {
             _rows.AddSection("Compare");
             _rows.AddInt(
-                _runner, "Rounds", nameof(RopeBenchmarkRunner.Rounds), () => _runner.Rounds, value => _runner.Rounds = value,
-                "ABBA rounds the comparison measures; each round is baseline, candidate, candidate, baseline."
+                _runner, "Runs", nameof(RopeBenchmarkRunner.RunsPerArm), () => _runner.RunsPerArm, value => _runner.RunsPerArm = value,
+                "Complete sweeps each arm measures; their per-case values are averaged."
+            );
+            _rows.AddInt(
+                _runner, "Windows", nameof(RopeBenchmarkRunner.WindowsPerCase), () => _runner.WindowsPerCase, value => _runner.WindowsPerCase = value,
+                "Measurement windows collected for each comparison case; their median is the case's reported result."
             );
             _rows.AddFloat(
                 _runner, "Threshold", nameof(RopeBenchmarkRunner.ThresholdPercent), () => _runner.ThresholdPercent, value => _runner.ThresholdPercent = value,
                 "Percentage change a comparison must exceed to call it faster or slower."
             );
             _rows.AddPath(
-                "AB path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value,
+                "Compare path", nameof(RopeBenchmarkRunner.ResultPath), () => _runner.ResultPath, value => _runner.ResultPath = value,
                 "Where the comparison JSON is written; blank leaves it unwritten."
             );
         }
@@ -500,18 +504,18 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         if (_runner is { IsRunning: true })
         {
-            var progress = $"Compare {_runner.ArmNumber}/{_runner.TotalArms} arms | Round {_runner.RoundNumber}/{_runner.Rounds}";
+            var progress = $"Compare {_runner.RunNumber}/{_runner.TotalRuns} runs";
 
             if (_runner.IsFinishing)
             {
                 return $"{progress} | finishing comparison";
             }
 
-            var arm = $"arm {_runner.ArmInRound}/{_runner.ArmsPerRound} {_runner.CurrentArm}";
+            var run = $"{(_runner.IsCandidate ? "candidate" : "baseline")} run {_runner.ArmRunNumber}/{_runner.RunsPerArm}";
 
             return _sweep is { IsRunning: true }
-                ? $"{progress} | {arm} | {DescribeSweepProgress()}"
-                : $"{progress} | {arm} | finishing arm";
+                ? $"{progress} | {run} | {DescribeSweepProgress()}"
+                : $"{progress} | {run} | finishing run";
         }
 
         var sweep = DescribeSweep();
@@ -579,10 +583,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             return new ProgressState(
                 true,
                 _sweep is { IsRunning: true } ? _sweep.Phase : RopeBenchmarkRunPhase.Finishing,
-                _runner.ArmNumber,
-                _runner.RoundNumber,
-                _runner.ArmInRound,
-                _runner.CurrentArm,
+                _runner.RunNumber,
+                _runner.IsCandidate,
+                _runner.ArmRunNumber,
                 _runner.IsFinishing,
                 _sweep?.CaseNumber ?? 0,
                 _sweep?.TotalCases ?? 0,
@@ -599,9 +602,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
                 false,
                 _sweep.Phase,
                 0,
+                false,
                 0,
-                0,
-                RopeBenchmarkArm.Baseline,
                 false,
                 _sweep.CaseNumber,
                 _sweep.TotalCases,
@@ -775,10 +777,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     private readonly record struct ProgressState(
         bool Comparing,
         RopeBenchmarkRunPhase Phase,
-        int ArmNumber,
-        int Round,
-        int ArmInRound,
-        RopeBenchmarkArm Arm,
+        int RunNumber,
+        bool IsCandidate,
+        int ArmRunNumber,
         bool IsFinishing,
         int CaseNumber,
         int TotalCases,

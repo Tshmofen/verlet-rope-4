@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Rig;
-using VerletRope4.Benchmark.Measurement.Statistics;
 
 namespace VerletRope4.Benchmark.Measurement.Comparisons;
 
-/// <summary> The ABBA result of two rig configurations: the runs that were measured and the per-case verdicts of their medians. </summary>
+/// <summary> The result of comparing the averages of the configured baseline and candidate runs. </summary>
 public sealed class RopeBenchmarkComparison
 {
     /// <summary> The configuration captured before the comparison started. </summary>
@@ -16,66 +15,75 @@ public sealed class RopeBenchmarkComparison
     /// <summary> The configuration the scene had when the comparison started. </summary>
     public RopeBenchmarkRigSnapshot Candidate { get; init; }
 
-    /// <summary> Rounds the comparison measured, each of them ABBA with two pairs. </summary>
-    public int Rounds { get; init; }
-
-    /// <summary> Percentage a median change has to exceed before it can decide a verdict. </summary>
+    /// <summary> Percentage an average change has to exceed before a verdict calls it faster or slower. </summary>
     public double ThresholdPercent { get; init; }
 
-    /// <summary> Pairs each round measures; each pair measures each arm once. </summary>
-    public int PairsPerRound => RopeBenchmarkSchedule.PairsPerRound;
+    /// <summary> Runs of each configuration whose per-case values the comparison averages. </summary>
+    public int RunsPerArm { get; init; }
 
-    /// <summary> Rounds whose change has to move in the same direction for a verdict beyond the threshold. </summary>
-    public int RequiredAgreement => Math.Max(0, Rounds - 1);
+    /// <summary> Measurement windows collected for each case of a run. </summary>
+    public int WindowsPerCase { get; init; }
 
-    /// <summary> Every arm run that was measured, in the order it was measured. </summary>
-    public IReadOnlyList<RopeBenchmarkComparisonRun> Runs { get; init; }
+    /// <summary> The complete baseline sweeps. </summary>
+    public IReadOnlyList<RopeBenchmarkComparisonRun> BaselineRuns { get; init; }
+
+    /// <summary> The complete candidate sweeps. </summary>
+    public IReadOnlyList<RopeBenchmarkComparisonRun> CandidateRuns { get; init; }
 
     /// <summary> The verdict of every case, ordered by the case number its sweep gives it. </summary>
     public IReadOnlyList<RopeBenchmarkCaseComparison> Cases { get; init; }
 
-    /// <summary> Folds the paired runs into per-case median comparisons.</summary>
-    /// <exception cref="ArgumentException">The runs are not the complete ABBA schedule of <paramref name="rounds"/> rounds.</exception>
+    /// <summary> Averages each arm's runs into per-case metric comparisons. </summary>
+    /// <exception cref="ArgumentException">An arm has no runs or a different count from the other, or a run or its cases are missing.</exception>
     public static RopeBenchmarkComparison Create(
-        IReadOnlyList<RopeBenchmarkComparisonRun> runs,
+        IReadOnlyList<RopeBenchmarkComparisonRun> baselineRuns,
+        IReadOnlyList<RopeBenchmarkComparisonRun> candidateRuns,
         RopeBenchmarkRigSnapshot baseline,
         RopeBenchmarkRigSnapshot candidate,
-        int rounds,
+        int windowsPerCase,
         double thresholdPercent)
     {
-        RopeBenchmarkSchedule.Validate(runs, rounds);
+        Validate(baselineRuns, nameof(baselineRuns));
+        Validate(candidateRuns, nameof(candidateRuns));
 
-        var lookup = new Dictionary<(int Round, int Pair, RopeBenchmarkArm Arm), Dictionary<int, RopeBenchmarkCaseSummary>>();
-        var cases = new SortedDictionary<int, RopeBenchmarkCaseSummary>();
-        var caseNumbers = new SortedSet<int>();
-
-        foreach (var run in runs)
+        if (windowsPerCase < 1)
         {
-            var byCase = new Dictionary<int, RopeBenchmarkCaseSummary>();
-            foreach (var summary in run.Cases)
-            {
-                byCase[summary.CaseNumber] = summary;
-                cases[summary.CaseNumber] = summary;
-                caseNumbers.Add(summary.CaseNumber);
-            }
-
-            lookup[(run.Round, run.Pair, run.Arm)] = byCase;
+            throw new ArgumentOutOfRangeException(nameof(windowsPerCase), windowsPerCase, "A comparison needs at least one window per case.");
         }
 
-        var comparisons = new List<RopeBenchmarkCaseComparison>(caseNumbers.Count);
-
-        foreach (var caseNumber in caseNumbers)
+        if (baselineRuns.Count != candidateRuns.Count)
         {
-            var summary = cases[caseNumber];
+            throw new ArgumentException(
+                $"Both arms need the same number of runs, but {baselineRuns.Count} baseline and {candidateRuns.Count} candidate runs were given.",
+                nameof(candidateRuns)
+            );
+        }
+
+        var baselineLookup = IndexCases(baselineRuns);
+        var candidateLookup = IndexCases(candidateRuns);
+        var summaries = new SortedDictionary<int, RopeBenchmarkCaseSummary>();
+
+        foreach (var run in baselineRuns.Concat(candidateRuns))
+        {
+            foreach (var summary in run.Cases)
+            {
+                summaries[summary.CaseNumber] = summary;
+            }
+        }
+
+        var comparisons = new List<RopeBenchmarkCaseComparison>(summaries.Count);
+
+        foreach (var (caseNumber, summary) in summaries)
+        {
             comparisons.Add(
                 new RopeBenchmarkCaseComparison
                 {
                     CaseNumber = caseNumber,
                     Ropes = summary.Ropes,
                     Particles = summary.Particles,
-                    Step = CompareMetric(lookup, caseNumber, rounds, thresholdPercent, report => report.Step.Median),
-                    Field = CompareMetric(lookup, caseNumber, rounds, thresholdPercent, report => report.Field.Median),
-                    Tick = CompareMetric(lookup, caseNumber, rounds, thresholdPercent, report => report.Tick.Median)
+                    Step = CompareMetric(baselineLookup, candidateLookup, caseNumber, thresholdPercent, report => report.Step.Median),
+                    Field = CompareMetric(baselineLookup, candidateLookup, caseNumber, thresholdPercent, report => report.Field.Median),
+                    Tick = CompareMetric(baselineLookup, candidateLookup, caseNumber, thresholdPercent, report => report.Tick.Median)
                 }
             );
         }
@@ -84,88 +92,116 @@ public sealed class RopeBenchmarkComparison
         {
             Baseline = baseline,
             Candidate = candidate,
-            Rounds = rounds,
             ThresholdPercent = thresholdPercent,
-            Runs = runs.ToArray(),
+            RunsPerArm = baselineRuns.Count,
+            WindowsPerCase = windowsPerCase,
+            BaselineRuns = baselineRuns.ToArray(),
+            CandidateRuns = candidateRuns.ToArray(),
             Cases = comparisons
         };
     }
 
     #region Utility
 
+    private static void Validate(IReadOnlyList<RopeBenchmarkComparisonRun> runs, string parameterName)
+    {
+        if (runs == null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
+
+        if (runs.Count == 0)
+        {
+            throw new ArgumentException("An arm needs at least one run.", parameterName);
+        }
+
+        for (var i = 0; i < runs.Count; i++)
+        {
+            if (runs[i] == null)
+            {
+                throw new ArgumentException($"Run {i + 1} of an arm is missing.", parameterName);
+            }
+
+            if (runs[i].Cases == null)
+            {
+                throw new ArgumentException($"Run {i + 1} of an arm has no cases.", parameterName);
+            }
+        }
+    }
+
+    private static Dictionary<int, RopeBenchmarkCaseSummary>[] IndexCases(IReadOnlyList<RopeBenchmarkComparisonRun> runs)
+    {
+        var lookup = new Dictionary<int, RopeBenchmarkCaseSummary>[runs.Count];
+
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var byCase = new Dictionary<int, RopeBenchmarkCaseSummary>();
+
+            foreach (var summary in runs[i].Cases)
+            {
+                byCase[summary.CaseNumber] = summary;
+            }
+
+            lookup[i] = byCase;
+        }
+
+        return lookup;
+    }
+
     private static RopeBenchmarkMetricComparison CompareMetric(
-        IReadOnlyDictionary<(int Round, int Pair, RopeBenchmarkArm Arm), Dictionary<int, RopeBenchmarkCaseSummary>> lookup,
+        IReadOnlyList<Dictionary<int, RopeBenchmarkCaseSummary>> baselineLookup,
+        IReadOnlyList<Dictionary<int, RopeBenchmarkCaseSummary>> candidateLookup,
         int caseNumber,
-        int rounds,
         double thresholdPercent,
         Func<RopeBenchmarkCaseSummary, double> read)
     {
-        var baselineValues = new List<double>(rounds * RopeBenchmarkSchedule.PairsPerRound);
-        var candidateValues = new List<double>(rounds * RopeBenchmarkSchedule.PairsPerRound);
-        var roundChanges = new double[rounds];
+        var baselineValues = new double[baselineLookup.Count];
+        var candidateValues = new double[candidateLookup.Count];
 
-        for (var round = 1; round <= rounds; round++)
+        for (var i = 0; i < baselineLookup.Count; i++)
         {
-            var pairChanges = new double[RopeBenchmarkSchedule.PairsPerRound];
-
-            for (var pair = 1; pair <= RopeBenchmarkSchedule.PairsPerRound; pair++)
+            if (!TryRead(baselineLookup[i], caseNumber, read, out baselineValues[i])
+                || !TryRead(candidateLookup[i], caseNumber, read, out candidateValues[i]))
             {
-                if (!TryRead(lookup, round, pair, RopeBenchmarkArm.Baseline, caseNumber, read, out var baseline)
-                    || !TryRead(lookup, round, pair, RopeBenchmarkArm.Candidate, caseNumber, read, out var candidate)
-                    || baseline <= 0.0)
-                {
-                    return Unavailable();
-                }
-
-                baselineValues.Add(baseline);
-                candidateValues.Add(candidate);
-                pairChanges[pair - 1] = (candidate - baseline) / baseline * 100.0;
+                return Unavailable();
             }
-
-            roundChanges[round - 1] = RopeBenchmarkStatistics.Median(pairChanges);
         }
 
-        var change = RopeBenchmarkStatistics.Median(roundChanges);
-        var agreement = roundChanges.Count(round => Math.Sign(round) == Math.Sign(change));
-        var verdict = Verdict(change, thresholdPercent, agreement, Math.Max(0, rounds - 1));
+        var baselineAverage = baselineValues.Average();
+        var candidateAverage = candidateValues.Average();
+
+        if (baselineAverage <= 0.0)
+        {
+            return Unavailable();
+        }
+
+        var change = (candidateAverage - baselineAverage) / baselineAverage * 100.0;
 
         return new RopeBenchmarkMetricComparison
         {
-            BaselineMedian = RopeBenchmarkStatistics.Median(baselineValues),
-            CandidateMedian = RopeBenchmarkStatistics.Median(candidateValues),
+            BaselineAverage = baselineAverage,
+            CandidateAverage = candidateAverage,
             ChangePercent = change,
-            RoundChangesPercent = roundChanges,
-            Agreement = agreement,
-            Verdict = verdict
+            Verdict = Verdict(change, thresholdPercent)
         };
     }
 
     private static bool TryRead(
-        IReadOnlyDictionary<(int Round, int Pair, RopeBenchmarkArm Arm), Dictionary<int, RopeBenchmarkCaseSummary>> lookup,
-        int round,
-        int pair,
-        RopeBenchmarkArm arm,
+        IReadOnlyDictionary<int, RopeBenchmarkCaseSummary> cases,
         int caseNumber,
         Func<RopeBenchmarkCaseSummary, double> read,
         out double value)
     {
         value = 0.0;
 
-        return lookup.TryGetValue((round, pair, arm), out var cases)
-               && cases.TryGetValue(caseNumber, out var summary)
-               && (value = read(summary)) >= 0.0;
+        return cases.TryGetValue(caseNumber, out var summary) && (value = read(summary)) >= 0.0;
     }
 
-    private static string Verdict(double change, double thresholdPercent, int agreement, int requiredAgreement)
+    private static string Verdict(double change, double thresholdPercent)
     {
         if (Math.Abs(change) <= thresholdPercent)
         {
             return RopeBenchmarkMetricComparison.NoDetectableChange;
-        }
-
-        if (agreement < requiredAgreement)
-        {
-            return RopeBenchmarkMetricComparison.NotSettled;
         }
 
         return change < 0.0 ? RopeBenchmarkMetricComparison.Faster : RopeBenchmarkMetricComparison.Slower;
@@ -173,11 +209,7 @@ public sealed class RopeBenchmarkComparison
 
     private static RopeBenchmarkMetricComparison Unavailable()
     {
-        return new RopeBenchmarkMetricComparison
-        {
-            RoundChangesPercent = [],
-            Verdict = RopeBenchmarkMetricComparison.Unavailable
-        };
+        return new RopeBenchmarkMetricComparison { Verdict = RopeBenchmarkMetricComparison.Unavailable };
     }
 
     #endregion

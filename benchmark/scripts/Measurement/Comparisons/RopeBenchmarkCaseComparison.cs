@@ -1,6 +1,6 @@
 ﻿namespace VerletRope4.Benchmark.Measurement.Comparisons;
 
-/// <summary> The three median metrics of one sweep case compared across all ABBA pairs. </summary>
+/// <summary> The three metrics of one sweep case compared between the averaged arms. </summary>
 public sealed class RopeBenchmarkCaseComparison
 {
     public int CaseNumber { get; init; }
