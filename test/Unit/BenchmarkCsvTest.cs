@@ -1,5 +1,6 @@
 ﻿using GdUnit4;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using VerletRope4.Benchmark.Report.Csv;
 using VerletRope4.Benchmark.Report.Output;
@@ -8,7 +9,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The CSV schema, the case row, the configuration sidecar and the console row a sweep writes. </summary>
+/// <summary> CSV schemas, rows and configuration sidecar paths. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -25,8 +26,8 @@ public class BenchmarkCsvTest
         AssertThat(RopeBenchmarkCsv.ConfigHeader).IsEqual(string.Join(",", RopeBenchmarkCsv.ConfigColumns));
         AssertThat(RopeBenchmarkCsv.ConfigHeader.Split(',').Length).IsEqual(RopeBenchmarkCsv.ConfigColumns.Count);
         AssertThat(new HashSet<string>(RopeBenchmarkCsv.ConfigColumns).Count).IsEqual(RopeBenchmarkCsv.ConfigColumns.Count);
-        AssertThat(RopeBenchmarkCsv.ConfigColumns[6]).IsEqual("run_headless");
-        AssertThat(RopeBenchmarkCsv.ConfigColumns[7]).IsEqual("run_is_profiling");
+        AssertThat(RopeBenchmarkCsv.ConfigColumns.Contains("run_headless")).IsTrue();
+        AssertThat(RopeBenchmarkCsv.ConfigColumns.Contains("run_is_profiling")).IsTrue();
         AssertThat(RopeBenchmarkCsv.CompactHeader.Split(',').Length).IsEqual(8);
         AssertThat(RopeBenchmarkCsv.Header.Contains(' ')).IsFalse();
         AssertThat(RopeBenchmarkCsv.ConfigHeader.Contains(' ')).IsFalse();

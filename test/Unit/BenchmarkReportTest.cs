@@ -13,7 +13,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The arithmetic one sampled window becomes a report with, the repeat history it shares and the rows that describe it.</summary>
+/// <summary> Report arithmetic, repeat history, row composition and phase formatting. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -250,7 +250,7 @@ public class BenchmarkReportTest
     [TestCase]
     public void TheReportHeaderLeadsWithTheAddonVersionAndBuildCommit()
     {
-        var header = RopeBenchmarkReportText.ComposePlaceholder(1)[0].Plain;
+        var header = RopeBenchmarkReportText.Compose(new RopeBenchmarkReport(), null, 16.0, false, false)[0].Plain;
         var commit = RopeBenchmarkEnvironment.Commit;
         var shortCommit = commit.Length > 7 ? commit[..7] : commit;
 
@@ -344,7 +344,7 @@ public class BenchmarkReportTest
 
     #region Utility
 
-    /// <summary> One profiler snapshot with distinct values for every cost the report derives from it.</summary>
+    /// <summary> One profiler snapshot with distinct values for every phase and sample array. </summary>
     private static RopeProfile Profile(
         long steps,
         double total,
@@ -403,7 +403,7 @@ public class BenchmarkReportTest
             repeats: repeats);
     }
 
-    /// <summary> A window with every repeat statistic set to a distinct value, for the Repeat row.</summary>
+    /// <summary> A window with every repeat statistic set to a distinct value. </summary>
     private static RopeBenchmarkReport RepeatReport(int repeatWindows)
     {
         return new RopeBenchmarkReport

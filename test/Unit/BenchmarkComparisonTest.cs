@@ -17,7 +17,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The verdict of averaged runs per arm and the comparison document it is written to.</summary>
+/// <summary> Averaged per-arm verdicts and the comparison document. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -76,6 +76,18 @@ public class BenchmarkComparisonTest
 
         AssertThat(thrown is ArgumentOutOfRangeException).IsTrue();
         AssertThat(thrown.Message.Contains("at least one window", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [TestCase]
+    public void AComparisonRejectsNegativeOrNonFiniteThresholds()
+    {
+        var negative = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(Runs(100.0), Runs(90.0), new(), new(), 1, -1.0));
+        var nan = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(Runs(100.0), Runs(90.0), new(), new(), 1, double.NaN));
+        var infinite = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(Runs(100.0), Runs(90.0), new(), new(), 1, double.PositiveInfinity));
+
+        AssertThat(negative is ArgumentOutOfRangeException).IsTrue();
+        AssertThat(nan is ArgumentOutOfRangeException).IsTrue();
+        AssertThat(infinite is ArgumentOutOfRangeException).IsTrue();
     }
 
     [TestCase]
@@ -193,6 +205,30 @@ public class BenchmarkComparisonTest
     }
 
     [TestCase]
+    public void ANegativeRunIsUnavailableAndKeepsBothAverages()
+    {
+        var comparison = RopeBenchmarkComparison.Create(Runs(4.0, 8.0), Runs(10.0, -2.0), new(), new(), 2, 2.0);
+        var step = comparison.Cases[0].Step;
+
+        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Unavailable);
+        AssertThat(step.ChangePercent).IsEqual(0.0);
+        AssertThat(step.BaselineAverage).IsEqual(6.0);
+        AssertThat(step.CandidateAverage).IsEqual(4.0);
+    }
+
+    [TestCase]
+    public void ANonFiniteRunIsUnavailableAndKeepsFiniteAverages()
+    {
+        var comparison = RopeBenchmarkComparison.Create(Runs(100.0, double.NaN), Runs(90.0, 80.0), new(), new(), 2, 2.0);
+        var step = comparison.Cases[0].Step;
+
+        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Unavailable);
+        AssertThat(step.ChangePercent).IsEqual(0.0);
+        AssertThat(step.BaselineAverage).IsEqual(100.0);
+        AssertThat(step.CandidateAverage).IsEqual(85.0);
+    }
+
+    [TestCase]
     public void EveryVerdictHasItsLowercaseWireName()
     {
         AssertThat(RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Faster)).IsEqual("faster");
@@ -219,9 +255,6 @@ public class BenchmarkComparisonTest
         AssertThat(json["comparison"]["runs_per_arm"].GetValue<int>()).IsEqual(3);
         AssertThat(json["comparison"]["windows_per_case"].GetValue<int>()).IsEqual(3);
         AssertThat(json["comparison"]["threshold_percent"].GetValue<double>()).IsEqual(2.0);
-        AssertThat(json["comparison"]["rounds"]).IsNull();
-        AssertThat(json["comparison"]["pair_count"]).IsNull();
-        AssertThat(json["comparison"]["required_agreement"]).IsNull();
         AssertThat(json["configurations"]["baseline"]["rig"]["width"].GetValue<double>()).IsEqual(20.0);
         AssertThat(json["configurations"]["candidate"]["rig"]["width"].GetValue<double>()).IsEqual(22.0);
         AssertThat(json["runs"].AsArray().Count).IsEqual(6);
@@ -230,8 +263,6 @@ public class BenchmarkComparisonTest
         {
             AssertThat(json["runs"][i]["arm"].GetValue<string>()).IsEqual(i < 3 ? "baseline" : "candidate");
             AssertThat(json["runs"][i]["run"].GetValue<int>()).IsEqual((i % 3) + 1);
-            AssertThat(json["runs"][i]["round"]).IsNull();
-            AssertThat(json["runs"][i]["pair"]).IsNull();
         }
 
         AssertThat(json["cases"][0]["step"]["baseline_average_us"].GetValue<double>()).IsEqual(100.0);
@@ -240,8 +271,6 @@ public class BenchmarkComparisonTest
         AssertThat(json["cases"][0]["step"]["verdict"].GetValue<string>()).IsEqual(
             RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Faster)
         );
-        AssertThat(json["cases"][0]["step"]["agreement"]).IsNull();
-        AssertThat(json["cases"][0]["step"]["round_changes_percent"]).IsNull();
     }
 
     #region Utility

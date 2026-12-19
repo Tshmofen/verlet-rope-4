@@ -5,7 +5,7 @@ using VerletRope4.Benchmark.Measurement.Statistics;
 
 namespace VerletRope4.Benchmark.Report.Styling;
 
-/// <summary> The report as text: fixed-width cells, the rows they are grouped into, and the colour that says what a span is. </summary>
+/// <summary> Fixed-width text cells and colour markup for benchmark reports. </summary>
 public static partial class RopeBenchmarkFormat
 {
     private const int LabelWidth = 9;

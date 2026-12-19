@@ -1,11 +1,11 @@
 ﻿namespace VerletRope4.Benchmark.Report.Output;
 
-/// <summary> How the benchmark scene paces its frames, which is what it leaves to the project or forces for a measurement. </summary>
+/// <summary> Frame pacing strategy for a benchmark run. </summary>
 public enum RopeBenchmarkFramePacing
 {
-    /// <summary> Leaves vertical sync and the frame cap as the project and the command line set them. </summary>
+    /// <summary> Leaves vertical sync and the frame cap unchanged. </summary>
     Project,
 
-    /// <summary> Disables vertical sync and removes the frame cap, then puts both back when the HUD leaves the tree. </summary>
+    /// <summary> Disables vertical sync and removes the frame cap while active. </summary>
     Uncapped
 }

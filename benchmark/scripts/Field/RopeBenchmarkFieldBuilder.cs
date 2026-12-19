@@ -7,7 +7,7 @@ using VerletRope4.Physics;
 
 namespace VerletRope4.Benchmark.Field;
 
-/// <summary> Builds the ropes and the obstacle boxes one field is measured with, under the rig that owns them. </summary>
+/// <summary> Builds the ropes and obstacle boxes for a benchmark field. </summary>
 public static class RopeBenchmarkFieldBuilder
 {
     private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);

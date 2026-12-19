@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The JSON array file: appending, pausing, content-checked resume and the user fallback it resumes at. </summary>
+/// <summary> JSON array appending, pause/resume integrity checks and fallback paths. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

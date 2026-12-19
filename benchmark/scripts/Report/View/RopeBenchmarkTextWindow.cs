@@ -5,7 +5,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.View;
 
-/// <summary> The text, copy button, feedback and fitted box shared by the live report and the results table. </summary>
+/// <summary> A framed read-only text window with copy feedback and optional actions. </summary>
 internal sealed class RopeBenchmarkTextWindow
 {
     private const double CopiedFeedbackSeconds = 1.0;

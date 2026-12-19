@@ -16,7 +16,7 @@ public sealed class RopeBenchmarkComparison
     /// <summary> The configuration the scene had when the comparison started. </summary>
     public RopeBenchmarkRigSnapshot Candidate { get; init; }
 
-    /// <summary> Percentage an average change has to exceed, rounded to the three decimals the reports print, before a verdict calls it faster or slower. </summary>
+    /// <summary> Percentage an average change has to exceed, rounded to three decimals, before a verdict calls it faster or slower. </summary>
     public double ThresholdPercent { get; init; }
 
     /// <summary> Runs of each configuration whose per-case values the comparison averages. </summary>
@@ -34,15 +34,14 @@ public sealed class RopeBenchmarkComparison
 
     /// <summary>
     /// Averages each arm's runs into per-case metric comparisons. Every run has to carry the same case numbers with the same
-    /// ropes and particles, and the change and the threshold are rounded to the three decimals the reports print before the
-    /// verdict is decided. A metric is <see cref="RopeBenchmarkMetricVerdict.Unavailable"/> when any run reports a negative
-    /// value for it or when its baseline average is zero or negative; a nonpositive baseline still records both averages
-    /// with a change of zero, so the reported candidate is never lost to the unavailable verdict.
+    /// ropes and particles, and the change and the threshold are rounded to three decimals before the verdict is decided.
+    /// A metric is <see cref="RopeBenchmarkMetricVerdict.Unavailable"/> when any run reports a negative value for it or when
+    /// its baseline average is zero or negative. Both arm averages are recorded in either case, with a change of zero.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// An arm has no runs or the arms have a different number of runs, a run or one of its cases is missing, a run has no
-    /// cases or repeats a case number, or a run's case numbers or a case's ropes and particles differ from the first
-    /// baseline run.
+    /// cases or repeats a case number, a run's case numbers or a case's ropes and particles differ from the first baseline
+    /// run, or the threshold is negative or non-finite.
     /// </exception>
     public static RopeBenchmarkComparison Create(
         IReadOnlyList<RopeBenchmarkComparisonRun> baselineRuns,
@@ -58,6 +57,11 @@ public sealed class RopeBenchmarkComparison
         if (windowsPerCase < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(windowsPerCase), windowsPerCase, "A comparison needs at least one window per case.");
+        }
+
+        if (!double.IsFinite(thresholdPercent) || thresholdPercent < 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(thresholdPercent), thresholdPercent, "A comparison needs a finite, non-negative threshold.");
         }
 
         if (baselineRuns.Count != candidateRuns.Count)
@@ -217,21 +221,16 @@ public sealed class RopeBenchmarkComparison
     {
         var baselineValues = new double[baselineLookup.Length];
         var candidateValues = new double[candidateLookup.Length];
-        var isUnavailable = baselineLookup
-            .Where((t, i) =>
-                !TryRead(t, caseNumber, read, out baselineValues[i])
-                || !TryRead(candidateLookup[i], caseNumber, read, out candidateValues[i])
-            )
-            .Any();
-
-        if (isUnavailable)
+        var hasInvalidValue = false;
+        for (var i = 0; i < baselineLookup.Length; i++)
         {
-            return Unavailable();
+            hasInvalidValue |= !TryRead(baselineLookup[i], caseNumber, read, out baselineValues[i]);
+            hasInvalidValue |= !TryRead(candidateLookup[i], caseNumber, read, out candidateValues[i]);
         }
 
-        var baselineAverage = baselineValues.Average();
-        var candidateAverage = candidateValues.Average();
-        if (baselineAverage <= 0.0)
+        var baselineAverage = FiniteAverage(baselineValues);
+        var candidateAverage = FiniteAverage(candidateValues);
+        if (hasInvalidValue || baselineAverage <= 0.0)
         {
             return new RopeBenchmarkMetricComparison
             {
@@ -259,7 +258,19 @@ public sealed class RopeBenchmarkComparison
         out double value)
     {
         value = 0.0;
-        return cases.TryGetValue(caseNumber, out var summary) && (value = read(summary)) >= 0.0;
+        if (!cases.TryGetValue(caseNumber, out var summary))
+        {
+            return false;
+        }
+
+        value = read(summary);
+        return double.IsFinite(value) && value >= 0.0;
+    }
+
+    private static double FiniteAverage(double[] values)
+    {
+        var finite = values.Where(double.IsFinite).ToArray();
+        return finite.Length > 0 ? finite.Average() : 0.0;
     }
 
     private static RopeBenchmarkMetricVerdict Verdict(double change, double roundedThresholdPercent)
@@ -270,11 +281,6 @@ public sealed class RopeBenchmarkComparison
         }
 
         return change < 0.0 ? RopeBenchmarkMetricVerdict.Faster : RopeBenchmarkMetricVerdict.Slower;
-    }
-
-    private static RopeBenchmarkMetricComparison Unavailable()
-    {
-        return new RopeBenchmarkMetricComparison { Verdict = RopeBenchmarkMetricVerdict.Unavailable };
     }
 
     #endregion

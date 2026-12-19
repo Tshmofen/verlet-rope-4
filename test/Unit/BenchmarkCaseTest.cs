@@ -5,7 +5,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> How the reports of one sweep case are folded into the numbers its row and object carry. </summary>
+/// <summary> Folding window reports into case metrics and totals. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

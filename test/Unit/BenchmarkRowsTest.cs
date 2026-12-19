@@ -7,7 +7,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The settings rows' staged batch: what Apply and Restore report, and the lock a running operation takes.</summary>
+/// <summary> Staged settings-row changes and edit locking. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

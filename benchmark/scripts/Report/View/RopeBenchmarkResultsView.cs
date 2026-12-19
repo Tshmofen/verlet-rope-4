@@ -8,7 +8,7 @@ using VerletRope4.Benchmark.Report.Text;
 
 namespace VerletRope4.Benchmark.Report.View;
 
-/// <summary> Draws the last sweep or comparison in the right-hand window slot, with copy feedback and a way back to the live report.</summary>
+/// <summary> A window for the latest sweep or comparison results. </summary>
 internal sealed class RopeBenchmarkResultsView
 {
     private readonly RopeBenchmarkTextWindow _text;
@@ -30,7 +30,7 @@ internal sealed class RopeBenchmarkResultsView
         _text.Visible = false;
     }
 
-    /// <summary> Text of the displayed result, which is what the copy button hands to the clipboard.</summary>
+    /// <summary> Plain text of the displayed result. </summary>
     public string LastReport => _text.LastReport;
 
     public void ShowSweep(RopeBenchmarkSweepResult result)

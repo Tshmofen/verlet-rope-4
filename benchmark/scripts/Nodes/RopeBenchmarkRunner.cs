@@ -15,8 +15,8 @@ using VerletRope4.Benchmark.Report.Styling;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Measures the rig configuration captured as the baseline and the one the scene has when the comparison starts.
-/// Each arm is a complete sweep repeated the configured number of times, and their per-case averages form the comparison.
+/// Measures the baseline and candidate rig configurations as repeated complete sweeps, then averages each arm's per-case
+/// metrics.
 /// </summary>
 public partial class RopeBenchmarkRunner : Node
 {
@@ -58,17 +58,17 @@ public partial class RopeBenchmarkRunner : Node
     [Export] public NodePath SweepPath { get; set; } = new("../Sweep");
     /// <summary> Complete sweeps each arm measures; their per-case values are averaged. </summary>
     [Export(PropertyHint.Range, "1,10")] public int RunsPerArm { get; set; } = 3;
-    /// <summary> Measurement windows each comparison case collects, independently of the standalone sweep's reports. </summary>
+    /// <summary> Measurement windows collected for each comparison case. </summary>
     [Export(PropertyHint.Range, "1,10")] public int WindowsPerCase { get; set; } = 3;
-    /// <summary> Percentage an average change has to exceed, rounded to the three decimals the reports print, before a verdict can call the candidate faster or slower. </summary>
+    /// <summary> Percentage an average change has to exceed, rounded to three decimals, before a verdict can call the candidate faster or slower. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float ThresholdPercent { get; set; } = 2.0f;
-    /// <summary> File the comparison is written to when it ends; blank leaves it unwritten. </summary>
+    /// <summary> File receiving the comparison JSON; blank disables writing. </summary>
     [Export] public string ResultPath { get; set; } = "res://.temp/verlet-rope-benchmark-compare.json";
 
-    /// <summary> Raised when the baseline, the running state or the current sweep changes. </summary>
+    /// <summary> Raised when comparison state or progress changes. </summary>
     public event Action Changed;
 
-    /// <summary> Raised after a completed comparison has written its result and restored the benchmark state. </summary>
+    /// <summary> Raised after a completed comparison is written and benchmark state is restored. </summary>
     public event Action<RopeBenchmarkComparison> Completed;
 
     public bool IsRunning { get; private set; }
@@ -253,6 +253,12 @@ public partial class RopeBenchmarkRunner : Node
         if (!HasBaseline)
         {
             GD.PushWarning($"`{Name}` has no baseline, so there is nothing to compare.");
+            return;
+        }
+
+        if (!float.IsFinite(ThresholdPercent))
+        {
+            GD.PushWarning($"`{Name}` needs a finite `ThresholdPercent` to compare.");
             return;
         }
 

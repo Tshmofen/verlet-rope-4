@@ -11,7 +11,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.Csv;
 
-/// <summary> Renders one completed sweep case as one CSV line under one fixed header, beside the one-row configuration CSV of its sweep. </summary>
+/// <summary> Formats benchmark sweep cases and configuration as CSV. </summary>
 public static class RopeBenchmarkCsv
 {
     private static readonly (string Name, Func<RopeBenchmarkCaseSummary, string> Cell)[] CaseSchema =
@@ -104,30 +104,28 @@ public static class RopeBenchmarkCsv
         ("rig_disabled_when_invisible", source => Number(source.Snapshot.IsDisabledWhenInvisible))
     ];
 
-    /// <summary> The name of every case column, in the order `Row` writes them. </summary>
+    /// <summary> Case column names in output order. </summary>
     public static IReadOnlyList<string> Columns { get; } = Names(CaseSchema);
 
-    /// <summary> The name of every configuration column, in the order `ConfigRow` writes them. </summary>
+    /// <summary> Configuration column names in output order. </summary>
     public static IReadOnlyList<string> ConfigColumns { get; } = Names(ConfigSchema);
 
-    /// <summary> Header of the console line, which names only the numbers a sweep prints per case. </summary>
+    /// <summary> Comma-separated compact case column names. </summary>
     public static string CompactHeader => string.Join(",", Names(CompactSchema));
 
     private static readonly char[] SpecialChars = [',', '"', '\r', '\n'];
 
-    /// <summary> Header line of a case CSV, whose cells are <see cref="Columns"/> joined by commas. </summary>
+    /// <summary> Comma-separated case column names. </summary>
     public static string Header => string.Join(",", Columns);
 
-    /// <summary> Header line of the one-row configuration sidecar, whose cells are <see cref="ConfigColumns"/> joined by commas. </summary>
+    /// <summary> Comma-separated configuration column names. </summary>
     public static string ConfigHeader => string.Join(",", ConfigColumns);
 
-    /// <summary> One case row: the case, its counts and its metrics, in <see cref="Columns"/> order. </summary>
     public static string Row(RopeBenchmarkCaseSummary summary)
     {
         return Join(CaseSchema, summary);
     }
 
-    /// <summary> One configuration row: the run, the sweep and the rig, in <see cref="ConfigColumns"/> order. </summary>
     public static string ConfigRow(RopeBenchmarkCaseSummary summary, RopeBenchmarkRunInfo run, RopeBenchmarkRig rig)
     {
         var snapshot = default(RopeBenchmarkRigSnapshot);
@@ -140,13 +138,12 @@ public static class RopeBenchmarkCsv
         return Join(ConfigSchema, new ConfigSource(summary, run, snapshot));
     }
 
-    /// <summary> The console line of one case, which is <see cref="CompactHeader"/> and no configuration column. </summary>
     public static string CompactRow(RopeBenchmarkCaseSummary summary)
     {
         return Join(CompactSchema, summary);
     }
 
-    /// <summary> The one-row configuration sidecar of <paramref name="path"/>, or an empty path when the CSV path is blank. </summary>
+    /// <summary> Configuration sidecar path for <paramref name="path"/>, or an empty path when it is blank. </summary>
     public static string ConfigPath(string path)
     {
         if (string.IsNullOrEmpty(path))

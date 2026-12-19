@@ -6,7 +6,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Report.Text;
 
-/// <summary> What a report calls each phase, where it sits under the step, and when it is reported idle instead of measured. </summary>
+/// <summary> Display names, hierarchy and serialized names for measured phases. </summary>
 public static class RopeBenchmarkPhaseInfo
 {
     private static readonly RopePhase[] ConstraintPhases =
@@ -22,7 +22,7 @@ public static class RopeBenchmarkPhaseInfo
     public static IReadOnlyList<RopePhase> Constraints { get; } = Array.AsReadOnly(ConstraintPhases);
     public static IReadOnlyList<RopePhase> All { get; } = Array.AsReadOnly(PhaseValues);
 
-    /// <summary> The grouping a report lists <paramref name="phase"/> under, or an empty name when the phase is its own row. </summary>
+    /// <summary> Group <paramref name="phase"/> belongs to, or an empty name when it is top-level. </summary>
     public static string ParentName(RopePhase phase)
     {
         return Array.IndexOf(ConstraintPhases, phase) >= 0 ? WireName(RopePhase.Constraints) : string.Empty;
@@ -44,7 +44,7 @@ public static class RopeBenchmarkPhaseInfo
         };
     }
 
-    /// <summary> The name <paramref name="phase"/> is keyed by in the JSON report, which is its schema `2` wire name.</summary>
+    /// <summary> Schema 2 wire name of <paramref name="phase"/>. </summary>
     public static string WireName(RopePhase phase)
     {
         return phase switch

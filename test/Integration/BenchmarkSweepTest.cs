@@ -18,7 +18,7 @@ using VerletRope4.Tests.Integration.Harness;
 
 namespace VerletRope4.Tests.Integration;
 
-/// <summary> Drives `benchmark` through its file output, cancellation, staged settings and removal of the nodes a run owns. </summary>
+/// <summary> Exercises benchmark file output, cancellation, staged settings and cleanup when owned nodes are removed. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "integration")]
@@ -34,6 +34,57 @@ public class BenchmarkSweepTest
     public async Task TheSceneWritesItsSweepAndComparison()
     {
         await SceneHarness.RunAsync("res://benchmark/benchmark.tscn", RunSceneAsync);
+    }
+
+    [TestCase]
+    public async Task AFailedCaseCsvStillWritesTheConfigurationSidecar()
+    {
+        await SceneHarness.RunAsync("res://benchmark/benchmark.tscn", async (root, checks) =>
+        {
+            var hud = root.GetNode<RopeBenchmarkHud>("Hud");
+            var sweep = root.GetNode<RopeBenchmarkSweep>("Sweep");
+            var blockedPath = $"user://.temp/verlet-rope-benchmark-blocked-{Guid.NewGuid():N}.csv";
+            var configPath = RopeBenchmarkCsv.ConfigPath(blockedPath);
+
+            try
+            {
+                checks.Check(
+                    DirAccess.MakeDirRecursiveAbsolute(blockedPath) == Error.Ok && DirAccess.DirExistsAbsolute(blockedPath),
+                    $"the case CSV path can be occupied by a directory at `{blockedPath}`"
+                );
+                hud.SampleFrames = 10;
+                hud.WarmupWindows = 0;
+                hud.QuitAfterReports = 0;
+                hud.IsPrinting = false;
+                hud.Output = RopeBenchmarkOutput.Sweep;
+                hud.JsonPath = string.Empty;
+                sweep.IsQuittingWhenDone = false;
+                sweep.ReportsPerCase = 1;
+                sweep.RopeCounts = [2];
+                sweep.ParticleCounts = [4];
+                sweep.CsvPath = blockedPath;
+                sweep.StartSweep();
+
+                var budget = SweepBudgetFrames(hud, 1, 1);
+                var frames = 0;
+                while (sweep.IsRunning && frames < budget)
+                {
+                    await SceneHarness.WaitPhysicsFrames(root, 1);
+                    frames++;
+                }
+
+                checks.Check(!sweep.IsRunning, $"the sweep finishes within {budget} physics frames");
+                checks.Check(FileAccess.FileExists(configPath), $"the writable configuration sidecar is still written to `{configPath}`");
+            }
+            finally
+            {
+                Remove(configPath);
+                if (DirAccess.DirExistsAbsolute(blockedPath))
+                {
+                    DirAccess.RemoveAbsolute(blockedPath);
+                }
+            }
+        });
     }
 
     #region Utility
@@ -71,12 +122,6 @@ public class BenchmarkSweepTest
             checks.Check(hud.IsProfiling, "the benchmark HUD opens with the profiler on");
             checks.Check(comparisonRuns.Value == 3, "a comparison opens at three runs per arm");
             checks.Check(comparisonWindows.Value == 3, "a comparison opens at three windows per case");
-            checks.Check(
-                settings.GetNodeOrNull<SpinBox>("Panel/Window/Scroll/Rows/Rounds") == null
-                && settings.GetNodeOrNull<Label>("Panel/Window/Scroll/Rows/Plan") == null,
-                "the comparison has no rounds setting or plan row"
-            );
-
             await CheckDefaultWithoutChangesAsync(checks, root, hud, settings);
             ConfigureInitialRun(checks, hud, sweep, settings, jsonPath, csvPath);
 
@@ -294,8 +339,8 @@ public class BenchmarkSweepTest
         );
         checks.Check(text.Text.Contains("Step (us)") && text.Text.Contains("Verdict"), "the comparison table carries its columns");
         checks.Check(
-            text.Text.Contains($"{runsPerArm} runs per arm | {windowsPerCase} windows per case") && !text.Text.Contains("ABBA"),
-            "the comparison table names its configured runs and windows and no ABBA rounds"
+            text.Text.Contains($"{runsPerArm} runs per arm | {windowsPerCase} windows per case"),
+            "the comparison table names its configured runs and windows"
         );
         checks.Check(
             summary.Text == $"Compare complete | {verdicts} verdicts",
@@ -891,6 +936,15 @@ public class BenchmarkSweepTest
         var resultPath = $"user://.temp/verlet-rope-benchmark-exit-rig-{Guid.NewGuid():N}.json";
         var savedRopes = rig.RopeCount;
         var savedParticles = rig.SimulationParticles;
+        var reportsAfterRigRemoval = 0;
+        Action<RopeBenchmarkReport> countReportsAfterRigRemoval = _ =>
+        {
+            if (!rig.IsInsideTree())
+            {
+                reportsAfterRigRemoval++;
+            }
+        };
+        hud.Reported += countReportsAfterRigRemoval;
 
         try
         {
@@ -1018,6 +1072,12 @@ public class BenchmarkSweepTest
             CheckRowEditing(checks, settings, true, "after the rig is removed");
             checks.Check(!FileAccess.FileExists(resultPath), "the aborted comparison writes no result");
 
+            await SceneHarness.WaitPhysicsFrames(root, HudReportBudgetFrames(hud, 2));
+            checks.Check(
+                reportsAfterRigRemoval == 0,
+                $"the HUD publishes no reports while its rig is outside the tree, it published {reportsAfterRigRemoval}"
+            );
+
             rig.RequestReady();
             root.AddChild(rig);
             await SceneHarness.WaitPhysicsFrames(root, 1);
@@ -1025,6 +1085,7 @@ public class BenchmarkSweepTest
         }
         finally
         {
+            hud.Reported -= countReportsAfterRigRemoval;
             Remove(sweepJsonPath);
             Remove(sweepCsvPath);
             Remove(RopeBenchmarkCsv.ConfigPath(sweepCsvPath));
@@ -1550,11 +1611,6 @@ public class BenchmarkSweepTest
             Math.Abs(settings["threshold_percent"].GetValue<double>() - thresholdPercent) < 0.0005,
             $"the comparison records the threshold it planned to use, it records {settings["threshold_percent"]}"
         );
-        checks.Check(
-            settings["rounds"] is null && settings["pair_count"] is null && settings["required_agreement"] is null,
-            "the comparison records no rounds, pairs or required agreement"
-        );
-
         var baselineWidth = json["configurations"]["baseline"]["rig"]["rope_width"].GetValue<double>();
         var candidateWidth = json["configurations"]["candidate"]["rig"]["rope_width"].GetValue<double>();
         checks.Check(Mathf.IsEqualApprox((float)baselineWidth, 0.07f), $"the baseline keeps its rope width, it records {baselineWidth}");
@@ -1572,7 +1628,6 @@ public class BenchmarkSweepTest
 
             checks.Check(arm == expectedArm, $"comparison run {i + 1} measures the {expectedArm}, it records `{arm}`");
             checks.Check(run == expectedRun, $"comparison run {i + 1} is run {expectedRun} of its arm, it records {run}");
-            checks.Check(runs[i]["round"] is null && runs[i]["pair"] is null, $"comparison run {i + 1} records no round or pair");
             checks.Check(runCases.Count == plannedCases, $"comparison run {i + 1} carries its {plannedCases} planned case(s), it carries {runCases.Count}");
 
             for (var caseIndex = 0; caseIndex < runCases.Count; caseIndex++)
@@ -1594,7 +1649,6 @@ public class BenchmarkSweepTest
                 && cases[caseIndex]["step"]["candidate_average_us"].GetValue<double>() > 0.0,
                 $"comparison case {caseIndex + 1} records the average of each arm's step runs"
             );
-            checks.Check(cases[caseIndex]["step"]["agreement"] is null, $"comparison case {caseIndex + 1} records no agreement");
             CheckVerdict(checks, cases[caseIndex], "step");
             CheckVerdict(checks, cases[caseIndex], "field");
             CheckVerdict(checks, cases[caseIndex], "tick");

@@ -14,7 +14,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Report.Json;
 
-/// <summary> Renders one window, or one completed sweep case, as one element of the JSON array a sweep, a spreadsheet or a diff of two runs reads. </summary>
+/// <summary> Serializes benchmark window, sweep case and comparison data as JSON. </summary>
 public static class RopeBenchmarkJson
 {
     private const int SchemaVersion = 2;
@@ -92,7 +92,7 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
-    /// <summary> Renders one completed sweep case as one element of the array, beside the CSV row that holds the same medians. </summary>
+    /// <summary> Renders one completed sweep case as a JSON object. </summary>
     public static string DescribeCase(RopeBenchmarkCaseSummary summary, RopeBenchmarkRig rig, RopeBenchmarkRunInfo run)
     {
         var json = new JsonObject
@@ -125,7 +125,7 @@ public static class RopeBenchmarkJson
         return json.ToJsonString();
     }
 
-    /// <summary> Renders the comparison of two rig configurations, with every run it averaged and one verdict per case.</summary>
+    /// <summary> Renders the comparison of two rig configurations with every averaged run and verdict. </summary>
     public static string DescribeComparison(RopeBenchmarkComparison comparison, RopeBenchmarkRunInfo run)
     {
         var json = new JsonObject

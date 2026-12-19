@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> Where the generated field drops its dynamic boxes and which overlapping requests it skips.</summary>
+/// <summary> Dynamic body placement and overlap skipping. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

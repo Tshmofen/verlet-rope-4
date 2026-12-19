@@ -4,7 +4,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The comma-separated rope and particle count lists a sweep reads from its settings rows. </summary>
+/// <summary> Parsing and validation of comma-separated count lists. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

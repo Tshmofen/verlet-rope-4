@@ -3,8 +3,7 @@
 namespace VerletRope4.Benchmark.Report.Styling;
 
 /// <summary>
-/// Font, colours, styles and the metrics the settings panel and both text windows are laid out with, so their tops, bottoms
-/// and text sizes stay in step whatever the viewport is resized to.
+/// Fonts, colours, styles and fitted metrics for the benchmark windows.
 /// </summary>
 public static class RopeBenchmarkTheme
 {
@@ -22,12 +21,12 @@ public static class RopeBenchmarkTheme
 
     // Column budgets
     private const int ReportColumns = 90;
-    // One spare column keeps the budget above the minimum widths of the controls at small font sizes.
+    // One spare column keeps the settings width above control minimums at small font sizes.
     private const int SettingsColumns = 39;
     private const int SettingsLabelColumns = 12;
 
-    // The scroll container draws the vertical scrollbar beside its child, so the settings budget carries that width as well;
-    // without it the panel's own minimum wins the layout with a width the pair of windows knows nothing about.
+    // The scroll container draws its vertical scrollbar beside its content, so the settings width reserves that width too;
+    // without it the content's own minimum can exceed the shared width.
     private const int ScrollBarWidth = 8;
 
     private const int PaddingPerMargin = 2;
@@ -104,10 +103,10 @@ public static class RopeBenchmarkTheme
 
     #region Layout
 
-    /// <summary> The fitted metrics and positions the settings panel and the report share.</summary>
+    /// <summary> Fitted font size, margins, padding, widths and positions of the benchmark windows. </summary>
     public readonly record struct WindowLayout(int FontSize, int LayoutMargin, int Padding, float LayoutSettingsWidth, float LayoutReportWidth, float SettingsLeft, float ReportLeft);
 
-    /// <summary> Font size the display settings ask for at this viewport, before fitting the pair to the available width.</summary>
+    /// <summary> Font size the display settings request at this viewport, before fitting the windows to the available width.</summary>
     public static int RequestedFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
         fontSize = Mathf.Max(1, fontSize);
@@ -116,8 +115,8 @@ public static class RopeBenchmarkTheme
     }
 
     /// <summary>
-    /// Computes the settings panel and the text slot from one scale. The requested font is scaled to the viewport and reduced
-    /// until the pair fits, normally not below <see cref="MinFontSize"/>; a narrow viewport can still go smaller.
+    /// Computes the settings and text layouts from one scale. The requested font is scaled to the viewport and reduced until
+    /// both fit, normally not below <see cref="MinFontSize"/>; a narrow viewport can still go smaller.
     /// </summary>
     public static WindowLayout MeasureLayout(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
@@ -128,8 +127,8 @@ public static class RopeBenchmarkTheme
     }
 
     /// <summary>
-    /// Places the pair for a chosen effective font. A settings minimum wider than the text budget is reserved instead, and
-    /// the caller uses that to fit against the controls' measured minimum rather than an estimate.
+    /// Places both windows for a chosen effective font. A settings minimum wider than its text allowance is reserved rather
+    /// than clipped.
     /// </summary>
     public static WindowLayout LayoutForFont(int fittedFontSize, int requestedFontSize, Vector2 viewportSize, float settingsMinimumWidth = 0.0f)
     {
@@ -142,7 +141,7 @@ public static class RopeBenchmarkTheme
         return new WindowLayout(fittedFontSize, margin, padding, settingsWidth, reportWidth, settingsLeft, reportLeft);
     }
 
-    /// <summary> Narrowest viewport the pair fits at the normal minimum font, which a windowed benchmark enforces.</summary>
+    /// <summary> Narrowest viewport at which both windows fit at the normal minimum font. </summary>
     public static int MinimumViewportWidth()
     {
         var margin = MarginForFont(MinFontSize, MinFontSize);
@@ -190,8 +189,8 @@ public static class RopeBenchmarkTheme
     }
 
     /// <summary>
-    /// Sizes the report text from a fitted layout. The label is measured against the box less the footer row the copy
-    /// button draws in and, for a captioned table, its caption, so neither pushes the text past the shared height.
+    /// Sizes the report text from a fitted layout. The label is measured against the box less the footer row and, for a
+    /// captioned table, its caption, so neither pushes the text past the shared height.
     /// </summary>
     public static void FitReport(RichTextLabel label, StyleBoxFlat style, WindowLayout layout, Vector2 viewportSize, bool hasCaption = false)
     {

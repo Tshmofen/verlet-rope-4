@@ -68,7 +68,7 @@ public static class RopeBenchmarkReportText
         return lines;
     }
 
-    /// <summary> The lines a window shows before its first report, which says how long that takes. </summary>
+    /// <summary> Placeholder lines shown while the first report is pending. </summary>
     public static List<(string Plain, string Rich)> ComposePlaceholder(long pendingFrames)
     {
         var lines = new List<(string Plain, string Rich)>();

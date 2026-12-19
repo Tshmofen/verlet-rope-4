@@ -1,6 +1,6 @@
 ﻿namespace VerletRope4.Benchmark.Measurement.Comparisons;
 
-/// <summary> The verdict of one metric comparison, whose lowercase wire strings <see cref="RopeBenchmarkMetricComparison.WireName"/> gives. </summary>
+/// <summary> Outcome of comparing one benchmark metric. </summary>
 public enum RopeBenchmarkMetricVerdict
 {
     Faster,
@@ -18,10 +18,10 @@ public sealed class RopeBenchmarkMetricComparison
     /// <summary> Mean of the candidate runs' reported case values. </summary>
     public double CandidateAverage { get; init; }
 
-    /// <summary> Percentage change from the baseline average to the candidate average, where a negative value costs less, at the three decimals the reports print. </summary>
+    /// <summary> Percentage change from baseline to candidate, where a negative value costs less, rounded to three decimals. </summary>
     public double ChangePercent { get; init; }
 
-    /// <summary> The change against the threshold, both at the three decimals the reports print. </summary>
+    /// <summary> Outcome of comparing the rounded change against the rounded threshold. </summary>
     public RopeBenchmarkMetricVerdict Verdict { get; init; }
 
     public static string WireName(RopeBenchmarkMetricVerdict verdict)

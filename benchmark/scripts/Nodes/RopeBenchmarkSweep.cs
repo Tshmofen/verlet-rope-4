@@ -14,9 +14,8 @@ using VerletRope4.Utility;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Measures every rope count against every particle count and folds each case's windows into one console line under
-/// <see cref="RopeBenchmarkCsv.CompactHeader"/> and, when the HUD's output is `Sweep`, one row under
-/// <see cref="RopeBenchmarkCsv.Header"/> to <see cref="CsvPath"/> beside one configuration row and one object a case.
+/// Runs a benchmark sweep over the Cartesian product of configured rope and particle counts, folding each case's windows
+/// into one result.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
@@ -47,24 +46,24 @@ public partial class RopeBenchmarkSweep : Node
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
-    /// <summary> Rope counts a sweep measures. Opened at a small grid, so the panel's `Sweep` button measures something. </summary>
+    /// <summary> Rope counts to measure. </summary>
     [Export] public int[] RopeCounts { get; set; } = [8, 16, 32];
     [Export] public int[] ParticleCounts { get; set; } = [10, 20];
     [Export(PropertyHint.Range, "1,10")] public int ReportsPerCase { get; set; } = 3;
-    /// <summary> Ends a headless run after the last case, since there is nothing drawn there to follow the next one from. </summary>
+    /// <summary> Quits after the last case when running headless. </summary>
     [Export] public bool IsQuittingWhenDone { get; set; } = true;
-    /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
+    /// <summary> Starts the sweep when the scene is ready. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
-    /// <summary> File a sweep adds its case rows to, beside its `[name]-config.csv` configuration sidecar, which is only opened when the HUD's output is `Sweep`; blank leaves both unwritten. </summary>
+    /// <summary> File receiving sweep case rows, with a `-config.csv` configuration sidecar; blank disables both. </summary>
     [Export] public string CsvPath { get; set; } = "res://.temp/verlet-rope-benchmark-sweep.csv";
 
-    /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
+    /// <summary> Raised when sweep state or progress changes. </summary>
     public event Action Changed;
 
-    /// <summary> Raised once for every completed case, which is what the comparison runner collects its runs from. </summary>
+    /// <summary> Raised once for every completed case. </summary>
     public event Action<RopeBenchmarkCaseSummary> CaseMeasured;
 
-    /// <summary> Raised when a sweep stops, with the cases it completed and whether it finished its grid. </summary>
+    /// <summary> Raised when a sweep stops with its completed cases and planned grid. </summary>
     public event Action<RopeBenchmarkSweepResult> Finished;
 
     public bool IsRunning { get; private set; }
@@ -142,7 +141,7 @@ public partial class RopeBenchmarkSweep : Node
         }
     }
 
-    /// <summary> Whole-percent progress, where 100 is the end of the sweep's planned windows rather than the UI hiding its progress.</summary>
+    /// <summary> Whole-percent progress toward the planned windows. </summary>
     public int ProgressPercent => (int)Math.Floor(ProgressFraction * 100.0);
 
     /// <summary> Current warm-up or measurement window, one-based, or zero while rebuilding or finishing.</summary>
@@ -180,7 +179,7 @@ public partial class RopeBenchmarkSweep : Node
         }
     }
 
-    /// <summary> Whether both lists hold counts a sweep can measure, which keeps the panel's button off while one is empty. </summary>
+    /// <summary> Whether both count lists contain values within the rig's supported ranges. </summary>
     public bool HasCounts => RopeBenchmarkCounts.IsUsable(RopeCounts, RopeBenchmarkRig.MinRopeCount, RopeBenchmarkRig.MaxRopeCount)
                              && RopeBenchmarkCounts.IsUsable(ParticleCounts, RopeBenchmarkRig.MinParticles, RopeBenchmarkRig.MaxParticles);
 
@@ -348,7 +347,7 @@ public partial class RopeBenchmarkSweep : Node
         Stop(false);
     }
 
-    /// <summary> Stops the sweep when its comparison owner is leaving the tree, without notifying the settings panel. </summary>
+    /// <summary> Stops the sweep without notification or output. </summary>
     internal void ReleaseSweep()
     {
         if (IsRunning)
@@ -369,11 +368,13 @@ public partial class RopeBenchmarkSweep : Node
         if (_csv == null)
         {
             GD.PushWarning($"`{Name}` could not open `{CsvPath}` for the sweep: {FileAccess.GetOpenError()}.");
-            return;
+        }
+        else
+        {
+            _csv.StoreString(RopeBenchmarkCsv.Header + "\n");
+            _csv.Flush();
         }
 
-        _csv.StoreString(RopeBenchmarkCsv.Header + "\n");
-        _csv.Flush();
         OpenCsvConfig();
     }
 

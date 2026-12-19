@@ -4,7 +4,7 @@ using VerletRope4.Benchmark.Report.View;
 
 namespace VerletRope4.Benchmark.Panel;
 
-/// <summary> Fits the settings panel to the viewport, including the measured control minimum that can force a smaller font. </summary>
+/// <summary> Fits the settings panel to the viewport, including the controls' measured minimum width. </summary>
 internal sealed class RopeBenchmarkPanelLayout(
     RopeBenchmarkWindow panel,
     GridContainer grid,
@@ -13,8 +13,8 @@ internal sealed class RopeBenchmarkPanelLayout(
 )
 {
     /// <summary>
-    /// The controls' own minimum width can exceed the text budget, especially under fallback fonts, so after each candidate
-    /// is applied that measured width is reserved and the font is reduced until both windows and their gaps fit.
+    /// The controls' own minimum width can exceed the text allowance, especially under fallback fonts, so after each
+    /// candidate is applied that measured width is reserved and the font is reduced until both windows and their gaps fit.
     /// </summary>
     public RopeBenchmarkTheme.WindowLayout Fit(int requestedFontSize, int referenceWidth, Vector2 viewportSize)
     {

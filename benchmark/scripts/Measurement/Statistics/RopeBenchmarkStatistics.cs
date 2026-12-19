@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace VerletRope4.Benchmark.Measurement.Statistics;
 
-/// <summary> The mean, the median and the percentiles the report and a sweep summarise a window with. </summary>
+/// <summary> Mean, median, percentile and spread calculations for benchmark samples. </summary>
 public static class RopeBenchmarkStatistics
 {
     private const double P95 = 0.95;
@@ -29,7 +29,7 @@ public static class RopeBenchmarkStatistics
         return Summarize(Sorted(samples), mean);
     }
 
-    /// <summary> Cost a phase leaves unattributed, floored at zero so a row never reports a negative cost.</summary>
+    /// <summary> Cost a phase leaves unattributed, floored at zero. </summary>
     internal static double Unattributed(double whole, double parts, string container)
     {
         var rest = whole - parts;

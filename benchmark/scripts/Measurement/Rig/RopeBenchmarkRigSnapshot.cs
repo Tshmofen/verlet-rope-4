@@ -67,7 +67,7 @@ public readonly struct RopeBenchmarkRigSnapshot
         };
     }
 
-    /// <summary> Writes every setting this snapshot carries back onto <paramref name="rig"/>, leaving its rope and particle counts to the sweep. </summary>
+    /// <summary> Writes every captured rig setting back onto <paramref name="rig"/>. </summary>
     public void Apply(RopeBenchmarkRig rig)
     {
         rig.FieldWidth = FieldWidth;

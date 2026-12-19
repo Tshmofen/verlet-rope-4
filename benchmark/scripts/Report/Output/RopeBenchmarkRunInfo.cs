@@ -5,7 +5,7 @@ using VerletRope4.Benchmark.Nodes;
 
 namespace VerletRope4.Benchmark.Report.Output;
 
-/// <summary> The run and the machine one report was measured on, which every JSON element and the one-row configuration sidecar carry so two runs can be compared. </summary>
+/// <summary> Metadata for one measured run and its machine. </summary>
 public sealed class RopeBenchmarkRunInfo
 {
     /// <summary> Version the installed addon declares in its plugin.cfg, or <c>unknown</c> when that file cannot be read. </summary>
@@ -17,10 +17,10 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> When the run was captured, as the round-trip UTC form of <see cref="DateTime"/> carries. </summary>
     public string TimestampUtc { get; init; }
 
-    /// <summary> What the run writes, which decides whether the result is a JSON array or a CSV row; a comparison records `Compare`. </summary>
+    /// <summary> Output mode recorded for the run; a comparison records `Compare`. </summary>
     public string Output { get; init; }
 
-    /// <summary> Whether the run has no window, which is what the renderer, the GPU and the vertical sync report. </summary>
+    /// <summary> Whether the run has no display window. </summary>
     public bool IsHeadless { get; init; }
 
     /// <summary> Whether the profiler was on for the measured steps, without which every step column reads zero. </summary>
@@ -31,10 +31,10 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Windows measured and discarded before the first one that counts. </summary>
     public int WarmupWindows { get; init; }
 
-    /// <summary> Windows the `Repeat` row of a report looks back over, the recent-history length of its median and spread. </summary>
+    /// <summary> Number of recent windows retained for repeat statistics. </summary>
     public int Repeats { get; init; }
 
-    /// <summary> Tick time a report compares the field against, in milliseconds, which follows the physics rate when the HUD sets none. </summary>
+    /// <summary> Target tick duration in milliseconds. </summary>
     public double TargetTickMilliseconds { get; init; }
 
     public int PhysicsTicksPerSecond { get; init; }
@@ -60,13 +60,13 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Window height in pixels. </summary>
     public int WindowHeight { get; init; }
 
-    /// <summary> Reads the run settings off <paramref name="hud"/> and the machine off <see cref="RopeBenchmarkEnvironment"/>. </summary>
+    /// <summary> Captures the run settings from <paramref name="hud"/> and the machine from <see cref="RopeBenchmarkEnvironment"/>. </summary>
     public static RopeBenchmarkRunInfo Capture(RopeBenchmarkHud hud)
     {
         return Capture(hud, hud.Output.ToString());
     }
 
-    /// <summary> Reads the run settings off <paramref name="hud"/> and records <paramref name="output"/> as what the run writes. </summary>
+    /// <summary> Captures the run settings from <paramref name="hud"/> and records <paramref name="output"/>. </summary>
     public static RopeBenchmarkRunInfo Capture(RopeBenchmarkHud hud, string output)
     {
         var window = RopeBenchmarkEnvironment.WindowSize;

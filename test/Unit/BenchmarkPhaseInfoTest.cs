@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The phase names, grouping and read-only lists the report tree and the JSON parent map share. </summary>
+/// <summary> Phase names, grouping and read-only lists. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

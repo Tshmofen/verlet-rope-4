@@ -1,14 +1,14 @@
 ﻿namespace VerletRope4.Benchmark.Report.Output;
 
-/// <summary> What a run writes to files: nothing, the full report of every window, or the result of every completed sweep case. </summary>
+/// <summary> File output mode for a benchmark run. </summary>
 public enum RopeBenchmarkOutput
 {
-    /// <summary> Nothing is written; the windows and the console are the whole output. </summary>
+    /// <summary> Writes no files. </summary>
     Off,
 
-    /// <summary> Every window is added to the HUD's JSON array as one full report object. </summary>
+    /// <summary> Writes one full JSON object per measured window. </summary>
     Run,
 
-    /// <summary> A sweep writes one JSON object and one case CSV row per completed case, beside the one-row configuration sidecar of the sweep. </summary>
+    /// <summary> Writes one JSON object and one CSV row per completed sweep case, with a one-row configuration CSV. </summary>
     Sweep
 }

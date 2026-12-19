@@ -4,7 +4,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Panel;
 
-/// <summary> Builds the settings footer and wires its action buttons to the panel that owns their state. </summary>
+/// <summary> Builds the settings footer and connects its action buttons. </summary>
 internal sealed class RopeBenchmarkSettingsFooter
 {
     public RopeBenchmarkSettingsFooter(VBoxContainer host, Action apply, Action restoreDefaults, Action rebuild, Action toggleSweep, Action captureBaseline,

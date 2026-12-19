@@ -6,7 +6,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.Text;
 
-/// <summary> A complete or cancelled sweep, or a comparison, as fixed-width table rows and the plain text the copy button hands over.</summary>
+/// <summary> Fixed-width table rows for sweep and comparison results, with a plain-text form stripped of markup. </summary>
 public static class RopeBenchmarkResultsText
 {
     private const int CellGap = 2;

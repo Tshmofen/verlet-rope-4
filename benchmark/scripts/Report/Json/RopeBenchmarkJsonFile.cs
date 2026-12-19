@@ -58,7 +58,7 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
         _hasEntries = true;
     }
 
-    /// <summary> Releases the handle without forgetting the array, so <see cref="Resume"/> can append to the same file. </summary>
+    /// <summary> Releases the file handle while preserving the open array state. </summary>
     public void Pause()
     {
         if (_file == null)
@@ -70,7 +70,7 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
         _file = null;
     }
 
-    /// <summary> Reopens the paused array at its old tail only while the whole file still holds the bytes this writer left there. </summary>
+    /// <summary> Reopens the paused array at its previous tail only while the entire file still matches the bytes this writer left there. </summary>
     public bool Resume()
     {
         if (_file != null)

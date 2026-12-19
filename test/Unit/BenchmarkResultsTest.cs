@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The sweep and comparison tables a UI reads, including their plain clipboard text. </summary>
+/// <summary> Sweep and comparison result tables and their plain text. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -113,8 +113,6 @@ public class BenchmarkResultsTest
         AssertThat(plain.Contains("slower")).IsTrue();
         AssertThat(plain.Contains("no detectable change")).IsTrue();
         AssertThat(plain.Contains("unavailable")).IsTrue();
-        AssertThat(plain.Contains("not settled")).IsFalse();
-        AssertThat(plain.Contains("ABBA")).IsFalse();
         AssertThat(plain.Contains("n/a")).IsTrue();
         AssertThat(plain.Contains("[color=")).IsFalse();
         AssertThat(rich.Contains($"[color={RopeBenchmarkTheme.CountColor}]faster")).IsTrue();

@@ -13,7 +13,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Tests.Unit.Harness;
 
-/// <summary> The non-default rig, run and folded case the benchmark suites read their expected values from. </summary>
+/// <summary> Non-default benchmark fixtures with distinct values in every field. </summary>
 public static class BenchmarkFixtures
 {
     /// <summary> A rig whose every setting differs from its export default, so a lost field cannot pass unnoticed. </summary>
@@ -46,15 +46,15 @@ public static class BenchmarkFixtures
         };
     }
 
-    /// <summary> A sweep run whose GPU name needs a quoted CSV cell and whose profiling flag the caller chooses. </summary>
-    public static RopeBenchmarkRunInfo CreateRun(bool isProfiling = false, string gpu = "GPU, Inc.")
+    /// <summary> A run with a GPU name that needs CSV quoting and a parameterized profiling flag. </summary>
+    public static RopeBenchmarkRunInfo CreateRun(bool isProfiling = false, string gpu = "GPU, Inc.", string output = "Sweep")
     {
         return new RopeBenchmarkRunInfo
         {
             AddonVersion = "1.2.3",
             Commit = "0123456789abcdef",
             TimestampUtc = "2026-01-01T00:00:00.0000000Z",
-            Output = "Sweep",
+            Output = output,
             IsHeadless = true,
             IsProfiling = isProfiling,
             SampleFrames = 10,
@@ -72,7 +72,7 @@ public static class BenchmarkFixtures
         };
     }
 
-    /// <summary> One window's report, with the statistics a case folds and the phase table every report carries. </summary>
+    /// <summary> A report with the supplied statistics and one microsecond for every phase. </summary>
     public static RopeBenchmarkReport CreateReport(
         int frames,
         int ticks,
@@ -104,7 +104,7 @@ public static class BenchmarkFixtures
         };
     }
 
-    /// <summary> One folded case, with a distinct number in every metric the row and the object print. </summary>
+    /// <summary> A folded case with a distinct value in every metric. </summary>
     public static RopeBenchmarkCaseSummary CreateSummary()
     {
         return new RopeBenchmarkCaseSummary

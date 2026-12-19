@@ -12,11 +12,8 @@ using VerletRope4.Utility;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and reports each window on screen and,
-/// when <see cref="IsPrinting"/> is on, through <see cref="GD.Print(string)"/>, adding it to <see cref="JsonPath"/> when
-/// <see cref="Output"/> is `Run`. Printing is on by default and forced on in a headless run, and `Sweep` writes case
-/// files only while a sweep is running. The per-phase part of a report comes from <see cref="RopeProfiler"/>, which this
-/// node enables for as long as it is in the tree.
+/// Measures the benchmark scene over windows of <see cref="SampleFrames"/> frames and produces a report for each one.
+/// Printing, JSON output and profiling are configurable; profiling is enabled while this node is in the tree.
 /// </summary>
 public partial class RopeBenchmarkHud : CanvasLayer
 {
@@ -44,9 +41,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
-    /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
+    /// <summary> Complete windows discarded before measurement begins. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
-    /// <summary> Recent windows the `Repeat` row keeps, each contributing its mean step and field cost. </summary>
+    /// <summary> Number of recent window results retained for repeat statistics. </summary>
     [Export(PropertyHint.Range, "1,10")] public int Repeats { get; set; } = 3;
 
     [Export]
@@ -72,10 +69,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> Prints every report as well as drawing it, which is on by default so a run can be logged without changing a row. </summary>
+    /// <summary> Also writes every report to standard output. </summary>
     [Export] public bool IsPrinting { get; set; } = true;
 
-    /// <summary> Whether the run leaves frame pacing to the project or removes the vsync and frame cap for its reports. </summary>
+    /// <summary> Whether frame pacing is left unchanged or forced uncapped for measurement. </summary>
     [Export]
     public RopeBenchmarkFramePacing FramePacing
     {
@@ -120,10 +117,10 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> Whether a sweep currently owns the window reports of this HUD, which suppresses the `Sweep` warning and is set by `RopeBenchmarkSweep`. </summary>
+    /// <summary> Whether sweep mode currently controls window reports. </summary>
     public bool IsSweeping { get; set; }
 
-    /// <summary> Whether a comparison currently owns the window reports, which keeps them out of its file until the comparison ends. </summary>
+    /// <summary> Whether comparison mode currently controls window reports. </summary>
     public bool IsComparing
     {
         get => _isComparing;
@@ -143,7 +140,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
     }
 
-    /// <summary> File every report is added to as one element of a JSON array, which a sweep or a spreadsheet reads; blank leaves it unwritten. </summary>
+    /// <summary> Destination for the window-report JSON array; blank disables writing. </summary>
     [Export] public string JsonPath { get; set; } = "res://.temp/verlet-rope-benchmark.json";
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
@@ -152,17 +149,17 @@ public partial class RopeBenchmarkHud : CanvasLayer
     [Export(PropertyHint.Range, "10,20")] public int FontSize { get; set; } = RopeBenchmarkTheme.DefaultFontSize;
     /// <summary> Viewport width at which <see cref="FontSize"/> is used; other widths scale the font by their ratio. </summary>
     [Export(PropertyHint.Range, "1536,3840")] public int ReferenceWidth { get; set; } = 1536;
-    /// <summary> Eligible reports after which the scene quits; sweep and comparison windows do not advance it, zero keeps it running, and a headless run defaults to two. </summary>
+    /// <summary> Eligible reports after which the scene quits; zero disables quitting, and non-standalone reports are not counted. </summary>
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
-    /// <summary> Raised once per report, which is what a sweep or an external logger collects windows from. </summary>
+    /// <summary> Raised once for each completed report. </summary>
     public event Action<RopeBenchmarkReport> Reported;
 
     private double TickMilliseconds => TargetFrameMilliseconds > 0.0f ? TargetFrameMilliseconds : MillisecondsPerSecond / Mathf.Max(1, Engine.PhysicsTicksPerSecond);
 
-    /// <summary> Text of the last report, which is what a copy button hands to the clipboard. </summary>
+    /// <summary> Plain text of the last report. </summary>
     public string LastReport => _reportView != null ? _reportView.LastReport : string.Empty;
 
-    /// <summary> Frames the sampler holds in its current window, which the settings panel reads for progress without changing the sampler.</summary>
+    /// <summary> Frames collected in the current measurement window. </summary>
     internal int SampledWindowFrames => _sampler.WindowFrames;
 
     internal int SkippedWarmupWindows => _sampler.WarmupWindowsSkipped;
@@ -209,6 +206,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         _reportView.UpdateCopyFeedback(delta);
 
+        if (_rig != null && (!IsInstanceValid(_rig) || !_rig.IsInsideTree()))
+        {
+            _sampler.Close();
+            return;
+        }
+
         if (_rig != null && _rig.Generation != _generation)
         {
             _generation = _rig.Generation;
@@ -246,13 +249,13 @@ public partial class RopeBenchmarkHud : CanvasLayer
             return;
         }
 
-        // Results owns the slot while open, so F2 must not flip the suppressed live report's remembered visibility.
+        // A suppressed report keeps its remembered visibility instead of toggling an unseen window.
         if (_reportView.IsSuppressed)
         {
             return;
         }
 
-        // Only the drawing is hidden, so the window keeps measuring and the next report is already on the label.
+        // Only drawing is hidden, so measurement continues and the next report is already drawn when shown again.
         _reportView.Toggle();
         GetViewport().SetInputAsHandled();
     }
@@ -343,7 +346,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _jsonRun.Write(JsonPath, () => RopeBenchmarkJson.Describe(report, _rig, RopeBenchmarkRunInfo.Capture(this)));
     }
 
-    /// <summary> Warns once that `Sweep` writes case files rather than the window reports this HUD would add to <see cref="JsonPath"/>. </summary>
+    /// <summary> Warns once that `Sweep` output writes case files rather than window reports. </summary>
     private void WarnSweepWithoutSweep()
     {
         if (IsSweeping || _hasWarnedSweepWithoutSweep)
@@ -418,7 +421,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         _reportView.Fit(FontSize, ReferenceWidth);
     }
 
-    /// <summary> Uses the layout the settings panel fitted against the measured controls, for as long as the panel owns the scene.</summary>
+    /// <summary> Applies fitted layout metrics until <see cref="ReleaseLayout"/> is called. </summary>
     public void ApplyLayout(RopeBenchmarkTheme.WindowLayout layout)
     {
         _hasFittedLayout = true;
@@ -432,7 +435,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
         RefreshLayout();
     }
 
-    /// <summary> Hides the live report while another view owns its window slot, keeping the F2 visibility state for when it returns.</summary>
+    /// <summary> Hides the report without changing its remembered visibility. </summary>
     internal void SuppressReport(bool suppressed)
     {
         _reportView?.SetSuppressed(suppressed);

@@ -11,7 +11,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The rig's exported bounds, the snapshot that writes them back and the field Regenerate builds from them. </summary>
+/// <summary> Rig bounds, snapshots, regeneration and configuration revision tracking. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

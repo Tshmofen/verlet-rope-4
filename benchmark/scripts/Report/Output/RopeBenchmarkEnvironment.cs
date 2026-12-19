@@ -5,7 +5,7 @@ using VerletRope4.Utility;
 
 namespace VerletRope4.Benchmark.Report.Output;
 
-/// <summary> The engine, machine and build a report was measured on, which both the text report and its JSON line name. </summary>
+/// <summary> Engine, machine and build metadata for a benchmark run. </summary>
 public static class RopeBenchmarkEnvironment
 {
 #if DEBUG

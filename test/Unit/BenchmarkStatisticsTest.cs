@@ -5,7 +5,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The median and the percentiles a window, a case and a sweep summary all read from one implementation. </summary>
+/// <summary> Median and percentile calculations for benchmark samples. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

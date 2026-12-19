@@ -45,7 +45,7 @@ public static class RopeBenchmarkFile
 
     /// <summary> Opens the first candidate of <paramref name="path"/> that can be written, creating its directory first, and warns once when that is not the path asked for. </summary>
     /// <param name="path"> The path asked for whose candidates are tried in order. </param>
-    /// <param name="openedPath"> The candidate that was opened, which a resume has to reopen, or an empty path when nothing could be opened. </param>
+    /// <param name="openedPath"> The candidate that was opened, or an empty path when nothing could be opened. </param>
     public static FileAccess OpenForWrite(string path, out string openedPath)
     {
         openedPath = string.Empty;

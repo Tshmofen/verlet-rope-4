@@ -4,16 +4,16 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.View;
 
-/// <summary> The live report window, which F2 toggles and a results table can temporarily suppress. </summary>
+/// <summary> The live benchmark report window. </summary>
 internal sealed class RopeBenchmarkReportView(Node owner)
 {
     private readonly RopeBenchmarkTextWindow _text = new(owner, "Report", null, "Copy the last report to the clipboard.");
     private bool _isShown = true;
 
-    /// <summary> Text of the last report, which is what the copy button hands to the clipboard.</summary>
+    /// <summary> Plain text of the last report. </summary>
     public string LastReport => _text.LastReport;
 
-    /// <summary> Whether a results table owns the report slot and F2 must leave the remembered live-report state alone. </summary>
+    /// <summary> Whether display is suppressed without changing the remembered visibility. </summary>
     public bool IsSuppressed { get; private set; }
 
     public void Toggle()

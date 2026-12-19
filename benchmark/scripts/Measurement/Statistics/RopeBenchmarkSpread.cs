@@ -1,6 +1,6 @@
 ﻿namespace VerletRope4.Benchmark.Measurement.Statistics;
 
-/// <summary> A mean and the percentiles of the samples behind it, which one window reports three times. </summary>
+/// <summary> A mean and the percentiles of the samples behind it. </summary>
 public readonly struct RopeBenchmarkSpread
 {
     public double Mean { get; init; }

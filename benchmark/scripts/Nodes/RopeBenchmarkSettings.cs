@@ -12,7 +12,7 @@ using VerletRope4.Utility;
 
 namespace VerletRope4.Benchmark.Nodes;
 
-/// <summary> Runtime settings for the rig, the HUD, the sweep and the comparison, so a run never needs the inspector. </summary>
+/// <summary> Runtime settings panel for the benchmark nodes. </summary>
 public partial class RopeBenchmarkSettings : CanvasLayer
 {
     private const int RowColumns = 2;
@@ -373,7 +373,8 @@ public partial class RopeBenchmarkSettings : CanvasLayer
         _footer.DefaultButton.Disabled = isBusy;
         _footer.SweepButton.Disabled = isComparing || (!isStandaloneSweep && (_isStaged || _sweep is not { HasCounts: true }));
         _footer.BaselineButton.Disabled = isBusy || _isStaged || _runner == null;
-        _footer.CompareButton.Disabled = !isComparing && (isBusy || _isStaged || _runner is not { HasBaseline: true });
+        _footer.CompareButton.Disabled = !isComparing && (isBusy || _isStaged || _hud == null || _sweep is not { HasCounts: true }
+                                                          || _runner is not { HasBaseline: true });
         _rows.Editable = !isBusy;
     }
 

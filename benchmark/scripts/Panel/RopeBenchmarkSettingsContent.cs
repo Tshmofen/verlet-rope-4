@@ -3,7 +3,7 @@ using VerletRope4.Benchmark.Nodes;
 
 namespace VerletRope4.Benchmark.Panel;
 
-/// <summary> Builds the settings rows from the scene nodes and keeps the rig-owned count rows in step with the rig. </summary>
+/// <summary> Builds settings rows and refreshes the rig-owned count fields. </summary>
 internal sealed class RopeBenchmarkSettingsContent(RopeBenchmarkRows rows, RopeBenchmarkRig rig, RopeBenchmarkHud hud, RopeBenchmarkSweep sweep, RopeBenchmarkRunner runner)
 {
     private SpinBox _ropesField;

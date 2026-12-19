@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace VerletRope4.Benchmark.Panel;
 
-/// <summary> The lists of rope and particle counts a sweep runs, which the panel edits as one line of text. </summary>
+/// <summary> Parsing and formatting for comma-separated count lists. </summary>
 public static class RopeBenchmarkCounts
 {
     public static string Describe(int[] counts)

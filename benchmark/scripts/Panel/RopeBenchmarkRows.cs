@@ -81,7 +81,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         return (changed, affectsMeasurement);
     }
 
-    /// <summary> Sizes everything the grid holds, which the panel re-runs whenever the windows are fitted. </summary>
+    /// <summary> Sizes every control in the grid. </summary>
     public void Fit(int fontSize, int padding)
     {
         var labelWidth = new Vector2(RopeBenchmarkTheme.RowLabelWidth(fontSize), 0.0f);

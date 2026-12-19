@@ -2,7 +2,7 @@
 
 namespace VerletRope4.Benchmark.Measurement.Cases;
 
-/// <summary> The completed cases of a sweep, retained after it stops so a UI can show its table without reading the console or files.</summary>
+/// <summary> The completed cases and plan of a sweep when it stops. </summary>
 public sealed class RopeBenchmarkSweepResult
 {
     /// <summary> Cases completed before the sweep stopped, in the order they were measured. </summary>

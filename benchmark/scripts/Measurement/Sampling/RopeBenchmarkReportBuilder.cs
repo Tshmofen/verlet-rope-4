@@ -7,7 +7,7 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Measurement.Sampling;
 
-/// <summary> Turns one sampled window and its profiler snapshot into the report its text and files read.</summary>
+/// <summary> Turns one sampled window and its profiler snapshot into a benchmark report. </summary>
 internal static class RopeBenchmarkReportBuilder
 {
     private const double MillisecondsPerSecond = 1000.0;

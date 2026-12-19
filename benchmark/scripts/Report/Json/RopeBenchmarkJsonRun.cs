@@ -3,7 +3,7 @@ using System;
 
 namespace VerletRope4.Benchmark.Report.Json;
 
-/// <summary> Owns the HUD's window JSON run: its open array, the path it was opened for and the path that failed.</summary>
+/// <summary> Tracks one append-only JSON array across open, paused and failed paths. </summary>
 internal sealed class RopeBenchmarkJsonRun(string name)
 {
     private readonly RopeBenchmarkJsonFile _file = new();
@@ -21,7 +21,7 @@ internal sealed class RopeBenchmarkJsonRun(string name)
         _path = string.Empty;
     }
 
-    /// <summary> Adds the object <paramref name="json"/> produces to the open array, opening or resuming it for <paramref name="path"/> first.</summary>
+    /// <summary> Adds one JSON element, opening or resuming the array for <paramref name="path"/> first. </summary>
     public bool Write(string path, Func<string> json)
     {
         if (!string.Equals(path, _path, StringComparison.Ordinal))

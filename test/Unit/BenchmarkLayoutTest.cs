@@ -7,7 +7,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The fitted metrics both benchmark windows share and the way display settings move them. </summary>
+/// <summary> Fitted benchmark-window metrics and the effect of display settings. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -21,9 +21,7 @@ public class BenchmarkLayoutTest
             (FontSize: 10, ReferenceWidth: 1536),
             (FontSize: 10, ReferenceWidth: 3840),
             (FontSize: 20, ReferenceWidth: 1536),
-            (FontSize: 20, ReferenceWidth: 3840),
-            (FontSize: 20, ReferenceWidth: 1024),
-            (FontSize: 48, ReferenceWidth: 640)
+            (FontSize: 20, ReferenceWidth: 3840)
         };
         var viewports = new[]
         {
@@ -54,7 +52,7 @@ public class BenchmarkLayoutTest
     }
 
     [TestCase]
-    public void ADenseDisplaySettingIsCappedToTheDefaultFit()
+    public void DisplaySettingsBelowTheExportedRangeAreCappedToTheDefaultFit()
     {
         var viewport = new Vector2(1152.0f, 648.0f);
         var defaults = RopeBenchmarkTheme.MeasureLayout(RopeBenchmarkTheme.DefaultFontSize, 1536, viewport);

@@ -14,7 +14,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The one three-decimal representation the CSV, JSON and result tables share at rounding ties and negative zero.</summary>
+/// <summary> Canonical three-decimal rounding, formatting and negative zero. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

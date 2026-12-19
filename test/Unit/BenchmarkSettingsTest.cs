@@ -8,14 +8,14 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The settings panel's state, its actions and the help every control carries. </summary>
+/// <summary> Settings panel state, actions and control help. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
 public class BenchmarkSettingsTest
 {
     [TestCase]
-    public async Task SettingsWithoutASweepKeepsItsStatusAndActionsUsable()
+    public async Task SettingsWithoutASweepKeepsCompareUnavailable()
     {
         var root = await BenchmarkFixtures.LoadBenchmarkAsync(withSweep: false);
         var runner = root.GetNode<RopeBenchmarkRunner>("Runner");
@@ -32,7 +32,21 @@ public class BenchmarkSettingsTest
 
         AssertThat(status.Text).Contains("Baseline set | ");
         AssertThat(status.Text).Contains("Sweep node not connected");
-        AssertThat(compareButton.Disabled).IsFalse();
+        AssertThat(compareButton.Disabled).IsTrue();
+    }
+
+    [TestCase]
+    public async Task ANonFiniteThresholdDoesNotStartAComparison()
+    {
+        var root = await BenchmarkFixtures.LoadBenchmarkAsync();
+        var runner = root.GetNode<RopeBenchmarkRunner>("Runner");
+        runner.CaptureBaseline();
+        runner.ThresholdPercent = float.NaN;
+
+        runner.StartComparison();
+
+        AssertThat(runner.IsRunning).IsFalse();
+        AssertThat(runner.HasBaseline).IsTrue();
     }
 
     [TestCase]

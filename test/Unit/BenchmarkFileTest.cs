@@ -5,7 +5,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The write candidates of a benchmark path and the host's rule for two paths reaching one file. </summary>
+/// <summary> Benchmark write candidates and path collision detection. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]

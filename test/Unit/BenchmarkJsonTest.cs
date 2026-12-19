@@ -11,7 +11,7 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The JSON window and case objects, their rig block and the run metadata they carry. </summary>
+/// <summary> JSON window and case objects, including rig blocks and run metadata. </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -87,10 +87,10 @@ public class BenchmarkJsonTest
             tickMean: 1.0,
             tickP95: 1.5,
             tickP99: 1.8);
-        var json = JsonNode.Parse(RopeBenchmarkJson.Describe(report, rig, BenchmarkFixtures.CreateRun()));
+        var json = JsonNode.Parse(RopeBenchmarkJson.Describe(report, rig, BenchmarkFixtures.CreateRun(output: "Run")));
 
         AssertThat(json["schema"].GetValue<int>()).IsEqual(2);
-        AssertThat(json["run"]["output"].GetValue<string>()).IsEqual("Sweep");
+        AssertThat(json["run"]["output"].GetValue<string>()).IsEqual("Run");
         AssertThat(json["window"]["frames"].GetValue<int>()).IsEqual(120);
         AssertThat(json["window"]["ticks"].GetValue<int>()).IsEqual(120);
         AssertThat(json["window"]["seconds"].GetValue<double>()).IsEqual(2.0);

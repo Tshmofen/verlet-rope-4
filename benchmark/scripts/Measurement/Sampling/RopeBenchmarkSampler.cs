@@ -21,7 +21,7 @@ public sealed class RopeBenchmarkSampler
 
     public int Ticks { get; private set; }
 
-    /// <summary> Bytes allocated since the window started, which a report reads before it takes a snapshot. </summary>
+    /// <summary> Bytes allocated since the window started. </summary>
     public long AllocatedBytes => GC.GetTotalAllocatedBytes(true) - _allocatedAtStart;
 
     /// <summary> Whether the next frame starts a window instead of being counted into one. </summary>
@@ -75,7 +75,7 @@ public sealed class RopeBenchmarkSampler
         return true;
     }
 
-    /// <summary> Keeps the last <c>repeats</c> windows, which is the spread a single window cannot show. </summary>
+    /// <summary> Keeps the most recent window samples, up to <paramref name="repeats"/>. </summary>
     public void RememberWindow(double stepMicroseconds, double fieldMilliseconds, int repeats)
     {
         _windows.Add((stepMicroseconds, fieldMilliseconds));

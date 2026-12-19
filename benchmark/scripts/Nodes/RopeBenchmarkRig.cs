@@ -7,18 +7,18 @@ using VerletRope4.Data;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Builds the field of ropes the benchmark scene measures. Every setting rebuilds the field when it is written, so the
-/// whole measurement can be re-configured while the scene runs - what the field costs is read by <see cref="RopeBenchmarkHud"/>.
+/// Builds the configured field of ropes and obstacle boxes. Every setting change queues a rebuild, so the field can be
+/// reconfigured at runtime.
 /// </summary>
 public partial class RopeBenchmarkRig : Node3D
 {
-    /// <summary> Lowest rope count the field builds, which is the low end of the exported `Range` hint. </summary>
+    /// <summary> Lowest rope count the rig accepts. </summary>
     public const int MinRopeCount = 1;
-    /// <summary> Highest rope count the field builds, so a mistyped count cannot ask for a field this large. </summary>
+    /// <summary> Highest rope count the rig accepts. </summary>
     public const int MaxRopeCount = 200;
-    /// <summary> Fewest particles one rope simulates, which is the low end of the exported `Range` hint. </summary>
+    /// <summary> Fewest particles one rope can simulate. </summary>
     public const int MinParticles = 3;
-    /// <summary> Most particles one rope simulates, so a mistyped count cannot ask for a rope this dense. </summary>
+    /// <summary> Most particles one rope can simulate. </summary>
     public const int MaxParticles = 100;
 
     private readonly List<Node3D> _field = [];
@@ -55,11 +55,9 @@ public partial class RopeBenchmarkRig : Node3D
     /// <summary> Depth of the same rectangle, along `Z`. </summary>
     [Export(PropertyHint.Range, "1,200,0.5")] public float FieldDepth { get => _fieldDepth; set => SetSetting(ref _fieldDepth, value); }
     /// <summary>
-    /// Inset the field keeps from the edges of that rectangle. Every rope is placed inside it, so raising the count fills the
-    /// rectangle more densely instead of growing the field past what the scene shows. When the inset would leave less than
-    /// <see cref="RopeBenchmarkField.MinInnerSpan"/> inside either side, it is reduced to keep that span where the side is
-    /// long enough; a shorter side keeps its whole length. The grid reports the inset it used as
-    /// <see cref="RopeBenchmarkField.Grid.EffectivePadding"/>.
+    /// Inset the field keeps from the edges of that rectangle. When it would leave less than
+    /// <see cref="RopeBenchmarkField.MinInnerSpan"/> on a side that is long enough, it is reduced to keep that span; a shorter
+    /// side keeps its whole length. The effective inset is <see cref="RopeBenchmarkField.Grid.EffectivePadding"/>.
     /// </summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float FieldPadding { get => _fieldPadding; set => SetSetting(ref _fieldPadding, value); }
     /// <summary>
