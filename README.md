@@ -75,7 +75,7 @@ The following nodes are being added to the `Create Child Node` menu, try them ou
 > [!WARNING]  
 > Unfortunately C# XML documentation is currently not supported by Godot, please refer to the wiki pages until [corresponding issue](https://github.com/godotengine/godot-proposals/issues/8269) gets resolved.
 
-For measuring rope costs, see the [Performance guide](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) and the [`RopeProfiler` documentation](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) - the first covers the benchmark and reading its report, the second covers using the profiler in your own project.
+For measuring rope costs, see the [Performance Guide](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) and the [Rope Profiler Documentation](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) - the first covers the benchmark and reading its report, the second covers using the profiler in your own project.
 
 ## Tests
 
