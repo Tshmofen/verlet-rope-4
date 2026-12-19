@@ -1,0 +1,72 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - master
+      - release-candidate
+  pull_request:
+    branches:
+      - master
+      - release-candidate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Verlet Rope Unit Tests (Linux, .NET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.8-stable
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: VerletRope.csproj
+
+      - name: Download Official Godot .NET
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          install="$RUNNER_TEMP/godot"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          unzip -q "$archive" -d "$install"
+          godot="$install/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64"
+          printf '%s\n' "$godot" > godot.path
+          "$godot" --headless --version
+
+      - name: Run Verlet Rope Tests
+        shell: bash
+        # At normal verbosity gdUnit4 also prints Godot's engine logs. Keep only the
+        # test result and summary lines, and show the complete log when the run fails.
+        run: |
+          set +e
+          log="$RUNNER_TEMP/dotnet-test.log"
+          echo "Running dotnet test..."
+          dotnet test VerletRope.csproj --logger "console;verbosity=normal" 2>&1 \
+            | tee "$log" \
+            | grep --line-buffered -E '^  (Passed|Failed|Skipped) |^Test Run (Successful|Failed|Aborted|Canceled)|^Total tests:|^ +(Passed|Failed|Skipped):|^ +Total time:'
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          if [ "${statuses[0]}" -ne 0 ] || [ "${statuses[1]}" -ne 0 ] || [ "${statuses[2]}" -ne 0 ]; then
+            echo "Test command failed or produced no visible results; full output follows."
+            cat "$log"
+            if [ "${statuses[0]}" -ne 0 ]; then
+              exit "${statuses[0]}"
+            fi
+            exit 1
+          fi
