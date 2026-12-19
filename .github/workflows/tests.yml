@@ -27,17 +27,17 @@ jobs:
       GODOT_VERSION: 4.8-stable
 
     steps:
-      - name: Check out repository
+      - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Set up .NET SDK
+      - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
           cache: true
           cache-dependency-path: VerletRope.csproj
 
-      - name: Download official Godot .NET
+      - name: Download Official Godot .NET
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
@@ -49,5 +49,24 @@ jobs:
           printf '%s\n' "$godot" > godot.path
           "$godot" --headless --version
 
-      - name: Run tests
-        run: dotnet test VerletRope.csproj --logger "console;verbosity=normal"
+      - name: Run Verlet Rope Tests
+        shell: bash
+        # At normal verbosity gdUnit4 also prints Godot's engine logs. Keep only the
+        # test result and summary lines, and show the complete log when the run fails.
+        run: |
+          set +e
+          log="$RUNNER_TEMP/dotnet-test.log"
+          echo "Running dotnet test..."
+          dotnet test VerletRope.csproj --logger "console;verbosity=normal" 2>&1 \
+            | tee "$log" \
+            | grep --line-buffered -E '^  (Passed|Failed|Skipped) |^Test Run (Successful|Failed|Aborted|Canceled)|^Total tests:|^ +(Passed|Failed|Skipped):|^ +Total time:'
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          if [ "${statuses[0]}" -ne 0 ] || [ "${statuses[1]}" -ne 0 ] || [ "${statuses[2]}" -ne 0 ]; then
+            echo "Test command failed or produced no visible results; full output follows."
+            cat "$log"
+            if [ "${statuses[0]}" -ne 0 ]; then
+              exit "${statuses[0]}"
+            fi
+            exit 1
+          fi
