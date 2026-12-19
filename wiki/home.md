@@ -12,6 +12,7 @@ Using those nodes it is possible to create a lot of different interactive situat
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_physics_02.gif"/>
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_physics_03.gif"/>
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_game_01.gif"/>
+ <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_layout.png"/>
 </p>
 
 *And if you have any questions, feel free to ask in the [Issues](https://github.com/Tshmofen/verlet-rope-4/issues) section of this GitHub page. Thanks for the visit! <sub>Tshmofen / Timofey Ivanov <sub>*
@@ -48,6 +49,11 @@ See pages on the following topics:
 - **Provides `VisibleOnScreenNotifier3D` support** (optional, integrated and automatic) for performance improvement when needed.
 - **Implements advanced performance-friendly slide collisions** (for `VerletRopeSimulated`) with static mode `O(n)` and dynamic mode `O(n*m)` raycasts complexity (where `n` - rope particles, `m` - affected dynamic bodies).
 - **Provides editor-specific tooling** to make ropes configuration easier, such as: different `[Tool]` buttons for quick joint creation, rope resets, structure copying, quick configuration presets, etc.; internal meta-stamping for ropes duplications/copypaste support; custom editor-collisions for precise rope click-selectors.
+- **Includes a UI performance benchmark tool** in the demo project, with a configurable field of simulated ropes, live frame, step and tick cost reports, sweeps and baseline comparisons, plus JSON/CSV result output. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+
+## Performance Benchmark
+
+The demo project ships a UI performance benchmark tool at `benchmark/benchmark.tscn` that measures a configurable field of simulated ropes with `RopeProfiler`. It reports frame, step and tick costs, runs sweeps and baseline comparisons, and exports JSON/CSV results. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
 
 ## Background
 Originally the code was based on [addon from @2nafish117](https://github.com/2nafish117/godot-verlet-rope), so many thanks to the original author!  
