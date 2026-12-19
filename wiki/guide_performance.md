@@ -3,12 +3,10 @@
 **This page covers how to measure what ropes cost, and what each setting of the bundled benchmark changes about that cost.**
 The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its cost per tick, and the runtime profiler (`RopeProfiler`) that the report is built from ships with the addon, so a game can take the same measurements without the scene.
 
-The reference runs at the end were taken on a single machine and are there to show what the numbers look like, not to be copied as budgets: every project, build and CPU produces its own.
+The reference runs at the end were taken on a single machine and are there to show what the numbers look like, not to be copied as budgets: every project, build and CPU produces its own, so make sure to do your own measurements.
 
 > [!TIP]
 > The scene, the rig, the report and the settings panel are demo-side tools that live next to the demo scenes; the profiler they use is part of `addons/verlet_rope_4` and ships with the addon.
-
----
 
 ## Contents
 
@@ -19,46 +17,28 @@ The reference runs at the end were taken on a single machine and are there to sh
 5. [Reference Runs](#5-reference-runs)
 6. [Turning a Number Into a Budget](#6-turning-a-number-into-a-budget)
 
----
-
 ## 1. What Is Being Measured
 
 The benchmark hangs a field of `VerletRopeSimulated` ropes between two anchors each and steps all of them every physics tick.
 
-**The scene reports one window at a time**, defaulting to `120` frames, and skips the first `3` windows since a run is slower before it settles - the field is still hanging into its sag, the shaders are still compiling and the JIT is still busy. A report carries how many ticks and seconds its window actually held, because the same number of frames is a different window at 60, 160 or an uncapped headless rate.
+**The scene reports one window at a time**, defaulting to `120` frames, and skips the first `3` windows since a run is slower before it settles - the field is still hanging into its sag, the shaders are still compiling and the JIT still might be busy. A report carries how many ticks and seconds its window actually held, because the same number of frames is a different window at 60, 160 or an uncapped headless rate.
 
 Two numbers describe the field together:
 
 * **`Field`** - the whole field's rope cost per physics tick: every measured step added up, divided by the ticks of the window, plus the rebuilds that ran outside a step.
-* **`Tick`** - the distribution of that per-tick cost (`p50`, `p95`, `p99`), which a single mean hides. The profiler groups each step into the tick it ran in, so `Tick` is measured rather than extrapolated from one rope.
+* **`Tick`** - the distribution of that per-tick cost (`p50`, `p95`, `p99`), which a single mean hides. The profiler groups each step into the tick it ran in, so `Tick` is measured against all the actual ropes running together.
 
-The three distribution rows (`Frame`, `Step` and `Tick`) report a mean, `p50`, `p95` and `p99` from the same window: frames from the frames it held, steps and ticks from the last `4096` the profiler kept, while the means still cover every step. When the step or tick ring holds fewer samples than the window counted, a line under the row says how many the spread covers: `Step` names the covered step count, and `Tick` says ticks without a rope step are not sampled - and names the `4096`-sample tick cap when that cap was reached.
-
-**The profiler is not free**: every phase costs a pair of `Stopwatch.GetTimestamp()` calls and a dictionary update, and every step one physics tick lookup. That cost sits inside `Other` and is part of every `Field`. The `Profiling` row switches it off, which leaves the frame timing of a run without the profiler to compare against.
-
-**A rope that draws outside the step is still counted.** `Render` `Process`, and a `PhysicsAndMovement` rope whose anchor moved between ticks, rebuild their mesh in the process frame instead of the physics tick. Those rebuilds are timed as `DrawOutsideStep`, summed over the window and divided by the ticks, so `Field` and `Limit` still include the most expensive part of the field. The `Off-step` row prints their cost per draw and per tick, and the in-step `Mesh rebuild` reads `0.0 us` when that is what happened.
-
-**`Repeat`** prints the median step and median field and the range the step moved between, once two windows are remembered, over the last `Repeats` windows that measured rope steps. It is recent history kept across reports, not the set a sweep or comparison case folds, and it is the only row that shows how much a single window is worth.
-
-**Each report is also an element of a JSON file** when the `Output` row is `Run`, and a sweep writes one object a case when it is `Sweep`; `Off` is the default and writes nothing, and the HUD's `Output` export is the same switch in a headless run. `JsonPath` opens at `res://.temp/verlet-rope-benchmark.json`, inside the project folder. A `Run` truncates the file, opens a `[`, writes one object per window separated by commas, and puts the closing `]` back after every write, so the file parses as an array whenever a write has completed, rather than only once the run ends; `Sweep` does the same for the case objects. When the project folder cannot be written at, a `res://` path falls back to the matching `user://` path with one warning, which is what lets an exported build write its files at all.
-
-Every object starts with `schema` `2`. A window object then names the `engine` (version, OS, CPU, build, headless), the `run` it was measured under - addon version, commit, timestamp, `Output`, `is_profiling`, the sample, warmup and repeat settings, the target tick, the physics rate, frame pacing, VSync, the frame cap, the renderer, the GPU and the window size - the `rig` it was built from, the `window`, the `frame`, the `alloc` and the `step`, `tick` and `field` rows above, the `repeat` window, and the per-step phases in `phases_us`. That `rig` is the values the `Ropes`, `Setup`, `Tuning` and `Build` rows print, plus `rope_width` and the three flags the harness fixes so a measured rope never pauses or culls itself: `simulation_behavior` `Editor`, `visible_on_screen_notifier` false and `disabled_when_invisible` false. A `phase_parents` map puts `Collision`, `DynamicTracking`, `Stiff` and `SelfCollision` under `Constraints`, keyed by the same names as `phases_us`, so a consumer that adds the tree up does not count a group and its children twice. A case object carries the same `engine`, `run` and `rig` beside a `sweep` block (`case`, `cases`, `reports_per_case`, `rope_counts`, `particle_counts`) and a `case` block with the reports, frames, ticks, seconds and steps it folded, the `step` median, min, max, `p95` and `p99` in microseconds, the `field` median and extents in milliseconds, and the `tick` median and extents with both tails - each a median or an extent of the per-window means and per-window tails, not one statistic merged over every frame and step of the case. That is what a sweep, a spreadsheet or a diff of two runs reads.
-
-The CSV a sweep writes is a case file beside a configuration sidecar. The case file has `21` trimmed header columns - `sweep_case`, `rig_ropes`, `rig_particles` and the `18` `case_*` metrics - and one row a case. The sidecar replaces the `.csv` extension with `-config.csv`: it carries `49` columns in one row, `run_*` (`22`, the engine, the machine, the build commit and the settings, including `run_is_profiling`), `sweep_*` (`4`, the total cases, the reports per case and the two count lists) and `rig_*` (`23`, the field snapshot with `RopeWidth` and the three fixed flags, without the case's rope and particle counts). The sidecar row is written with the first case, so its timestamp is that of the first case. A rope or particle list is joined with `;`, a cell that holds a comma, a quote or a line break is quoted, and every double uses the same canonical three-decimal text - invariant, with negative zero written `0.000` - while JSON stores the value parsed back from that text, so a spreadsheet row and the case metrics of its JSON object agree even at rounding ties.
-
-The profiler is process-wide and belongs to the thread that steps the ropes: a snapshot clears what the steps are still accumulating into, so a game that steps ropes from a second thread needs the profiler on that thread alone. A snapshot or a change to `IsEnabled` while a measured step is open is refused, with a warning; both belong between steps, which is where the benchmark HUD takes its snapshots.
-
----
+**The profiler is not free**: every phase costs a pair of `Stopwatch.GetTimestamp()` calls and a dictionary update, and every step one physics tick lookup. That cost sits inside `Other` and is part of every `Field`. The `Profiling` row switches it off, which leaves the frame timing of a run without the profiler to compare against. Of course in this case the specific measurement are not available, only overall frame time.
 
 ## 2. Running the Benchmark
 
-The scene is a regular scene of this project: it can be opened at `benchmark/benchmark.tscn` and run on its own like any other, and it exposes the default settings.
+The scene is a regular scene of this project: it can be opened at `benchmark/benchmark.tscn` and run on its own like any other.
 
 <img width="880" alt="The benchmark scene running with the settings panel on the left and the report on the right" src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_layout.png"/>
 
 ### From the editor
 
-1. Build the C# assembly first (`MSBuild` panel or `dotnet build`).
+1. Build the C# assembly first (Godot build button or `dotnet build`).
 2. Open `benchmark/benchmark.tscn` and press **Run Current Scene** (or `F6`).
 3. Wait for the first report, the warmup will take a few seconds before results appear.
 
@@ -70,13 +50,11 @@ godot --path <path-to-repo> --resolution 1920x1080 res://benchmark/benchmark.tsc
 godot --headless --path <path-to-repo> res://benchmark/benchmark.tscn
 ```
 
-The windowed forms keep running until you quit them as they do from the editor; the `--headless` one sets `QuitAfterReports` to `2`, so it ends after two reports by itself. `Printing` is on by default, so the windowed and headless commands both print each report to the console; turning it off leaves just the drawn report in a window, and a headless run forces it back on with one line saying so. File output stays off, because `Output` still opens at `Off` and nothing is written until a run sets it to `Run`, or to `Sweep` on a node that sweeps - a window report left on `Sweep` warns once and writes no window object. `--path` runs the editor's Debug assembly and never builds it, so build before every measured run.
+Note that `--headless` runs set `QuitAfterReports` to `2`,  so it ends after two reports by itself, and forces console printing to be enabled to always get some output. Also `--path` runs the editor's Debug assembly, but never builds it, so make sure it was built before any measuring run.
 
-A headless run prints one `VerletRopeMesh` configuration warning per rope before the first report: the field builds its ropes with `UseVisibleOnScreenNotifier` off so nothing is culled, and the warning asks for that flag. It is expected, and it is why the first report of a log starts well below the top.
+### From raw addon
 
-### In different project
-
-The report is built from `RopeProfiler`, which is global and runtime switchable, so a game can measure the same phases without the benchmark scene:
+The report is built from `RopeProfiler`, which is global and runtime switchable, so any game can measure the same phases without the benchmark scene, for example to capture the profiler stats every 600 frames you could do the following:
 
 ```csharp
 using Godot;
@@ -95,7 +73,6 @@ public partial class RopeStats : Node
     public override void _Process(double delta)
     {
         var frames = Engine.GetPhysicsFrames();
-
         if (frames - _lastWindow < 600)
         {
             return;
@@ -109,27 +86,21 @@ public partial class RopeStats : Node
 }
 ```
 
-`TakeSnapshot()` returns the mean per step of every phase, the per-tick totals and what the off-step phases took, then clears what it counted, so the node above reports a window of about ten seconds.
+`TakeSnapshot()` returns the mean per step of every phase, the per-tick totals and what the off-step phases took, then clears what it counted. The profile is per step, so the cost of the whole field a tick is `GetMicroseconds(RopePhase.Total) * Steps / Ticks` microseconds - the same number the scene reports as `Field`, and the off-step phases add their own total on top. 
 
-The profile is per step, so the cost of the whole field a tick is `GetMicroseconds(RopePhase.Total) * Steps / Ticks` microseconds - the same number the scene reports as `Field`, and the off-step phases add their own total on top.
-
-The switch is off by default for the addon, costs almost nothing while it is off, and is global: it measures every rope that steps, including the ones the benchmark scene would not have built. The benchmark HUD is the one place that turns it on: it enables the profiler in `_Ready` and restores the previous state when it leaves the tree, which is why the scene's `Profiling` row opens on `On` and its phases are measured without anyone switching them on.
+**The switch is off by default for the addon, costs almost nothing while it is off**. So you will need to enable it manually when you need it, this switch is global and it measures every rope that steps in the project, though, it's possible to track specific ropes via `Track` methods (see [TBD-SECTION](#)).
 
 ### The sweep
 
-The `Sweep` node measures every combination of two lists of counts, `RopeCounts` and `ParticleCounts`, which open at `8, 16, 32` and `10, 20`. Both are edited from the panel like every other setting, as a comma-separated list, and the status above the buttons names the grid that will run: `Sweep 8, 16, 32 x 10, 20`. It wraps within the panel when the baseline prefix makes it longer. A sweep:
+The `Sweep` mode measures every combination of two lists of `RopeCounts` and `ParticleCounts`, which default at `8, 16, 32` and `10, 20`. This run does the following:
 
-1. rebuilds the field for a combination and turns the per-window printing off,
-2. waits out the same warm-up the report would, then collects `ReportsPerCase` windows,
-3. prints one console line a case under a fixed compact header - the ropes, the particles, the reports it folded, the median step and its `p95` in microseconds, the median field in milliseconds, the tick `p95` and the steps - and, when `Output` is `Sweep`, writes the `21`-column CSV row of that case to `res://.temp/verlet-rope-benchmark-sweep.csv`, its one-row configuration sidecar to `verlet-rope-benchmark-sweep-config.csv`, and one object a case in the JSON array.
-
-While a sweep runs, the progress block above its status shows the whole sweep's percentage and elapsed time. Its bar counts every planned window: the discarded warm-up windows and the collected windows, with the frames of the current window moving it before a report lands. The status names the current case, its counts and what the sweep is doing: `Sweep case 3/9 | 16x10 | warming up 1/3`, `window 2/3`, `rebuilding field`, or `finishing sweep`. Progress covers all cases and does not restart for the next one. The bar holds below `100%` while the final case and output are completed, then disappears as the results table opens. There is no remaining-time estimate. The `Ropes` and `Particles` rows follow the counts the sweep set rather than the ones it saved. Every row field is disabled while the sweep runs, and `Apply`, `Rebuild`, `Default`, `Set base` and `Compare` are off until it ends, because the sweep owns the field for as long as it measures. The `Sweep` button reads `Cancel` while it runs; cancelling stops before the current case completes, puts back the field, the printing and the quit-after setting the sweep opened with, and leaves the cases already printed and written. A completed sweep puts back those same settings. Each case snapshots the rig configuration; changing a rig setting outside the sweep, including during the pending rebuild before the case starts, aborts the sweep instead of mixing configurations. The sweep also freezes `IsQuittingWhenDone` for its plan, so editing it during the run does not change whether the headless sweep quits. The console closes a completed run with `sweep done` and a cancelled one with `sweep cancelled`; with `Output` `Sweep`, the case CSV holds its trimmed header and one row a case, its sidecar holds the header and one configuration row, and the JSON array holds one object a case. The array is closed again after every case, so a reader that opens it between cases finds valid JSON, while the case CSV, its configuration sidecar and the JSON array are released when the sweep ends. A sweep in `Off`/`Run` warns that it writes no sweep case files and measures anyway; with `Run`, the HUD can still write window reports. A sweep whose CSV, configuration sidecar or JSON paths collide warns and opens none of them, since no single file holds both a CSV and an array at once. The collision check covers every write candidate, including a `res://` path and its `user://` fallback, and treats case-only differences as equal on Windows.
+1. Rebuilds the field for a combination;
+2. Waits out the warm-up the report windows;
+3. Collects `ReportsPerCase` windows for each combination;
+4. Prints/outputs out all the important measurements that were done.
 
 A sweep that completes opens the results table described under [Results](#results). A cancelled sweep instead opens a partial table labelled `Sweep cancelled after N of M cases`, with the cases it finished before the cancellation.
-
-`Sweep` stays off while either list is empty, and an entry that is not a count in the rig's range (1..200 ropes, 3..100 particles), or an empty field, keeps the list that is already there instead of measuring nothing.
-
-The block below is the console of a small run, `RopeCounts` `2`, `ParticleCounts` `4` and `ReportsPerCase` `1`, so its one line is what a single window folded:
+The block below is the console of a small run, `RopeCounts` `2`, `ParticleCounts` `4` and `ReportsPerCase` `1`, so its one line is what would be report:
 
 ```text
 ropes,particles,reports,step_median_us,step_p95_us,field_median_ms,tick_p95_ms,steps
@@ -137,17 +108,17 @@ ropes,particles,reports,step_median_us,step_p95_us,field_median_ms,tick_p95_ms,s
 sweep done
 ```
 
-That console header is the compact one. The case file carries its `21` columns: `sweep_case`, `rig_ropes`, `rig_particles` and `case_*` (`18`, the counts, seconds, medians, extents and tails of the case). The configuration sidecar carries `49` columns: `run_*` (`22`, including the build commit, the frame pacing every row was written under and `run_is_profiling`), `sweep_*` (`4`, the total cases, the reports a case folds and the two count lists) and `rig_*` (`23`, the field snapshot with `RopeWidth` and the three fixed flags, but not the case's `rig_ropes` and `rig_particles`). The column names carry no spaces, every list is joined with `;`, and every double uses that same canonical three-decimal text (negative zero as `0.000`) while JSON stores the parsed-back value, so a case row and the case metrics of the same JSON object read alike.
-
-With `Output` `Run` every window is an element of the JSON file; with `Sweep` each completed case is one object, so a sweep of six cases leaves six objects with their `rig.ropes` and `rig.particles` to group them by. A headless run has no panel to press `Sweep` on, so set `IsStartingOnReady` on the node (and `Output` to `Sweep` for the files), and it quits at the end when `IsQuittingWhenDone` is set.
+With `Output` `Run` every window is an element of the JSON file; with `Sweep` each completed case is one object, so a sweep of six cases leaves six objects with their `rig.ropes` and `rig.particles` to group them by.
 
 ### The comparison
 
-`RopeBenchmarkRunner` compares two rig configurations under the same measurement settings. Press `Set base` to capture the rig values the field has now, change a setting, press `Apply`, then press `Compare`; the candidate is the rig configuration the scene has when `Compare` starts. Both arms use the same `SampleFrames`, warmup, sweep grid and frame pacing, so only the rig configuration differs between them. While it compares, the progress block counts every complete sweep of both arms, and its status names the overall run, the arm and the run's place within that arm, and the current sweep phase. With the default three runs per arm, an example is `Compare 3/6 runs | baseline run 3/3 | case 3/9 | 16x10 | window 2/3`. The bar continues across run and arm boundaries instead of starting again for each sweep, holds below `100%` through `finishing comparison`, then disappears as the results table opens. It reports elapsed time but no remaining-time estimate. The `Compare` button reads `Cancel`. Cancelling stops the active sweep, abandons the comparison without writing a result, puts back the candidate rig and the HUD and sweep state, and keeps the baseline for a retry; the `Sweep` button stays off while the comparison owns the field.
+This mode compares two rig configurations under the same measurement settings.
 
-`Runs` sets how many complete sweeps each arm measures, from `1` to `10`, and opens at `3`; the baseline runs come first, followed by the candidate runs. `Windows` sets how many measurement windows each comparison case collects, from `1` to `10`, and opens at `3`; it is independent of the standalone sweep's `Reports` row, and a case's reported value is the median of its per-window means. `Threshold` opens at `2` percent. For each case and each of its `Step` median in microseconds, `Field` median and `Tick` median in milliseconds, the arm's value is the arithmetic mean of its runs. The change is `(candidate average - baseline average) / baseline average * 100`, and the change and the threshold both go through the same canonical three-decimal representation (invariant, negative zero normalized) before the verdict is decided; the JSON stores that rounded number, while CSV cells, tables and console rows print its canonical text. The change uses the unrounded arm averages, so recomputing it from the rounded averages shown need not match at a rounding boundary. A change whose absolute value is within the threshold is `no detectable change`; beyond it, a negative change is `faster` and a positive one `slower`. The verdict labels are `faster`, `slower`, `no detectable change` and `unavailable`. A metric is `unavailable` when any run reports a negative value for it, or when the baseline average is zero or less; both averages are still printed in either case, with `n/a` in the change column.
+Press `Set base` to capture the rig values the field has now, change a setting, press `Apply`, then press `Compare` - that's it!
 
-The comparison is written to `Compare path`, `res://.temp/verlet-rope-benchmark-compare.json` by default, as `schema` `2`: it records the `run` (with `output` `Compare` and `is_profiling`), the `comparison` settings (`runs_per_arm`, `windows_per_case` and `threshold_percent`), both rig `configurations`, every run with the medians of its cases, and per-case `baseline_average_*` and `candidate_average_*` values with their verdicts. The comparison sweeps write no case files of their own. The runner snapshots `Compare path` after its collision check and writes that path when the comparison completes; changing the export mid-run does not redirect the result. The HUD's window JSON is suspended while the comparison runs, then resumes through the same open array; windows written before and after the comparison remain in the file. The console labels each run and, when the comparison completes, ends with one row per case and metric; a cancelled one ends with `compare cancelled`. The runner puts back the candidate rig, the HUD and sweep paths, the sweep's count lists and reports per case, and the quit-after setting when it ends, leaving the HUD's output mode as it found it; a completed comparison clears the baseline, and an aborted or cancelled one keeps it. Removing the runner or the sweep from the scene tree during a run performs the same cleanup as cancelling it. If the rig leaves the scene tree, the active sweep or comparison aborts and the HUD stops publishing reports until a valid rig returns.
+Both arms use the same `SampleFrames`, warmup, sweep grid and frame pacing from the current config, so only the rig configuration differs between them.
+
+`Runs` sets how many complete sweeps each arm measures. `Windows` sets how many measurement windows each comparison case collects. A change whose  value is within the `Threshold` is `no detectable change`, beyond it, a negative change is `faster` and a positive one `slower`.
 
 ### Results
 
