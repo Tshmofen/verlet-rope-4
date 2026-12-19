@@ -41,13 +41,13 @@ public class BenchmarkLayoutTest
                 var context = $"font {fontSize} at reference width {referenceWidth} in a {viewport.X}x{viewport.Y} viewport";
 
                 AssertThat(layout.FontSize).AppendFailureMessage(context).IsGreaterEqual(1);
-                AssertThat(layout.Margin).AppendFailureMessage(context).IsGreaterEqual(0);
-                AssertThat(layout.SettingsWidth).AppendFailureMessage(context).IsGreater(0.0f);
-                AssertThat(layout.ReportWidth).AppendFailureMessage(context).IsGreater(0.0f);
-                AssertThat(layout.SettingsLeft).AppendFailureMessage(context).IsGreaterEqual(layout.Margin);
-                AssertThat(layout.ReportLeft - (layout.SettingsLeft + layout.SettingsWidth)).AppendFailureMessage(context).IsGreaterEqual(layout.Margin);
-                AssertThat(layout.ReportLeft + layout.ReportWidth).AppendFailureMessage(context).IsLessEqual(viewport.X);
-                AssertThat(layout.Margin + RopeBenchmarkTheme.WindowHeight(viewport, layout.Margin) + layout.Margin)
+                AssertThat(layout.LayoutMargin).AppendFailureMessage(context).IsGreaterEqual(0);
+                AssertThat(layout.LayoutSettingsWidth).AppendFailureMessage(context).IsGreater(0.0f);
+                AssertThat(layout.LayoutReportWidth).AppendFailureMessage(context).IsGreater(0.0f);
+                AssertThat(layout.SettingsLeft).AppendFailureMessage(context).IsGreaterEqual(layout.LayoutMargin);
+                AssertThat(layout.ReportLeft - (layout.SettingsLeft + layout.LayoutSettingsWidth)).AppendFailureMessage(context).IsGreaterEqual(layout.LayoutMargin);
+                AssertThat(layout.ReportLeft + layout.LayoutReportWidth).AppendFailureMessage(context).IsLessEqual(viewport.X);
+                AssertThat(layout.LayoutMargin + RopeBenchmarkTheme.WindowHeight(viewport, layout.LayoutMargin) + layout.LayoutMargin)
                     .AppendFailureMessage(context).IsEqualApprox(viewport.Y, 0.0001f);
             }
         }
@@ -61,7 +61,7 @@ public class BenchmarkLayoutTest
         var dense = RopeBenchmarkTheme.MeasureLayout(RopeBenchmarkTheme.DefaultFontSize, 1024, viewport);
 
         AssertThat(dense.FontSize).IsEqual(defaults.FontSize);
-        AssertThat(dense.Margin).IsEqual(defaults.Margin);
+        AssertThat(dense.LayoutMargin).IsEqual(defaults.LayoutMargin);
         AssertThat(dense.Padding).IsEqual(defaults.Padding);
         AssertThat(dense.SettingsLeft).IsEqual(defaults.SettingsLeft);
         AssertThat(dense.ReportLeft).IsEqual(defaults.ReportLeft);
@@ -75,16 +75,16 @@ public class BenchmarkLayoutTest
     {
         var viewport = new Vector2(1152.0f, 648.0f);
         var layout = RopeBenchmarkTheme.LayoutForFont(RopeBenchmarkTheme.MinFontSize, RopeBenchmarkTheme.MinFontSize, viewport);
-        var expectedWidth = Mathf.CeilToInt(layout.Margin + layout.SettingsWidth + layout.Margin + layout.ReportWidth);
+        var expectedWidth = Mathf.CeilToInt(layout.LayoutMargin + layout.LayoutSettingsWidth + layout.LayoutMargin + layout.LayoutReportWidth);
 
         AssertThat(RopeBenchmarkTheme.MinimumViewportWidth()).IsEqual(expectedWidth);
 
         var narrow = new Vector2(expectedWidth, viewport.Y);
         var fitted = RopeBenchmarkTheme.MeasureLayout(RopeBenchmarkTheme.MinFontSize, RopeBenchmarkTheme.MinFontSize, narrow);
 
-        AssertThat(fitted.SettingsLeft).IsGreaterEqual(fitted.Margin);
-        AssertThat(fitted.ReportLeft - (fitted.SettingsLeft + fitted.SettingsWidth)).IsGreaterEqual(fitted.Margin);
-        AssertThat(fitted.ReportLeft + fitted.ReportWidth).IsLessEqual(narrow.X);
+        AssertThat(fitted.SettingsLeft).IsGreaterEqual(fitted.LayoutMargin);
+        AssertThat(fitted.ReportLeft - (fitted.SettingsLeft + fitted.LayoutSettingsWidth)).IsGreaterEqual(fitted.LayoutMargin);
+        AssertThat(fitted.ReportLeft + fitted.LayoutReportWidth).IsLessEqual(narrow.X);
     }
 
     [TestCase]

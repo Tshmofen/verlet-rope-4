@@ -12,11 +12,6 @@ public static class RopeBenchmarkCounts
         return counts == null ? string.Empty : string.Join(", ", counts);
     }
 
-    public static bool TryParse(string text, out int[] counts)
-    {
-        return TryParse(text, 1, int.MaxValue, out counts);
-    }
-
     public static bool TryParse(string text, int minimum, int maximum, out int[] counts)
     {
         if (text == null)
@@ -38,13 +33,8 @@ public static class RopeBenchmarkCounts
         return counts.Length > 0;
     }
 
-    public static bool IsUsable(int[] counts)
-    {
-        return IsUsable(counts, 1, int.MaxValue);
-    }
-
     public static bool IsUsable(int[] counts, int minimum, int maximum)
     {
-        return counts != null && counts.Length > 0 && Array.TrueForAll(counts, count => count >= minimum && count <= maximum);
+        return counts is { Length: > 0 } && Array.TrueForAll(counts, count => count >= minimum && count <= maximum);
     }
 }

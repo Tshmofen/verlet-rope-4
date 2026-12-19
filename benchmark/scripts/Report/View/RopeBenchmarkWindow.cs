@@ -35,13 +35,9 @@ public sealed class RopeBenchmarkWindow
     }
 
     public PanelContainer Panel { get; }
-
     public VBoxContainer Box { get; }
-
     public StyleBoxFlat Style { get; }
-
     public Theme Theme { get; }
-
     public Label Caption { get; }
 
     public void Toggle()

@@ -10,6 +10,7 @@ using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.Text;
 using VerletRope4.Tests.Unit.Harness;
 using static GdUnit4.Assertions;
+// ReSharper disable PossibleNullReferenceException
 
 namespace VerletRope4.Tests.Unit;
 

@@ -669,7 +669,7 @@ public class BenchmarkSweepTest
                 $"the comparison is still measuring its first arm after {frames} of {armBudget} physics frames"
             );
             var percent = sweep.ProgressPercent;
-            checks.Check(percent > 0 && percent < 100, $"the current arm reports progress in percent, it reports {percent}%");
+            checks.Check(percent is > 0 and < 100, $"the current arm reports progress in percent, it reports {percent}%");
             checks.Check(
                 rigRopesRow.Value == rig.RopeCount && rigParticlesRow.Value == rig.SimulationParticles,
                 "the Ropes and Particles rows mirror the case counts while a comparison runs"
@@ -849,7 +849,7 @@ public class BenchmarkSweepTest
             checks.Check(!sweep.IsRunning, $"the externally changed rig aborts its sweep within {budget} physics frames");
             checks.Check(finished != null, "the aborted sweep reports its result");
             checks.Check(
-                finished != null && !finished.IsComplete,
+                finished is { IsComplete: false },
                 "the externally changed rig produces a cancelled result instead of a completed sweep"
             );
             checks.Check(

@@ -32,7 +32,7 @@ public class BenchmarkStatisticsTest
     [TestCase]
     public void TheSpreadMedianIsTheMedianOfTheSameSamples()
     {
-        var samples = Enumerable.Range(1, 20).Select(value => (double)value);
+        var samples = Enumerable.Range(1, 20).Select(value => (double)value).ToList();
         var spread = RopeBenchmarkStatistics.Spread(samples);
 
         AssertThat(spread.P50).IsEqual(RopeBenchmarkStatistics.Median(samples));

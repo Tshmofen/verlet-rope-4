@@ -352,9 +352,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
 
         _hasWarnedSweepWithoutSweep = true;
-        GD.PushWarning($"`{Name}` has `Output` set to `Sweep`, which writes one JSON object and one CSV row per completed "
-                       + "sweep case, so this window report is not written: set `Output` to `Run` for window objects, "
-                       + "or start a sweep.");
+        GD.PushWarning(
+            $"`{Name}` has `Output` set to `Sweep`, which writes one JSON object and one CSV row per completed "
+           + "sweep case, so this window report is not written: set `Output` to `Run` for window objects, "
+           + "or start a sweep."
+        );
     }
 
     #endregion
@@ -376,7 +378,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
         }
 
         var isUncapped = _framePacing == RopeBenchmarkFramePacing.Uncapped;
-
         if (!NodeUtility.IsHeadless)
         {
             DisplayServer.WindowSetVsyncMode(isUncapped ? DisplayServer.VSyncMode.Disabled : _savedVsyncMode);

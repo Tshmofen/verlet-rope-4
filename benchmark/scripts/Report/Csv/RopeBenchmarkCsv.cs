@@ -1,6 +1,7 @@
 ﻿using Godot;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Rig;
@@ -54,10 +55,10 @@ public static class RopeBenchmarkCsv
     [
         ("run_addon_version", source => Escape(source.Run.AddonVersion)),
         ("run_commit", source => Escape(source.Run.Commit)),
-        ("run_engine_version", source => Escape(RopeBenchmarkEnvironment.Version)),
-        ("run_os", source => Escape(RopeBenchmarkEnvironment.Os)),
-        ("run_cpu", source => Escape(RopeBenchmarkEnvironment.Cpu)),
-        ("run_build", source => Escape(RopeBenchmarkEnvironment.Build)),
+        ("run_engine_version", _ => Escape(RopeBenchmarkEnvironment.Version)),
+        ("run_os", _ => Escape(RopeBenchmarkEnvironment.Os)),
+        ("run_cpu", _ => Escape(RopeBenchmarkEnvironment.Cpu)),
+        ("run_build", _ => Escape(RopeBenchmarkEnvironment.Build)),
         ("run_headless", source => Number(source.Run.IsHeadless)),
         ("run_is_profiling", source => Number(source.Run.IsProfiling)),
         ("run_output", source => Escape(source.Run.Output)),
@@ -178,7 +179,7 @@ public static class RopeBenchmarkCsv
         return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
-    private static IReadOnlyList<string> Names<T>((string Name, Func<T, string> Cell)[] schema)
+    private static ReadOnlyCollection<string> Names<T>((string Name, Func<T, string> Cell)[] schema)
     {
         var names = new string[schema.Length];
 

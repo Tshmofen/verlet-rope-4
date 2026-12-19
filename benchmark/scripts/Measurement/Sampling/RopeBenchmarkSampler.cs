@@ -12,14 +12,12 @@ public sealed class RopeBenchmarkSampler
 
     private long _allocatedAtStart;
     private ulong _physicsFrames;
-    private int _skippedWindows;
 
     public IReadOnlyList<double> Frames => _frames;
     public IReadOnlyList<(double StepMicroseconds, double FieldMilliseconds)> Windows => _windows;
 
     public int WindowFrames => _frames.Count;
-
-    public int WarmupWindowsSkipped => _skippedWindows;
+    public int WarmupWindowsSkipped { get; private set; }
 
     public int Ticks { get; private set; }
 
@@ -39,7 +37,7 @@ public sealed class RopeBenchmarkSampler
     /// <summary> Ends the window and forgets the spread. </summary>
     public void Restart()
     {
-        _skippedWindows = 0;
+        WarmupWindowsSkipped = 0;
         _windows.Clear();
         Close();
     }
@@ -58,7 +56,6 @@ public sealed class RopeBenchmarkSampler
     public bool Collect(ulong physicsFrames, double milliseconds, int sampleFrames, int warmupWindows)
     {
         var ticks = physicsFrames > _physicsFrames ? (int)(physicsFrames - _physicsFrames) : 0;
-
         _physicsFrames = physicsFrames;
         Ticks += ticks;
         _frames.Add(milliseconds);
@@ -68,9 +65,9 @@ public sealed class RopeBenchmarkSampler
             return false;
         }
 
-        if (_skippedWindows < warmupWindows)
+        if (WarmupWindowsSkipped < warmupWindows)
         {
-            _skippedWindows++;
+            WarmupWindowsSkipped++;
             Close();
             return false;
         }

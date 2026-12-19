@@ -49,10 +49,8 @@ public partial class RopeBenchmarkRunner : Node
     private int _plannedTotalRuns;
     private int _plannedTotalCases;
     private float _plannedThresholdPercent;
-    private bool _hasBaseline;
     private bool _isRunRunning;
     private bool _isCandidate;
-    private bool _isFinishing;
     private int _runIndex;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
@@ -74,8 +72,9 @@ public partial class RopeBenchmarkRunner : Node
     public event Action<RopeBenchmarkComparison> Completed;
 
     public bool IsRunning { get; private set; }
-    public bool HasBaseline => _hasBaseline;
-    public bool IsFinishing => _isFinishing;
+    public bool HasBaseline { get; private set; }
+    public bool IsFinishing { get; private set; }
+
     /// <summary> One-based sweep being measured, clamped to the last sweep while the comparison finishes. </summary>
     public int RunNumber => CurrentRunIndex + 1;
     /// <summary> Every baseline and candidate sweep the comparison will run. </summary>
@@ -96,7 +95,7 @@ public partial class RopeBenchmarkRunner : Node
                 return 0.0;
             }
 
-            if (_isFinishing)
+            if (IsFinishing)
             {
                 return 1.0;
             }
@@ -117,7 +116,7 @@ public partial class RopeBenchmarkRunner : Node
                 return RopeBenchmarkRunPhase.Idle;
             }
 
-            if (_isFinishing)
+            if (IsFinishing)
             {
                 return RopeBenchmarkRunPhase.Finishing;
             }
@@ -143,9 +142,9 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (_isFinishing)
+        if (IsFinishing)
         {
-            _isFinishing = false;
+            IsFinishing = false;
             Complete();
             return;
         }
@@ -155,7 +154,7 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (_sweep == null || !GodotObject.IsInstanceValid(_sweep))
+        if (_sweep == null || !IsInstanceValid(_sweep))
         {
             Abort($"`{Name}` lost its `RopeBenchmarkSweep`, so the comparison stops.");
             return;
@@ -188,7 +187,7 @@ public partial class RopeBenchmarkRunner : Node
         _runIndex++;
         if (_runIndex >= _plannedTotalRuns)
         {
-            _isFinishing = true;
+            IsFinishing = true;
             Changed?.Invoke();
             return;
         }
@@ -226,7 +225,7 @@ public partial class RopeBenchmarkRunner : Node
         }
 
         _baseline = RopeBenchmarkRigSnapshot.Capture(_rig);
-        _hasBaseline = true;
+        HasBaseline = true;
         Changed?.Invoke();
     }
 
@@ -251,7 +250,7 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (!_hasBaseline)
+        if (!HasBaseline)
         {
             GD.PushWarning($"`{Name}` has no baseline, so there is nothing to compare.");
             return;
@@ -263,9 +262,9 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        if (RopeBenchmarkFile.Collides(ResultPath, _hud.JsonPath)
-            || RopeBenchmarkFile.Collides(ResultPath, _sweep.CsvPath)
-            || RopeBenchmarkFile.Collides(ResultPath, RopeBenchmarkCsv.ConfigPath(_sweep.CsvPath)))
+        if (RopeBenchmarkFile.IsCollides(ResultPath, _hud.JsonPath)
+            || RopeBenchmarkFile.IsCollides(ResultPath, _sweep.CsvPath)
+            || RopeBenchmarkFile.IsCollides(ResultPath, RopeBenchmarkCsv.ConfigPath(_sweep.CsvPath)))
         {
             GD.PushWarning($"`{Name}` would overwrite the configured HUD or sweep output with its comparison, "
                            + $"so `{ResultPath}` must differ from those paths.");
@@ -295,7 +294,7 @@ public partial class RopeBenchmarkRunner : Node
         _candidateRuns.Clear();
         _runCases.Clear();
         _runIndex = 0;
-        _isFinishing = false;
+        IsFinishing = false;
         _hud.IsComparing = true;
         _hud.JsonPath = string.Empty;
         _sweep.CsvPath = string.Empty;
@@ -392,7 +391,7 @@ public partial class RopeBenchmarkRunner : Node
 
     private void StopComparison(bool notify, bool announce)
     {
-        if (_sweep != null && GodotObject.IsInstanceValid(_sweep) && _sweep.IsRunning)
+        if (_sweep != null && IsInstanceValid(_sweep) && _sweep.IsRunning)
         {
             _sweep.ReleaseSweep();
         }
@@ -407,7 +406,7 @@ public partial class RopeBenchmarkRunner : Node
 
     private void End(bool hasCompleted, bool notify = true)
     {
-        if (_sweep != null && GodotObject.IsInstanceValid(_sweep))
+        if (_sweep != null && IsInstanceValid(_sweep))
         {
             _sweep.CaseMeasured -= CollectCase;
             _sweep.IsQuittingWhenDone = _savedQuitWhenDone;
@@ -428,12 +427,12 @@ public partial class RopeBenchmarkRunner : Node
             _sweep.ParticleCounts = _savedParticleCounts;
         }
 
-        if (_rig != null && GodotObject.IsInstanceValid(_rig))
+        if (_rig != null && IsInstanceValid(_rig))
         {
             _candidate.Apply(_rig);
         }
 
-        if (_hud != null && GodotObject.IsInstanceValid(_hud))
+        if (_hud != null && IsInstanceValid(_hud))
         {
             _hud.JsonPath = _savedJsonPath;
             _hud.RestartMeasurement();
@@ -442,7 +441,7 @@ public partial class RopeBenchmarkRunner : Node
 
         IsRunning = false;
         _isRunRunning = false;
-        _isFinishing = false;
+        IsFinishing = false;
         _plannedResultPath = string.Empty;
         _baselineRuns.Clear();
         _candidateRuns.Clear();
@@ -450,7 +449,7 @@ public partial class RopeBenchmarkRunner : Node
 
         if (hasCompleted)
         {
-            _hasBaseline = false;
+            HasBaseline = false;
         }
 
         if (notify)

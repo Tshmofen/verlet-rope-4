@@ -17,7 +17,7 @@ public class FieldLayoutTest
     {
         var grid = RopeBenchmarkField.Measure(24, 20.0f, 20.0f, 1.0f);
         var centers = new HashSet<Vector2>();
-        var bound = (20.0f * 0.5f) - 1.0f;
+        const float bound = (20.0f * 0.5f) - 1.0f;
 
         AssertThat(grid.Columns).IsGreater(0);
         AssertThat(grid.Rows).IsGreater(0);

@@ -1,5 +1,6 @@
 ﻿using Godot;
 using System.Collections.Generic;
+using System.Linq;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Data;
 using VerletRope4.Physics;
@@ -14,7 +15,7 @@ public static class RopeBenchmarkFieldBuilder
     /// <summary> Simulation behavior every benchmark rope is built with, so a measured rope never pauses. </summary>
     public const RopeSimulationBehavior SimulationBehavior = RopeSimulationBehavior.Editor;
 
-    /// <summary> The field never culls a rope off screen, so every rope of it is drawn and simulated in every window. </summary>
+    /// <summary> The field never culls a rope off-screen, so every rope of it is drawn and simulated in every window. </summary>
     public const bool UseVisibleOnScreenNotifier = false;
 
     /// <summary> The field keeps simulating a rope while it is invisible, so a window never measures a paused rope. </summary>
@@ -31,7 +32,6 @@ public static class RopeBenchmarkFieldBuilder
             var center = RopeBenchmarkField.Center(i, owner.RopeCount, grid, owner.AnchorHeight);
             var start = Add(owner, nodes, new Marker3D { Name = $"Start{i}", Position = center + (Vector3.Left * (owner.AnchorGap * 0.5f)) });
             var end = Add(owner, nodes, new Marker3D { Name = $"End{i}", Position = center + (Vector3.Right * (owner.AnchorGap * 0.5f)) });
-
             var rope = new VerletRopeSimulated
             {
                 Name = $"Rope{i}",
@@ -60,14 +60,12 @@ public static class RopeBenchmarkFieldBuilder
         }
 
         AddDynamicBodies(owner, grid, nodes);
-
         return (nodes, ropes);
     }
 
     private static void AddDynamicBodies(RopeBenchmarkRig owner, RopeBenchmarkField.Grid grid, List<Node3D> nodes)
     {
         var requested = owner.DynamicBodyCount;
-
         if (requested <= 0)
         {
             return;
@@ -91,29 +89,16 @@ public static class RopeBenchmarkFieldBuilder
             }
 
             // Each rope cell takes at most one body and is the only candidate, so a box that spawns starts under a rope.
-            // A candidate whose box would intersect an already placed one is skipped instead of stacked on it; touching
-            // faces do not intersect.
+            // A candidate whose box would intersect an already placed one is skipped instead of stacked on it.
             var center = RopeBenchmarkField.Center(i, owner.RopeCount, grid, owner.AnchorHeight);
             var position = new Vector3(center.X, size * 0.5f, center.Z);
-            var overlaps = false;
-
-            foreach (var other in placed)
-            {
-                if (Mathf.Abs(position.X - other.X) < size && Mathf.Abs(position.Z - other.Z) < size)
-                {
-                    overlaps = true;
-                    break;
-                }
-            }
-
-            if (overlaps)
+            if (placed.Any(other => Mathf.Abs(position.X - other.X) < size && Mathf.Abs(position.Z - other.Z) < size))
             {
                 overlapSkips++;
                 continue;
             }
 
             placed.Add(position);
-
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
@@ -127,19 +112,20 @@ public static class RopeBenchmarkFieldBuilder
         }
 
         var skipped = requested - placed.Count;
-
-        if (skipped > 0)
+        if (skipped <= 0)
         {
-            var reused = duplicateSkips > 0
-                ? $"{duplicateSkips} reused a rope cell already requested (only one body fits per cell, so lower `DynamicBodyCount` to at most `RopeCount` ({owner.RopeCount}))"
-                : string.Empty;
-            var overlapped = overlapSkips > 0
-                ? $"{overlapSkips} overlapped a body already placed in another rope cell (use a wider field or a smaller `DynamicBodySize`)"
-                : string.Empty;
-            var reasons = duplicateSkips > 0 && overlapSkips > 0 ? $"{reused}, and {overlapped}." : $"{reused}{overlapped}.";
-
-            GD.PushWarning($"Spawned {placed.Count} of {requested} dynamic bodies; skipped {skipped}: {reasons}");
+            return;
         }
+
+        var reused = duplicateSkips > 0
+            ? $"{duplicateSkips} reused a rope cell already requested (only one body fits per cell, so lower `DynamicBodyCount` to at most `RopeCount` ({owner.RopeCount}))"
+            : string.Empty;
+        var overlapped = overlapSkips > 0
+            ? $"{overlapSkips} overlapped a body already placed in another rope cell (use a wider field or a smaller `DynamicBodySize`)"
+            : string.Empty;
+        var reasons = duplicateSkips > 0 && overlapSkips > 0 ? $"{reused}, and {overlapped}." : $"{reused}{overlapped}.";
+
+        GD.PushWarning($"Spawned {placed.Count} of {requested} dynamic bodies; skipped {skipped}: {reasons}");
     }
 
     private static TNode Add<TNode>(Node3D owner, List<Node3D> nodes, TNode node) where TNode : Node3D

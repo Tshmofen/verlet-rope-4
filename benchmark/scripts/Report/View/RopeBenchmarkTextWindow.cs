@@ -125,9 +125,7 @@ internal sealed class RopeBenchmarkTextWindow
         RopeBenchmarkTheme.FitReport(_label, _panel.Style, _layout, _viewport.GetVisibleRect().Size, _hasCaption);
         _panel.Theme.DefaultFontSize = _layout.FontSize;
         _panel.Box.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(_layout.Padding));
-
         _actions?.AddThemeConstantOverride("separation", RopeBenchmarkTheme.RowGap(_layout.Padding));
-
         var buttonHeight = RopeBenchmarkTheme.ControlHeight(_layout.FontSize, _layout.Padding);
 
         foreach (var button in _actionButtons)
@@ -135,7 +133,7 @@ internal sealed class RopeBenchmarkTextWindow
             button.CustomMinimumSize = new Vector2(0.0f, buttonHeight);
         }
 
-        _panel.Place(_layout.ReportLeft, _layout.Margin);
+        _panel.Place(_layout.ReportLeft, _layout.LayoutMargin);
     }
 
     private void Copy()

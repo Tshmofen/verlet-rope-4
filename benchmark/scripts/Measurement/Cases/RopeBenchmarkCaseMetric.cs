@@ -1,6 +1,5 @@
 ﻿namespace VerletRope4.Benchmark.Measurement.Cases;
 
-/// <summary> The median and spread of one case's per-window values, which its JSON object and its CSV row both read. </summary>
 public readonly struct RopeBenchmarkCaseMetric
 {
     /// <summary> Median of the per-window values, which are the window means for Step, Field and Tick. </summary>

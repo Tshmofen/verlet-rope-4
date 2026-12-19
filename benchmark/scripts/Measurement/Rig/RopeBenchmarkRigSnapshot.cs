@@ -31,7 +31,7 @@ public readonly struct RopeBenchmarkRigSnapshot
     /// <summary> Simulation behavior every rope of the field is built with, so a measured rope never pauses. </summary>
     public RopeSimulationBehavior SimulationBehavior { get; init; }
 
-    /// <summary> Whether a rope of the field stops simulating while it is off screen. </summary>
+    /// <summary> Whether a rope of the field stops simulating while it is off-screen. </summary>
     public bool UseVisibleOnScreenNotifier { get; init; }
 
     /// <summary> Whether a rope of the field is disabled while it is invisible. </summary>

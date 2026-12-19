@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Panel;
@@ -57,13 +58,8 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         var changed = false;
         var affectsMeasurement = false;
 
-        foreach (var row in _rows)
+        foreach (var row in _rows.Where(row => row.Apply()))
         {
-            if (!row.Apply())
-            {
-                continue;
-            }
-
             changed = true;
             affectsMeasurement |= row.AffectsMeasurement;
         }
@@ -76,13 +72,8 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         var changed = false;
         var affectsMeasurement = false;
 
-        foreach (var row in _rows)
+        foreach (var row in _rows.Where(row => row.Restore()))
         {
-            if (!row.Restore())
-            {
-                continue;
-            }
-
             changed = true;
             affectsMeasurement |= row.AffectsMeasurement;
         }
@@ -118,9 +109,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
     }
 
-    public SpinBox AddInt(
-        Node source, string label, string property, Func<int> get, Action<int> set, string tooltip = null, bool affectsMeasurement = true
-    )
+    public SpinBox AddInt(Node source, string label, string property, Func<int> get, Action<int> set, string tooltip = null, bool affectsMeasurement = true)
     {
         return AddNumber(source, label, property, get(), true, spin =>
         {
@@ -136,9 +125,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }, tooltip, affectsMeasurement);
     }
 
-    public void AddFloat(
-        Node source, string label, string property, Func<float> get, Action<float> set, string tooltip = null, bool affectsMeasurement = true
-    )
+    public void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set, string tooltip = null, bool affectsMeasurement = true)
     {
         AddNumber(source, label, property, get(), false, spin =>
         {
@@ -154,9 +141,8 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }, tooltip, affectsMeasurement);
     }
 
-    public void AddChoice<TEnum>(
-        string label, Func<TEnum> get, Action<TEnum> set, string tooltip = null, bool affectsMeasurement = true
-    ) where TEnum : struct, Enum
+    public void AddChoice<TEnum>(string label, Func<TEnum> get, Action<TEnum> set, string tooltip = null, bool affectsMeasurement = true)
+        where TEnum : struct, Enum
     {
         var names = Enum.GetNames<TEnum>();
         var values = Enum.GetValues<TEnum>();
@@ -276,9 +262,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         field.TextChanged += _ => UpdateTooltip();
     }
 
-    public void AddCounts(
-        string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null, bool affectsMeasurement = true
-    )
+    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null, bool affectsMeasurement = true)
     {
         AddTextRow(label, name, RopeBenchmarkCounts.Describe(get()), field =>
         {
@@ -361,7 +345,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
 
         bool RestoreValue()
         {
-            var changed = spin.Value != initial;
+            var changed = !Mathf.IsEqualApprox(spin.Value, initial);
             spin.SetValueNoSignal(initial);
             return changed;
         }
@@ -371,9 +355,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         return spin;
     }
 
-    private LineEdit AddTextRow(
-        string label, string name, string initial, Func<LineEdit, bool> apply, string tooltip, bool affectsMeasurement
-    )
+    private LineEdit AddTextRow(string label, string name, string initial, Func<LineEdit, bool> apply, string tooltip, bool affectsMeasurement)
     {
         var field = CreateText(name, initial);
 

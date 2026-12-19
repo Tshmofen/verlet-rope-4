@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement.Sampling;
 using VerletRope4.Benchmark.Measurement.Statistics;
+// ReSharper disable InconsistentNaming
 
 namespace VerletRope4.Benchmark.Measurement.Cases;
 
 /// <summary>
-/// The reports of one completed sweep case folded into the statistics its JSON object and its CSV row carry. Median, Min and
-/// Max are the median and extents of the per-window means, not aggregates of individual frames, steps or ticks; P95 and P99
-/// are the medians of the per-window percentiles.
+/// The reports of one completed sweep case folded into the statistics. Median, Min and Max are the median
+/// and extents of the per-window means; P95 and P99 are the medians of the per-window percentiles.
 /// </summary>
 public sealed class RopeBenchmarkCaseSummary
 {

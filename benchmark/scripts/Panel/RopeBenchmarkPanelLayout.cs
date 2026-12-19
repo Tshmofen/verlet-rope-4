@@ -19,26 +19,25 @@ internal sealed class RopeBenchmarkPanelLayout(
     public RopeBenchmarkTheme.WindowLayout Fit(int requestedFontSize, int referenceWidth, Vector2 viewportSize)
     {
         var candidate = RopeBenchmarkTheme.RequestedFontSize(requestedFontSize, referenceWidth, viewportSize);
-
         while (true)
         {
             var spacing = RopeBenchmarkTheme.LayoutForFont(candidate, requestedFontSize, viewportSize);
             ApplyTypography(spacing);
-            panel.Panel.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.WindowHeight(viewportSize, spacing.Margin));
+            panel.Panel.CustomMinimumSize = new Vector2(0.0f, RopeBenchmarkTheme.WindowHeight(viewportSize, spacing.LayoutMargin));
             RefreshMinimumSizes(panel.Panel);
             var layout = RopeBenchmarkTheme.LayoutForFont(
                 candidate, requestedFontSize, viewportSize, panel.Panel.GetCombinedMinimumSize().X
             );
 
-            if (candidate > 1 && layout.ReportLeft + layout.ReportWidth > viewportSize.X)
+            if (candidate > 1 && layout.ReportLeft + layout.LayoutReportWidth > viewportSize.X)
             {
                 candidate--;
                 continue;
             }
 
             ApplyTypography(layout);
-            panel.Panel.CustomMinimumSize = new Vector2(layout.SettingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, layout.Margin));
-            panel.Place(layout.SettingsLeft, layout.Margin);
+            panel.Panel.CustomMinimumSize = new Vector2(layout.LayoutSettingsWidth, RopeBenchmarkTheme.WindowHeight(viewportSize, layout.LayoutMargin));
+            panel.Place(layout.SettingsLeft, layout.LayoutMargin);
             return layout;
         }
     }

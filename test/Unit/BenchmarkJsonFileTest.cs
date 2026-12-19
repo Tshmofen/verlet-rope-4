@@ -4,6 +4,7 @@ using System;
 using System.Text.Json.Nodes;
 using VerletRope4.Benchmark.Report.Json;
 using static GdUnit4.Assertions;
+// ReSharper disable PossibleNullReferenceException
 
 namespace VerletRope4.Tests.Unit;
 
@@ -77,30 +78,28 @@ public class BenchmarkJsonFileTest
 
         try
         {
-            using (var file = new RopeBenchmarkJsonFile())
+            using var file = new RopeBenchmarkJsonFile();
+            AssertThat(file.Open(path)).IsTrue();
+            file.Append(new JsonObject { ["case"] = 1 }.ToJsonString());
+            file.Pause();
+            var before = FileAccess.GetFileAsString(path);
+            var tampered = before.Replace("1", "2", StringComparison.Ordinal);
+
+            AssertThat(tampered.Length).IsEqual(before.Length);
+            AssertThat(tampered).IsNotEqual(before);
+
+            using (var handle = FileAccess.Open(path, FileAccess.ModeFlags.ReadWrite))
             {
-                AssertThat(file.Open(path)).IsTrue();
-                file.Append(new JsonObject { ["case"] = 1 }.ToJsonString());
-                file.Pause();
-                var before = FileAccess.GetFileAsString(path);
-                var tampered = before.Replace("1", "2", StringComparison.Ordinal);
-
-                AssertThat(tampered.Length).IsEqual(before.Length);
-                AssertThat(tampered).IsNotEqual(before);
-
-                using (var handle = FileAccess.Open(path, FileAccess.ModeFlags.ReadWrite))
-                {
-                    AssertThat(handle != null).IsTrue();
-                    handle.Seek(0);
-                    handle.StoreString(tampered);
-                }
-
-                AssertThat(FileAccess.GetFileAsString(path)).IsEqual(tampered);
-                AssertThat(file.Resume()).IsFalse();
-                AssertThat(file.IsOpen).IsFalse();
-                AssertThat(file.IsPaused).IsTrue();
-                AssertThat(FileAccess.GetFileAsString(path)).IsEqual(tampered);
+                AssertThat(handle != null).IsTrue();
+                handle.Seek(0);
+                handle.StoreString(tampered);
             }
+
+            AssertThat(FileAccess.GetFileAsString(path)).IsEqual(tampered);
+            AssertThat(file.Resume()).IsFalse();
+            AssertThat(file.IsOpen).IsFalse();
+            AssertThat(file.IsPaused).IsTrue();
+            AssertThat(FileAccess.GetFileAsString(path)).IsEqual(tampered);
         }
         finally
         {

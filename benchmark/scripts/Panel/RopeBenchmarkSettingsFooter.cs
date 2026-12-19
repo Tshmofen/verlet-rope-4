@@ -7,17 +7,8 @@ namespace VerletRope4.Benchmark.Panel;
 /// <summary> Builds the settings footer and wires its action buttons to the panel that owns their state. </summary>
 internal sealed class RopeBenchmarkSettingsFooter
 {
-    public RopeBenchmarkSettingsFooter(
-        VBoxContainer host,
-        Action apply,
-        Action restoreDefaults,
-        Action rebuild,
-        Action toggleSweep,
-        Action captureBaseline,
-        Action toggleComparison,
-        Action showResults,
-        Action quit
-    )
+    public RopeBenchmarkSettingsFooter(VBoxContainer host, Action apply, Action restoreDefaults, Action rebuild, Action toggleSweep, Action captureBaseline,
+        Action toggleComparison, Action showResults, Action quit)
     {
         var footer = new VBoxContainer { Name = "Footer" };
         var actions = new HBoxContainer { Name = "Actions" };

@@ -218,15 +218,16 @@ public partial class RopeBenchmarkSettings : CanvasLayer
     {
         var isBusy = IsBusy();
 
-        if (isBusy && !_wasBusy)
+        switch (isBusy)
         {
-            _runWatch.Restart();
-            _shownPercent = -1;
-            _shownElapsedSeconds = -1;
-        }
-        else if (!isBusy && _wasBusy)
-        {
-            _runWatch.Stop();
+            case true when !_wasBusy:
+                _runWatch.Restart();
+                _shownPercent = -1;
+                _shownElapsedSeconds = -1;
+                break;
+            case false when _wasBusy:
+                _runWatch.Stop();
+                break;
         }
 
         _wasBusy = isBusy;
@@ -462,12 +463,9 @@ public partial class RopeBenchmarkSettings : CanvasLayer
             return $"Sweep {DescribeSweepProgress()}";
         }
 
-        if (!_sweep.HasCounts)
-        {
-            return "Sweep needs rope and particle counts";
-        }
-
-        return $"Sweep {RopeBenchmarkCounts.Describe(_sweep.RopeCounts)} x {RopeBenchmarkCounts.Describe(_sweep.ParticleCounts)}";
+        return !_sweep.HasCounts
+            ? "Sweep needs rope and particle counts"
+            : $"Sweep {RopeBenchmarkCounts.Describe(_sweep.RopeCounts)} x {RopeBenchmarkCounts.Describe(_sweep.ParticleCounts)}";
     }
 
     private string DescribeSweepProgress()

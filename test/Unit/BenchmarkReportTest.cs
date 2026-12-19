@@ -160,7 +160,7 @@ public class BenchmarkReportTest
         }
 
         AssertThat(sampler.Windows.Count).IsEqual(2);
-        AssertThat(report.RepeatWindows).IsEqual(2);
+        AssertThat(report!.RepeatWindows).IsEqual(2);
         AssertThat(report.RepeatStepMedianMicroseconds).IsEqualApprox(350.0, 0.0001);
         AssertThat(report.RepeatStepMinMicroseconds).IsEqualApprox(300.0, 0.0001);
         AssertThat(report.RepeatStepMaxMicroseconds).IsEqualApprox(400.0, 0.0001);
@@ -271,7 +271,7 @@ public class BenchmarkReportTest
         rig.MaxDynamicCollisions = 6;
         rig.SelfCollisionRadius = 0.25f;
         var lines = RopeBenchmarkReportText.Compose(new RopeBenchmarkReport(), rig, 16.0, false, false);
-        var tuning = lines.Single(line => line.Plain.StartsWith("Tuning", System.StringComparison.Ordinal)).Plain;
+        var tuning = lines.Single(line => line.Plain.StartsWith("Tuning", StringComparison.Ordinal)).Plain;
 
         AssertThat(tuning).IsEqual("Tuning   Stiffness 0.75 x3 | Damping 1.5 | Max hits 6 | Radius 0.25");
     }

@@ -12,6 +12,8 @@ using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.Text;
 using VerletRope4.Tests.Unit.Harness;
 using static GdUnit4.Assertions;
+// ReSharper disable PossibleNullReferenceException
+// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
 
 namespace VerletRope4.Tests.Unit;
 
@@ -51,6 +53,7 @@ public class BenchmarkComparisonTest
         var fewerCandidates = Runs(90.0, 90.0);
         var fewerBaseline = Runs(100.0, 100.0);
         var moreCandidates = Runs(90.0, 90.0, 90.0, 90.0);
+        // ReSharper disable once CollectionNeverUpdated.Local
         var noRuns = new List<RopeBenchmarkComparisonRun>();
 
         var fewerCandidatesThrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(baseline, fewerCandidates, new(), new(), 3, 2.0));
@@ -78,13 +81,13 @@ public class BenchmarkComparisonTest
     [TestCase]
     public void AComparisonRejectsMissingDuplicateOrDifferentCaseSets()
     {
-        var baseline = RunWith(CreateCase(100.0, 1), CreateCase(110.0, 2));
-        var validCandidate = RunWith(CreateCase(90.0, 1), CreateCase(95.0, 2));
+        var baseline = RunWith(CreateCase(100.0), CreateCase(110.0, 2));
+        var validCandidate = RunWith(CreateCase(90.0), CreateCase(95.0, 2));
 
-        var fewerCases = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1))));
-        var missingCase = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1), CreateCase(95.0, 3))));
-        var changedShape = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1), CreateCase(95.0, 2, ropes: 3))));
-        var duplicateCase = UnitHarness.CatchException(() => CompareOneRun(RunWith(CreateCase(100.0, 1), CreateCase(110.0, 1)), validCandidate));
+        var fewerCases = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0))));
+        var missingCase = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0), CreateCase(95.0, 3))));
+        var changedShape = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0), CreateCase(95.0, 2, ropes: 3))));
+        var duplicateCase = UnitHarness.CatchException(() => CompareOneRun(RunWith(CreateCase(100.0), CreateCase(110.0)), validCandidate));
         var emptyRun = UnitHarness.CatchException(() => CompareOneRun(RunWith(), validCandidate));
 
         AssertThat(fewerCases is ArgumentException).IsTrue();
@@ -265,9 +268,9 @@ public class BenchmarkComparisonTest
         return new RopeBenchmarkComparisonRun { Cases = cases };
     }
 
-    private static RopeBenchmarkComparison CompareOneRun(RopeBenchmarkComparisonRun baseline, RopeBenchmarkComparisonRun candidate)
+    private static void CompareOneRun(RopeBenchmarkComparisonRun baseline, RopeBenchmarkComparisonRun candidate)
     {
-        return RopeBenchmarkComparison.Create([baseline], [candidate], new(), new(), 1, 2.0);
+        RopeBenchmarkComparison.Create([baseline], [candidate], new(), new(), 1, 2.0);
     }
 
     private static RopeBenchmarkCaseSummary CreateCase(double step, int caseNumber = 1, int ropes = 2, int particles = 4)

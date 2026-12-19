@@ -4,17 +4,11 @@ using System;
 namespace VerletRope4.Benchmark.Report.Json;
 
 /// <summary> Owns the HUD's window JSON run: its open array, the path it was opened for and the path that failed.</summary>
-internal sealed class RopeBenchmarkJsonRun
+internal sealed class RopeBenchmarkJsonRun(string name)
 {
     private readonly RopeBenchmarkJsonFile _file = new();
-    private readonly string _name;
-    private string _path = string.Empty;
     private string _failurePath = string.Empty;
-
-    public RopeBenchmarkJsonRun(string name)
-    {
-        _name = name;
-    }
+    private string _path = string.Empty;
 
     public void Pause()
     {
@@ -35,15 +29,14 @@ internal sealed class RopeBenchmarkJsonRun
             Close();
         }
 
-        if (path.Length == 0
-            || (_failurePath.Length > 0 && string.Equals(path, _failurePath, StringComparison.Ordinal)))
+        if (path.Length == 0 || (_failurePath.Length > 0 && string.Equals(path, _failurePath, StringComparison.Ordinal)))
         {
             return false;
         }
 
         if (!_file.IsOpen && _file.IsPaused && !_file.Resume())
         {
-            GD.PushWarning($"`{_name}` could not resume `{path}` after the comparison, so the remaining window reports are not written.");
+            GD.PushWarning($"`{name}` could not resume `{path}` after the comparison, so the remaining window reports are not written.");
             _failurePath = path;
             return false;
         }
@@ -52,7 +45,7 @@ internal sealed class RopeBenchmarkJsonRun
         {
             if (!_file.Open(path))
             {
-                GD.PushWarning($"`{_name}` could not open `{path}` for the report: {FileAccess.GetOpenError()}.");
+                GD.PushWarning($"`{name}` could not open `{path}` for the report: {FileAccess.GetOpenError()}.");
                 _failurePath = path;
                 return false;
             }

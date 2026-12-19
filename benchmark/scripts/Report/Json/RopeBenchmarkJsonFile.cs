@@ -1,5 +1,6 @@
 ﻿using Godot;
 using System;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using VerletRope4.Benchmark.Report.Output;
@@ -25,7 +26,6 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
     public bool Open(string path)
     {
         var file = RopeBenchmarkFile.OpenForWrite(path, out var openedPath);
-
         if (file == null)
         {
             return false;
@@ -47,7 +47,6 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
     public void Append(string element)
     {
         var separator = _hasEntries ? ",\n" : "\n";
-
         _file.Seek(_tail);
         _file.StoreString(separator);
         _prefixHash.AppendData(Encoding.UTF8.GetBytes(separator));
@@ -116,22 +115,14 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
     private bool HasClosingAtTail(FileAccess file)
     {
         file.Seek(_tail);
-        var suffix = file.GetBuffer(Closing.Length);
 
+        var suffix = file.GetBuffer(Closing.Length);
         if (suffix.Length != Closing.Length)
         {
             return false;
         }
 
-        for (var i = 0; i < Closing.Length; i++)
-        {
-            if (suffix[i] != (byte)Closing[i])
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return !Closing.Where((t, i) => suffix[i] != (byte)t).Any();
     }
 
     private bool HasExpectedContent(FileAccess file)
@@ -140,7 +131,6 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
         expected.AppendData(Encoding.UTF8.GetBytes(Closing));
         file.Seek(0);
         var actual = Hash(file, _tail + (ulong)Closing.Length);
-
         return SameBytes(expected.GetHashAndReset(), actual);
     }
 
@@ -151,8 +141,7 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
 
         while (remaining > 0)
         {
-            var chunk = file.GetBuffer((long)Math.Min(remaining, (ulong)HashChunkBytes));
-
+            var chunk = file.GetBuffer((long)Math.Min(remaining, HashChunkBytes));
             if (chunk.Length == 0)
             {
                 return [];
@@ -172,14 +161,6 @@ public sealed class RopeBenchmarkJsonFile : IDisposable
             return false;
         }
 
-        for (var i = 0; i < first.Length; i++)
-        {
-            if (first[i] != second[i])
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return !first.Where((t, i) => t != second[i]).Any();
     }
 }

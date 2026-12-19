@@ -24,7 +24,6 @@ public sealed class RopeBenchmarkMetricComparison
     /// <summary> The change against the threshold, both at the three decimals the reports print. </summary>
     public RopeBenchmarkMetricVerdict Verdict { get; init; }
 
-    /// <summary> The lowercase verdict the JSON, the console row and the text table write for <paramref name="verdict"/>, such as `no detectable change`. </summary>
     public static string WireName(RopeBenchmarkMetricVerdict verdict)
     {
         return verdict switch

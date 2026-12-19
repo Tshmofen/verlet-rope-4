@@ -105,15 +105,7 @@ public static class RopeBenchmarkTheme
     #region Layout
 
     /// <summary> The fitted metrics and positions the settings panel and the report share.</summary>
-    public readonly record struct WindowLayout(
-        int FontSize,
-        int Margin,
-        int Padding,
-        float SettingsWidth,
-        float ReportWidth,
-        float SettingsLeft,
-        float ReportLeft
-    );
+    public readonly record struct WindowLayout(int FontSize, int LayoutMargin, int Padding, float LayoutSettingsWidth, float LayoutReportWidth, float SettingsLeft, float ReportLeft);
 
     /// <summary> Font size the display settings ask for at this viewport, before fitting the pair to the available width.</summary>
     public static int RequestedFontSize(int fontSize, int referenceWidth, Vector2 viewportSize)
@@ -132,7 +124,6 @@ public static class RopeBenchmarkTheme
         fontSize = Mathf.Max(1, fontSize);
         var desiredFontSize = DesiredFontSize(fontSize, referenceWidth, viewportSize.X);
         var fittedFontSize = FittedFontSize(desiredFontSize, fontSize, viewportSize.X);
-
         return LayoutForFont(fittedFontSize, fontSize, viewportSize);
     }
 
@@ -140,9 +131,7 @@ public static class RopeBenchmarkTheme
     /// Places the pair for a chosen effective font. A settings minimum wider than the text budget is reserved instead, and
     /// the caller uses that to fit against the controls' measured minimum rather than an estimate.
     /// </summary>
-    public static WindowLayout LayoutForFont(
-        int fittedFontSize, int requestedFontSize, Vector2 viewportSize, float settingsMinimumWidth = 0.0f
-    )
+    public static WindowLayout LayoutForFont(int fittedFontSize, int requestedFontSize, Vector2 viewportSize, float settingsMinimumWidth = 0.0f)
     {
         fittedFontSize = Mathf.Max(1, fittedFontSize);
         var margin = MarginForFont(fittedFontSize, requestedFontSize);
@@ -150,7 +139,6 @@ public static class RopeBenchmarkTheme
         var settingsWidth = Mathf.Max(SettingsWidth(fittedFontSize, padding), settingsMinimumWidth);
         var reportWidth = ReportWidth(fittedFontSize, padding);
         var (settingsLeft, reportLeft) = WindowLefts(settingsWidth, reportWidth, margin, viewportSize);
-
         return new WindowLayout(fittedFontSize, margin, padding, settingsWidth, reportWidth, settingsLeft, reportLeft);
     }
 
@@ -160,7 +148,6 @@ public static class RopeBenchmarkTheme
         var margin = MarginForFont(MinFontSize, MinFontSize);
         var padding = margin / PaddingPerMargin;
         var width = margin + SettingsWidth(MinFontSize, padding) + margin + ReportWidth(MinFontSize, padding);
-
         return Mathf.CeilToInt(width);
     }
 
@@ -206,12 +193,10 @@ public static class RopeBenchmarkTheme
     /// Sizes the report text from a fitted layout. The label is measured against the box less the footer row the copy
     /// button draws in and, for a captioned table, its caption, so neither pushes the text past the shared height.
     /// </summary>
-    public static void FitReport(
-        RichTextLabel label, StyleBoxFlat style, WindowLayout layout, Vector2 viewportSize, bool hasCaption = false
-    )
+    public static void FitReport(RichTextLabel label, StyleBoxFlat style, WindowLayout layout, Vector2 viewportSize, bool hasCaption = false)
     {
         var scaledFontSize = layout.FontSize;
-        var margin = layout.Margin;
+        var margin = layout.LayoutMargin;
         var padding = layout.Padding;
         var gap = RowGap(padding);
         var footerHeight = ControlHeight(scaledFontSize, padding) + gap;
@@ -234,8 +219,7 @@ public static class RopeBenchmarkTheme
         for (var fontSize = desiredFontSize; fontSize > 1; fontSize--)
         {
             var layout = LayoutForFont(fontSize, requestedFontSize, new Vector2(viewportWidth, 0.0f));
-
-            if (layout.ReportLeft + layout.ReportWidth <= viewportWidth)
+            if (layout.ReportLeft + layout.LayoutReportWidth <= viewportWidth)
             {
                 return fontSize;
             }

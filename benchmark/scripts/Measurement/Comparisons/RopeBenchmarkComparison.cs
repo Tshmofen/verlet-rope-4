@@ -209,27 +209,28 @@ public sealed class RopeBenchmarkComparison
     }
 
     private static RopeBenchmarkMetricComparison CompareMetric(
-        IReadOnlyList<Dictionary<int, RopeBenchmarkCaseSummary>> baselineLookup,
-        IReadOnlyList<Dictionary<int, RopeBenchmarkCaseSummary>> candidateLookup,
+        Dictionary<int, RopeBenchmarkCaseSummary>[] baselineLookup,
+        Dictionary<int, RopeBenchmarkCaseSummary>[] candidateLookup,
         int caseNumber,
         double roundedThresholdPercent,
         Func<RopeBenchmarkCaseSummary, double> read)
     {
-        var baselineValues = new double[baselineLookup.Count];
-        var candidateValues = new double[candidateLookup.Count];
+        var baselineValues = new double[baselineLookup.Length];
+        var candidateValues = new double[candidateLookup.Length];
+        var isUnavailable = baselineLookup
+            .Where((t, i) =>
+                !TryRead(t, caseNumber, read, out baselineValues[i])
+                || !TryRead(candidateLookup[i], caseNumber, read, out candidateValues[i])
+            )
+            .Any();
 
-        for (var i = 0; i < baselineLookup.Count; i++)
+        if (isUnavailable)
         {
-            if (!TryRead(baselineLookup[i], caseNumber, read, out baselineValues[i])
-                || !TryRead(candidateLookup[i], caseNumber, read, out candidateValues[i]))
-            {
-                return Unavailable();
-            }
+            return Unavailable();
         }
 
         var baselineAverage = baselineValues.Average();
         var candidateAverage = candidateValues.Average();
-
         if (baselineAverage <= 0.0)
         {
             return new RopeBenchmarkMetricComparison
@@ -242,7 +243,6 @@ public sealed class RopeBenchmarkComparison
         }
 
         var change = RopeBenchmarkNumber.Round((candidateAverage - baselineAverage) / baselineAverage * 100.0);
-
         return new RopeBenchmarkMetricComparison
         {
             BaselineAverage = baselineAverage,
@@ -259,7 +259,6 @@ public sealed class RopeBenchmarkComparison
         out double value)
     {
         value = 0.0;
-
         return cases.TryGetValue(caseNumber, out var summary) && (value = read(summary)) >= 0.0;
     }
 

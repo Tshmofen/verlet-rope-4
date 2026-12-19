@@ -21,9 +21,6 @@ public static class RopeBenchmarkEnvironment
 
     private const string AddonPath = "res://addons/verlet_rope_4/plugin.cfg";
 
-    private static readonly string AddonVersionValue = ReadAddonVersion();
-    private static readonly string CommitValue = ReadCommit();
-
     public static string Build => BuildFlavor + EditorFlavor;
 
     public static string Version => Engine.GetVersionInfo()["string"].AsString();
@@ -35,10 +32,10 @@ public static class RopeBenchmarkEnvironment
     public static bool IsHeadless => NodeUtility.IsHeadless;
 
     /// <summary> Version the installed addon declares in its plugin.cfg, or <c>unknown</c> when that file cannot be read. </summary>
-    public static string AddonVersion => AddonVersionValue;
+    public static string AddonVersion { get; } = ReadAddonVersion();
 
     /// <summary> Commit the assembly was built from, or <c>unknown</c> when the build carries no source revision. </summary>
-    public static string Commit => CommitValue;
+    public static string Commit { get; } = ReadCommit();
 
     /// <summary> Rendering method the engine runs with, such as <c>forward_plus</c> or <c>gl_compatibility</c>. </summary>
     public static string Renderer => RenderingServer.GetCurrentRenderingMethod();
@@ -49,7 +46,6 @@ public static class RopeBenchmarkEnvironment
         get
         {
             var adapter = RenderingServer.GetVideoAdapterName();
-
             return string.IsNullOrEmpty(adapter) ? "unavailable" : adapter;
         }
     }
@@ -66,13 +62,9 @@ public static class RopeBenchmarkEnvironment
     private static string ReadAddonVersion()
     {
         var config = new ConfigFile();
-
-        if (config.Load(AddonPath) != Error.Ok)
-        {
-            return "unknown";
-        }
-
-        return config.GetValue("plugin", "version", "unknown").AsString();
+        return config.Load(AddonPath) == Error.Ok
+            ? config.GetValue("plugin", "version", "unknown").AsString()
+            : "unknown";
     }
 
     private static string ReadCommit()

@@ -13,7 +13,6 @@ using VerletRope4.Profiling;
 
 namespace VerletRope4.Benchmark.Report.Text;
 
-/// <summary> The text one window is reported as, which the label draws, the console prints and the copy button hands over. </summary>
 public static class RopeBenchmarkReportText
 {
     private const double Kilobyte = 1024.0;

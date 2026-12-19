@@ -55,7 +55,7 @@ public partial class RopeBenchmarkSweep : Node
     [Export] public bool IsQuittingWhenDone { get; set; } = true;
     /// <summary> Starts the sweep when the scene loads, which is what a headless run needs since it has no settings panel. </summary>
     [Export] public bool IsStartingOnReady { get; set; }
-    /// <summary> File a sweep adds its case rows to, beside its `<name>-config.csv` configuration sidecar, which is only opened when the HUD's output is `Sweep`; blank leaves both unwritten. </summary>
+    /// <summary> File a sweep adds its case rows to, beside its `[name]-config.csv` configuration sidecar, which is only opened when the HUD's output is `Sweep`; blank leaves both unwritten. </summary>
     [Export] public string CsvPath { get; set; } = "res://.temp/verlet-rope-benchmark-sweep.csv";
 
     /// <summary> Raised when what the settings panel shows changes: a case began, a report was collected, or the sweep ended. </summary>
@@ -131,6 +131,11 @@ public partial class RopeBenchmarkSweep : Node
                 case RopeBenchmarkRunPhase.Finishing:
                     completed += perCase;
                     break;
+                case RopeBenchmarkRunPhase.Idle:
+                case RopeBenchmarkRunPhase.Rebuilding:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Phase));
             }
 
             return Math.Clamp(completed / total, 0.0, 1.0);
@@ -305,9 +310,9 @@ public partial class RopeBenchmarkSweep : Node
         {
             var configPath = RopeBenchmarkCsv.ConfigPath(CsvPath);
 
-            if (RopeBenchmarkFile.Collides(CsvPath, configPath)
-                || RopeBenchmarkFile.Collides(CsvPath, _hud.JsonPath)
-                || RopeBenchmarkFile.Collides(configPath, _hud.JsonPath))
+            if (RopeBenchmarkFile.IsCollides(CsvPath, configPath)
+                || RopeBenchmarkFile.IsCollides(CsvPath, _hud.JsonPath)
+                || RopeBenchmarkFile.IsCollides(configPath, _hud.JsonPath))
             {
                 GD.PushWarning($"`{Name}` uses the same path for more than one of its CSV case rows, CSV configuration row "
                                + "and JSON case objects, which one file cannot hold both of, so this sweep writes none of them.");
@@ -504,13 +509,13 @@ public partial class RopeBenchmarkSweep : Node
 
     private bool TryAbortOnLostNodes()
     {
-        if (_rig == null || !GodotObject.IsInstanceValid(_rig) || !_rig.IsInsideTree())
+        if (_rig == null || !IsInstanceValid(_rig) || !_rig.IsInsideTree())
         {
             Abort($"`{Name}` lost its `RopeBenchmarkRig`, so the sweep stops.");
             return true;
         }
 
-        if (_hud == null || !GodotObject.IsInstanceValid(_hud) || !_hud.IsInsideTree())
+        if (_hud == null || !IsInstanceValid(_hud) || !_hud.IsInsideTree())
         {
             Abort($"`{Name}` lost its `RopeBenchmarkHud`, so the sweep stops.");
             return true;
@@ -546,7 +551,7 @@ public partial class RopeBenchmarkSweep : Node
             }
             : null;
 
-        if (_hud != null && GodotObject.IsInstanceValid(_hud))
+        if (_hud != null && IsInstanceValid(_hud))
         {
             _hud.IsSweeping = false;
             _hud.Reported -= Collect;
@@ -554,7 +559,7 @@ public partial class RopeBenchmarkSweep : Node
             _hud.QuitAfterReports = _savedQuitAfterReports;
         }
 
-        if (_rig != null && GodotObject.IsInstanceValid(_rig))
+        if (_rig != null && IsInstanceValid(_rig))
         {
             _rig.SimulationParticles = _savedParticles;
             _rig.RopeCount = _savedRopeCount;

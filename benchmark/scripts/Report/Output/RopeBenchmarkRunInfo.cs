@@ -70,7 +70,6 @@ public sealed class RopeBenchmarkRunInfo
     public static RopeBenchmarkRunInfo Capture(RopeBenchmarkHud hud, string output)
     {
         var window = RopeBenchmarkEnvironment.WindowSize;
-
         return new RopeBenchmarkRunInfo
         {
             AddonVersion = RopeBenchmarkEnvironment.AddonVersion,
