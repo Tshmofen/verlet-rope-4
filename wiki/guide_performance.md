@@ -287,7 +287,7 @@ A field that is short on room is usually fixed in this order, cheapest change fi
 * `Mesh Type` back to `Ribbon` for ropes that are far away or thin on screen.
 
 > [!TIP]
-> Measure the thing you ship. The runs above are the editor's Debug assembly; a Release build runs the same scene with optimizations and without the editor-only per-tick work, and its numbers are the ones to plan with. To take one, export the project (the `Windows Desktop` preset builds the `ExportRelease` configuration) with `benchmark/benchmark.tscn` as its main scene and run the exported executable with `--headless`. The header of a report says which flavour it measured, and a game measures the same way through `RopeProfiler`, with the `Profiling` row switched off when the profiler's own cost matters. The project folder of an exported build is not writable, so a `res://` path there falls back to its `user://` copy with one warning, and the run still writes its JSON and CSV files, just under the user data folder.
+> Measure the actual shipped code. The runs above are the editor's Debug assembly; a Release build runs the same scene with optimizations and without the editor-only per-tick work, and its numbers are the ones to plan with. To take one, export the project (the `Windows Desktop` preset builds the `ExportRelease` configuration) with `benchmark/benchmark.tscn` as its main scene and run the exported executable.
 
 ## Need More Help?
 
