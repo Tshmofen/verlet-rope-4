@@ -30,6 +30,8 @@ See pages on the following topics:
     * [`DistanceForceJoint`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-DistanceForceJoint)
   - `Mesh Generation`
     * [`VerletRopeMesh`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh)
+  - `Profiling`
+    * [`RopeProfiler`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler)
 * [FAQ](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-FAQ)
 * [Performance](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance)
 

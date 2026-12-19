@@ -1,7 +1,7 @@
 # Performance
 
 **This page covers how to measure what ropes cost, and what each setting of the bundled benchmark changes about that cost.**
-The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its cost per tick, and the runtime profiler (`RopeProfiler`) that the report is built from ships with the addon, so a game can take the same measurements without the scene.
+The demo project ships a benchmark scene (`benchmark/benchmark.tscn`) that hangs a field of ropes and reports its cost per tick, and the runtime profiler ([`RopeProfiler`](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler)) that the report is built from ships with the addon, so a game can take the same measurements without the scene.
 
 The reference runs at the end were taken on a single machine and are there to show what the numbers look like, not to be copied as budgets: every project, build and CPU produces its own, so make sure to do your own measurements.
 
@@ -54,45 +54,7 @@ Note that `--headless` runs set `QuitAfterReports` to `2`, so it ends after two 
 
 ### From raw addon
 
-The report is built from `RopeProfiler`, which is global and runtime switchable, so any game can measure the same phases without the benchmark scene, for example to capture the profiler stats every 600 frames you could do the following:
-
-```csharp
-using Godot;
-using VerletRope4.Profiling;
-
-public partial class RopeStats : Node
-{
-    private ulong _lastWindow;
-
-    public override void _Ready()
-    {
-        _lastWindow = Engine.GetPhysicsFrames();
-        RopeProfiler.IsEnabled = true;
-    }
-
-    public override void _Process(double delta)
-    {
-        var frames = Engine.GetPhysicsFrames();
-        if (frames - _lastWindow < 600)
-        {
-            return;
-        }
-
-        _lastWindow = frames;
-        var profile = RopeProfiler.TakeSnapshot();
-        GD.Print($"{profile.GetMicroseconds(RopePhase.Total):F1} us a step, {profile.Ticks} ticks, "
-                 + $"{profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep):F1} us drawn off-step");
-    }
-}
-```
-
-`TakeSnapshot()` returns the mean per step of every phase, the per-tick totals and what the off-step phases took, then clears what it counted. The profile is per step, so the cost of the whole field a tick is `GetMicroseconds(RopePhase.Total) * Steps / Ticks` microseconds - the same number the scene reports as `Field`, and the off-step phases add their own total on top. `StepMicroseconds` and `TickMicroseconds` hold the samples behind the two spreads.
-
-### Profiling setup
-
-`RopeProfiler` is a static class in `VerletRope4.Profiling`, not a node or an autoload, so there is nothing to add to the scene. **It is off by default and costs almost nothing while off**: turn it on with `RopeProfiler.IsEnabled = true` when the measurement should start.
-
-With no selection it measures every rope that steps. To narrow it down, pass rope nodes to `RopeProfiler.Track(rope)`; `Untrack(rope)` removes one, and `ClearTrackedRopes()` goes back to measuring every rope. Changing the switch or the selection drops what was accumulated so far, so do it between steps. Snapshots and selection changes are refused while a measured step is open, and the profiler belongs to the thread that steps the ropes.
+The report is built from `RopeProfiler`, which ships with the addon and can be used by any game to measure the same phases without the benchmark scene. See the [RopeProfiler documentation](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) for setup, tracking specific ropes and reading a profile.
 
 The benchmark uses the same setup through its nodes: `RopeBenchmarkHud` enables the profiler while it is in the tree and restores the previous value when it leaves; `RopeBenchmarkRig` builds the field, `RopeBenchmarkSweep` runs the sweeps, `RopeBenchmarkRunner` compares two rigs and `RopeBenchmarkSettings` drives the panel. These are demo-side tools, not part of the addon.
 
@@ -296,5 +258,6 @@ If a setting does not move the number you expected, or a run of your own disagre
 ## See Also
 
 - [FAQ](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-FAQ)
+- [RopeProfiler](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler)
 - [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)
 - [VerletRopeMesh](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh)
