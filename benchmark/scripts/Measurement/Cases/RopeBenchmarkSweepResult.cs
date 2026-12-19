@@ -1,0 +1,20 @@
+﻿using System.Collections.Generic;
+
+namespace VerletRope4.Benchmark.Measurement.Cases;
+
+/// <summary> The completed cases and plan of a sweep when it stops. </summary>
+public sealed class RopeBenchmarkSweepResult
+{
+    /// <summary> Cases completed before the sweep stopped, in the order they were measured. </summary>
+    public IReadOnlyList<RopeBenchmarkCaseSummary> Cases { get; init; }
+
+    /// <summary> Cases the sweep intended to measure. </summary>
+    public int TotalCases { get; init; }
+
+    /// <summary> Whether every case completed, as opposed to the sweep stopping early. </summary>
+    public bool IsComplete { get; init; }
+
+    public int ReportsPerCase { get; init; }
+    public int[] RopeCounts { get; init; }
+    public int[] ParticleCounts { get; init; }
+}

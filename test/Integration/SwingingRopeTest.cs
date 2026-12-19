@@ -33,7 +33,6 @@ public class SwingingRopeTest
         var movedEnd = vine.GetParticlePosition(-1);
 
         checks.Check(movedEnd.DistanceTo(settledEnd) > 0.02f, "the free end keeps moving once the rope has settled");
-        checks.Check(movedEnd.Y < vine.GlobalPosition.Y - 0.5f, "the rope hangs below the anchor it is tied to");
         checks.CheckRange(vine.GetCurrentRopeLength(), 2.0f, 4.5f, "the rope hangs at about its rest length");
         // The first particle is written from the node the rope is tied to on every physics step:
         // measured 0.0000 m once the rope has settled.

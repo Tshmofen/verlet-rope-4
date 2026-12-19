@@ -30,7 +30,10 @@ See pages on the following topics:
     * [`DistanceForceJoint`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-DistanceForceJoint)
   - `Mesh Generation`
     * [`VerletRopeMesh`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh)
+  - `Profiling`
+    * [`RopeProfiler`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler)
 * [FAQ](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-FAQ)
+* [Performance](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance)
 
 ## Features
 **Currently, the addon provides the following features:**
@@ -47,6 +50,16 @@ See pages on the following topics:
 - **Provides `VisibleOnScreenNotifier3D` support** (optional, integrated and automatic) for performance improvement when needed.
 - **Implements advanced performance-friendly slide collisions** (for `VerletRopeSimulated`) with static mode `O(n)` and dynamic mode `O(n*m)` raycasts complexity (where `n` - rope particles, `m` - affected dynamic bodies).
 - **Provides editor-specific tooling** to make ropes configuration easier, such as: different `[Tool]` buttons for quick joint creation, rope resets, structure copying, quick configuration presets, etc.; internal meta-stamping for ropes duplications/copypaste support; custom editor-collisions for precise rope click-selectors.
+- **Profiling Tools (+ UI)** - runtime `RopeProfiler` for measuring rope phase, step and tick costs from code, and a UI performance benchmark tool in the demo project with a configurable field of simulated ropes, live reports, sweeps, baseline comparisons and JSON/CSV result output. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+
+## Performance Benchmark
+
+The demo project ships a UI performance benchmark tool at `benchmark/benchmark.tscn` that measures a configurable field of simulated ropes with [`RopeProfiler`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler). It reports frame, step and tick costs, runs sweeps and baseline comparisons, and exports JSON/CSV results. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs, and the [`RopeProfiler` documentation](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) for using the profiler in your own project.
+
+<p align="center">
+ <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_benchmark_live.png"/>
+ <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_benchmark_compare.png"/>
+</p>
 
 ## Background
 Originally the code was based on [addon from @2nafish117](https://github.com/2nafish117/godot-verlet-rope), so many thanks to the original author!  

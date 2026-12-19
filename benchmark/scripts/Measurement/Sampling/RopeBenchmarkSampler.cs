@@ -1,0 +1,87 @@
+﻿using System;
+using System.Collections.Generic;
+using VerletRope4.Profiling;
+
+namespace VerletRope4.Benchmark.Measurement.Sampling;
+
+/// <summary> The frames and physics ticks one window is measured over. </summary>
+public sealed class RopeBenchmarkSampler
+{
+    private readonly List<double> _frames = [];
+    private readonly List<(double StepMicroseconds, double FieldMilliseconds)> _windows = [];
+
+    private long _allocatedAtStart;
+    private ulong _physicsFrames;
+
+    public IReadOnlyList<double> Frames => _frames;
+    public IReadOnlyList<(double StepMicroseconds, double FieldMilliseconds)> Windows => _windows;
+
+    public int WindowFrames => _frames.Count;
+    public int WarmupWindowsSkipped { get; private set; }
+
+    public int Ticks { get; private set; }
+
+    /// <summary> Bytes allocated since the window started. </summary>
+    public long AllocatedBytes => GC.GetTotalAllocatedBytes(true) - _allocatedAtStart;
+
+    /// <summary> Whether the next frame starts a window instead of being counted into one. </summary>
+    public bool IsStarting { get; private set; }
+
+    public void Close()
+    {
+        _frames.Clear();
+        Ticks = 0;
+        IsStarting = true;
+    }
+
+    /// <summary> Ends the window and forgets the spread. </summary>
+    public void Restart()
+    {
+        WarmupWindowsSkipped = 0;
+        _windows.Clear();
+        Close();
+    }
+
+    public void Begin(ulong physicsFrames)
+    {
+        _physicsFrames = physicsFrames;
+        _allocatedAtStart = GC.GetTotalAllocatedBytes(true);
+        _frames.Clear();
+        Ticks = 0;
+        IsStarting = false;
+        RopeProfiler.Reset();
+    }
+
+    /// <summary> Counts a frame and the ticks it spanned, returns whether a warmed-up window is complete. </summary>
+    public bool Collect(ulong physicsFrames, double milliseconds, int sampleFrames, int warmupWindows)
+    {
+        var ticks = physicsFrames > _physicsFrames ? (int)(physicsFrames - _physicsFrames) : 0;
+        _physicsFrames = physicsFrames;
+        Ticks += ticks;
+        _frames.Add(milliseconds);
+
+        if (_frames.Count < sampleFrames)
+        {
+            return false;
+        }
+
+        if (WarmupWindowsSkipped < warmupWindows)
+        {
+            WarmupWindowsSkipped++;
+            Close();
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary> Keeps the most recent window samples, up to <paramref name="repeats"/>. </summary>
+    public void RememberWindow(double stepMicroseconds, double fieldMilliseconds, int repeats)
+    {
+        _windows.Add((stepMicroseconds, fieldMilliseconds));
+        while (_windows.Count > Math.Max(1, repeats))
+        {
+            _windows.RemoveAt(0);
+        }
+    }
+}
