@@ -12,8 +12,8 @@ Using those nodes it is possible to create a lot of different interactive situat
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_physics_02.gif"/>
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_physics_03.gif"/>
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_game_01.gif"/>
- <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_layout.png"/>
- <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/benchmark_dense_field.png"/>
+ <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_benchmark_live.png"/>
+ <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_benchmark_compare.png"/>
 </p>
 
 *And if you have any questions, feel free to ask in the [Issues](https://github.com/Tshmofen/verlet-rope-4/issues) section of this GitHub page. Thanks for the visit! <sub>Tshmofen / Timofey Ivanov <sub>*

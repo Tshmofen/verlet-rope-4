@@ -33,8 +33,8 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
  <img height=260 src="/images/example_physics_02.gif"/>
  <img height=260 src="/images/example_physics_03.gif"/>
  <img height=260 src="/images/example_game_01.gif"/>
- <img width=397 src="/images/benchmark_layout.png"/>
- <img width=397 src="/images/benchmark_dense_field.png"/>
+ <img height=260 src="/images/example_benchmark_live.png"/>
+ <img height=260 src="/images/example_benchmark_compare.png"/>
 </p>
 
 ## Features
