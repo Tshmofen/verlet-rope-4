@@ -117,7 +117,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
         }
 
         var hasCaps = tubeSegments >= 3;
-        vertexCount = (stationCount * tubeSegments) + (hasCaps ? 2 * (tubeSegments + 1) : 0);
+        vertexCount = (stationCount * (tubeSegments + 1)) + (hasCaps ? 2 * (tubeSegments + 1) : 0);
         indexCount = ((stationCount - (context.Particles.Count - 1)) * tubeSegments * 6) + (hasCaps ? tubeSegments * 6 : 0);
     }
 
@@ -137,7 +137,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
     {
         for (var j = 0; j < tubeSegments; j++)
         {
-            var next = (j + 1) % tubeSegments;
+            var next = j + 1;
             buffer.Indices[index++] = previousRingBase + j;
             buffer.Indices[index++] = ringBase + j;
             buffer.Indices[index++] = ringBase + next;
@@ -156,6 +156,9 @@ public class RopeMeshTubeTool : IRopeMeshTool
             var radial = (ringCos[j] * normal) + (ringSin[j] * binormal);
             AddVertex(buffer, ref vertex, center + (ropeWidth * radial), radial, tangent, new Vector2(u, j / (float)tubeSegments));
         }
+
+        // The closing strip needs a V=1 vertex; sharing V=0 would interpolate backwards across the ring.
+        AddVertex(buffer, ref vertex, center + (ropeWidth * normal), normal, tangent, new Vector2(u, 1.0f));
 
         return ringBase;
     }

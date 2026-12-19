@@ -75,6 +75,79 @@ public class RopeMeshTest
         AssertMaterialAttributes(tube);
     }
 
+    [TestCase]
+    public void RibbonNormalsFaceTheCameraAndMatchFrontFaceWinding()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateOffsetParticles(6));
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var tangents = surfaceArrays[(int)Mesh.ArrayType.Tangent].AsFloat32Array();
+        var indices = surfaceArrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            AssertThat(normals[i].Dot(new Vector3(-1.0f, 0.0f, 0.0f))).AppendFailureMessage($"normal {i} does not face the camera").IsEqualApprox(1.0f, 0.0001f);
+            AssertThat(new Vector3(tangents[i * 4], tangents[(i * 4) + 1], tangents[(i * 4) + 2]).Dot(new Vector3(0.0f, -1.0f, 0.0f))).AppendFailureMessage($"tangent {i} does not follow the rope").IsEqualApprox(1.0f, 0.0001f);
+            AssertThat(tangents[(i * 4) + 3]).IsEqualApprox(1.0f, 0.0001f);
+        }
+
+        for (var i = 0; i < indices.Length; i += 3)
+        {
+            var a = vertices[indices[i]];
+            var b = vertices[indices[i + 1]];
+            var c = vertices[indices[i + 2]];
+            var faceNormal = (b - a).Cross(c - a).Normalized();
+            // Godot fronts triangles clockwise, so its face normal is opposite the cross product.
+            AssertThat(faceNormal.Dot(normals[indices[i]])).AppendFailureMessage($"triangle {i / 3} is wound against its normal").IsEqualApprox(-1.0f, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void TubeBodyUsesTheFullUvRangeAroundEachRing()
+    {
+        var mesh = CreateMesh(RopeMeshType.Tube);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateParticles());
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var uvs = surfaceArrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        var indices = surfaceArrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var vLevels = new bool[mesh.TubeSegments + 1];
+
+        for (var i = 0; i < indices.Length; i += 3)
+        {
+            var a = indices[i];
+            var b = indices[i + 1];
+            var c = indices[i + 2];
+            // Tube walls have radial normals; caps point along the rope and use their own disc mapping.
+            if (Mathf.Abs(normals[a].Y) > 0.0001f || Mathf.Abs(normals[b].Y) > 0.0001f || Mathf.Abs(normals[c].Y) > 0.0001f)
+            {
+                continue;
+            }
+
+            var v0 = uvs[a].Y;
+            var v1 = uvs[b].Y;
+            var v2 = uvs[c].Y;
+            var minV = Mathf.Min(v0, Mathf.Min(v1, v2));
+            var maxV = Mathf.Max(v0, Mathf.Max(v1, v2));
+            AssertThat(maxV - minV).AppendFailureMessage($"triangle {i / 3} crosses the UV seam").IsLessEqual((1.0f / mesh.TubeSegments) + 0.0001f);
+
+            vLevels[Mathf.RoundToInt(v0 * mesh.TubeSegments)] = true;
+            vLevels[Mathf.RoundToInt(v1 * mesh.TubeSegments)] = true;
+            vLevels[Mathf.RoundToInt(v2 * mesh.TubeSegments)] = true;
+        }
+
+        for (var i = 0; i < vLevels.Length; i++)
+        {
+            AssertThat(vLevels[i]).AppendFailureMessage($"tube body has no vertex at V={i}/{mesh.TubeSegments}").IsTrue();
+        }
+    }
+
     /// <summary> Off the tree the draw has nowhere to commit to, and a mesh that keeps its last surface would show a frozen rope wherever it was left. </summary>
     [TestCase]
     public void MeshSkipsDrawingWhileItIsNotInTheTree()
@@ -120,7 +193,7 @@ public class RopeMeshTest
         mesh.DrawRopeParticles(CreateParticles());
 
         var bounds = mesh.GetAabb();
-        AssertThat(GetVertexCount(mesh)).IsEqual(74);
+        AssertThat(GetVertexCount(mesh)).IsEqual(84);
         AssertThat(GetIndexCount(mesh)).IsEqual(216);
         AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
         // Measured (0.2, 1.25, 0.173205) from the box's own minimum (-0.1, -1.25, -0.086603): two rope widths across, the

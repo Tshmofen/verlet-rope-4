@@ -139,14 +139,16 @@ public class RopeMeshRibbonTool : IRopeMeshTool
                 {
                     CatmullInterpolate(p0, p1, p2, p3, t, out var position, out var tangent);
 
-                    var normal = (position - cameraPosition).Normalized();
-                    var binormal = normal.Cross(tangent).Normalized();
-                    var normalTangent = binormal.Cross(normal).Normalized();
+                    // Project the view-facing direction off the rope so the normal stays perpendicular to the strip.
+                    var normal = cameraPosition - position;
+                    normal -= tangent * normal.Dot(tangent);
+                    normal = normal.Normalized();
+                    var binormal = tangent.Cross(normal).Normalized();
                     position -= globalPosition;
 
                     var currentBase = vertex;
-                    AddVertex(buffer, ref vertex, position - (binormal * ropeWidth), normal, normalTangent, new Vector2(t, 0.0f));
-                    AddVertex(buffer, ref vertex, position + (binormal * ropeWidth), normal, normalTangent, new Vector2(t, 1.0f));
+                    AddVertex(buffer, ref vertex, position - (binormal * ropeWidth), normal, tangent, new Vector2(t, 0.0f));
+                    AddVertex(buffer, ref vertex, position + (binormal * ropeWidth), normal, tangent, new Vector2(t, 1.0f));
 
                     if (previousBase >= 0)
                     {
