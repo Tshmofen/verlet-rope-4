@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   test:
-    name: Godot tests (Linux, .NET)
-    runs-on: ubuntu-24.04
+    name: Verlet Rope Unit Tests (Linux, .NET)
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GODOT_VERSION: 4.8-stable
