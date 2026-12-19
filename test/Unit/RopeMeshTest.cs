@@ -37,6 +37,44 @@ public class RopeMeshTest
         AssertDrawn(mesh);
     }
 
+    [TestCase]
+    public void RibbonMeshCommitsAnIndexedStripWithoutADegenerateTail()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateOffsetParticles(6));
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(20);
+        AssertThat(GetIndexCount(mesh)).IsEqual(30);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+    }
+
+    [TestCase]
+    public void RedrawnRibbonUsesTheNewParticleCount()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateOffsetParticles(6));
+        mesh.DrawRopeParticles(CreateOffsetParticles(3));
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(8);
+        AssertThat(GetIndexCount(mesh)).IsEqual(12);
+    }
+
+    [TestCase]
+    public void BothMeshTypesCommitNormalsTangentsAndUvsWithIndices()
+    {
+        var ribbon = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(ribbon);
+        ribbon.DrawRopeParticles(CreateCurvedParticles());
+        AssertMaterialAttributes(ribbon);
+
+        var tube = CreateMesh(RopeMeshType.Tube);
+        ISceneRunner.Load(tube);
+        tube.DrawRopeParticles(CreateCurvedParticles());
+        AssertMaterialAttributes(tube);
+    }
+
     /// <summary> Off the tree the draw has nowhere to commit to, and a mesh that keeps its last surface would show a frozen rope wherever it was left. </summary>
     [TestCase]
     public void MeshSkipsDrawingWhileItIsNotInTheTree()
@@ -82,7 +120,9 @@ public class RopeMeshTest
         mesh.DrawRopeParticles(CreateParticles());
 
         var bounds = mesh.GetAabb();
-        AssertThat(GetVertexCount(mesh)).IsEqual(360);
+        AssertThat(GetVertexCount(mesh)).IsEqual(74);
+        AssertThat(GetIndexCount(mesh)).IsEqual(216);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
         // Measured (0.2, 1.25, 0.173205) from the box's own minimum (-0.1, -1.25, -0.086603): two rope widths across, the
         // 1.25 m the particle list spans, and the 0.1732 m a hexagon with a 0.1 m radius spans across its flats.
         AssertThat(bounds.Size.X).IsEqualApprox(0.2f, 0.0001f);
@@ -240,6 +280,65 @@ public class RopeMeshTest
         return surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
     }
 
+    private static int GetIndexCount(VerletRopeMesh mesh)
+    {
+        var arrayMesh = (ArrayMesh)mesh.Mesh;
+        var surfaceArrays = arrayMesh.SurfaceGetArrays(0);
+        return surfaceArrays[(int)Mesh.ArrayType.Index].AsInt32Array().Length;
+    }
+
+    private static int CountDegenerateTriangles(VerletRopeMesh mesh)
+    {
+        var arrayMesh = (ArrayMesh)mesh.Mesh;
+        var surfaceArrays = arrayMesh.SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var indices = surfaceArrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var degenerateCount = 0;
+
+        for (var i = 0; i < indices.Length; i += 3)
+        {
+            var a = vertices[indices[i]];
+            var b = vertices[indices[i + 1]];
+            var c = vertices[indices[i + 2]];
+            if ((b - a).Cross(c - a).LengthSquared() < 0.000000000001f)
+            {
+                degenerateCount++;
+            }
+        }
+
+        return degenerateCount;
+    }
+
+    private static void AssertMaterialAttributes(VerletRopeMesh mesh)
+    {
+        var arrayMesh = (ArrayMesh)mesh.Mesh;
+        var surfaceArrays = arrayMesh.SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var uvs = surfaceArrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        var tangents = surfaceArrays[(int)Mesh.ArrayType.Tangent].AsFloat32Array();
+        var indices = surfaceArrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+
+        AssertThat(normals.Length).IsEqual(vertices.Length);
+        AssertThat(uvs.Length).IsEqual(vertices.Length);
+        AssertThat(tangents.Length).IsEqual(vertices.Length * 4);
+        AssertThat(indices.Length).IsGreater(0);
+        AssertThat(indices.Length % 3).IsEqual(0);
+
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            AssertThat(normals[i].LengthSquared()).AppendFailureMessage($"normal {i} is not unit length").IsEqualApprox(1.0f, 0.0001f);
+            AssertThat(new Vector3(tangents[i * 4], tangents[(i * 4) + 1], tangents[(i * 4) + 2]).LengthSquared()).AppendFailureMessage($"tangent {i} is not unit length").IsEqualApprox(1.0f, 0.0001f);
+            AssertThat(Mathf.Abs(tangents[(i * 4) + 3])).IsEqualApprox(1.0f, 0.0001f);
+            AssertThat(uvs[i].X is >= 0.0f and <= 1.0f && uvs[i].Y is >= 0.0f and <= 1.0f).AppendFailureMessage($"uv {i} is outside the unit square").IsTrue();
+        }
+
+        for (var i = 0; i < indices.Length; i++)
+        {
+            AssertThat(indices[i] >= 0 && indices[i] < vertices.Length).AppendFailureMessage($"index {i} is outside the vertex array").IsTrue();
+        }
+    }
+
     private static void AssertDrawn(VerletRopeMesh mesh)
     {
         AssertThat(mesh.Mesh).IsNotNull();
@@ -265,6 +364,31 @@ public class RopeMeshTest
         for (var i = 0; i < 6; i++)
         {
             positions.Add(new Vector3(0.0f, -0.25f * i, 0.0f));
+        }
+
+        return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static RopeParticleData CreateOffsetParticles(int count)
+    {
+        var positions = new List<Vector3>();
+
+        for (var i = 0; i < count; i++)
+        {
+            positions.Add(new Vector3(1.0f, -0.25f * i, 0.0f));
+        }
+
+        return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static RopeParticleData CreateCurvedParticles()
+    {
+        var positions = new List<Vector3>();
+
+        for (var i = 0; i < 8; i++)
+        {
+            var angle = 0.6f * i;
+            positions.Add(new Vector3(1.0f + (0.15f * Mathf.Cos(angle)), -0.2f * i, 0.15f * Mathf.Sin(angle)));
         }
 
         return RopeParticleData.GenerateParticleData(positions);

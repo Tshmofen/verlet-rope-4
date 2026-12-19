@@ -27,14 +27,13 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             0.25f;
     }
 
-    private static void CatmullInterpolate(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float tension, float t, out Vector3 point, out Vector3 tangent)
+    private static void CatmullInterpolate(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t, out Vector3 point, out Vector3 tangent)
     {
-        // Fast catmull spline
         var tSqr = t * t;
         var tCube = tSqr * t;
 
-        var m1 = (1f - tension) / 2f * (p2 - p0);
-        var m2 = (1f - tension) / 2f * (p3 - p1);
+        var m1 = 0.5f * (p2 - p0);
+        var m2 = 0.5f * (p3 - p1);
 
         var a = (2f * (p1 - p2)) + m1 + m2;
         var b = (-3f * (p1 - p2)) - (2f * m1) - m2;
@@ -43,95 +42,132 @@ public class RopeMeshRibbonTool : IRopeMeshTool
         tangent = ((3f * a * tSqr) + (2f * b * t) + m1).Normalized();
     }
 
-    private static void DrawQuad(SurfaceTool surfaceTool, Vector3[] vertices, float uvx0, float uvx1)
-    {
-        // Triangle 1
-        surfaceTool.SetUV(new Vector2(uvx0, 0.0f));
-        surfaceTool.AddVertex(vertices[0]);
-
-        surfaceTool.SetUV(new Vector2(uvx1, 0.0f));
-        surfaceTool.AddVertex(vertices[1]);
-
-        surfaceTool.SetUV(new Vector2(uvx1, 1.0f));
-        surfaceTool.AddVertex(vertices[2]);
-
-        // Triangle 2
-        surfaceTool.SetUV(new Vector2(uvx0, 0.0f));
-        surfaceTool.AddVertex(vertices[0]);
-
-        surfaceTool.SetUV(new Vector2(uvx1, 1.0f));
-        surfaceTool.AddVertex(vertices[2]);
-
-        surfaceTool.SetUV(new Vector2(uvx0, 1.0f));
-        surfaceTool.AddVertex(vertices[3]);
-    }
-
-    private static (Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3) GetSimulationParticles(MeshRenderContext context, int index)
+    private static void GetSimulationParticles(MeshRenderContext context, int index, out Vector3 p0, out Vector3 p1, out Vector3 p2, out Vector3 p3)
     {
         var particles = context.Particles;
 
-        var p0 = (index == 0)
+        p0 = (index == 0)
             ? particles[index].PositionRender - (particles[index].Tangent * context.AverageSegmentLength)
             : particles[index - 1].PositionRender;
 
-        var p1 = particles[index].PositionRender;
-
-        var p2 = particles[index + 1].PositionRender;
-
-        var p3 = index == particles.Count - 2
+        p1 = particles[index].PositionRender;
+        p2 = particles[index + 1].PositionRender;
+        p3 = index == particles.Count - 2
             ? particles[index + 1].PositionRender + (particles[index + 1].Tangent * context.AverageSegmentLength)
             : particles[index + 2].PositionRender;
+    }
 
-        return (p0, p1, p2, p3);
+    private static void GetDrawCounts(MeshRenderContext context, Vector3 cameraPosition, out int vertexCount, out int indexCount)
+    {
+        vertexCount = 0;
+        indexCount = 0;
+
+        for (var i = 0; i < context.Particles.Count - 1; i++)
+        {
+            var step = GetDrawSubdivisionStep(context, cameraPosition, i);
+            var t = 0.0f;
+            var stations = 0;
+
+            while (true)
+            {
+                stations++;
+                if (t >= 1.0f)
+                {
+                    break;
+                }
+
+                t = Mathf.Min(t + step, 1.0f);
+            }
+
+            vertexCount += stations * 2;
+            indexCount += (stations - 1) * 6;
+        }
+    }
+
+    private static void AddVertex(RopeMeshBuffer buffer, ref int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)
+    {
+        buffer.Vertices[vertex] = position;
+        buffer.Normals[vertex] = normal;
+        buffer.Uvs[vertex] = uv;
+        buffer.Tangents[vertex * 4] = tangent.X;
+        buffer.Tangents[(vertex * 4) + 1] = tangent.Y;
+        buffer.Tangents[(vertex * 4) + 2] = tangent.Z;
+        buffer.Tangents[(vertex * 4) + 3] = 1.0f;
+        vertex++;
+    }
+
+    private static void AddQuadIndices(RopeMeshBuffer buffer, ref int index, int previousBase, int currentBase)
+    {
+        buffer.Indices[index++] = previousBase;
+        buffer.Indices[index++] = currentBase;
+        buffer.Indices[index++] = currentBase + 1;
+        buffer.Indices[index++] = previousBase;
+        buffer.Indices[index++] = currentBase + 1;
+        buffer.Indices[index++] = previousBase + 1;
     }
 
     #endregion
 
     public void DrawParticles(MeshRenderContext context)
     {
-        var surfaceTool = context.SurfaceTool;
-        surfaceTool.Begin(Mesh.PrimitiveType.Triangles);
-
         var particles = context.Particles;
         var cameraPosition = context.CurrentCamera?.GlobalPosition ?? Vector3.Zero;
         var globalPosition = context.GlobalPosition;
         var ropeWidth = context.RopeWidth;
-        var quadVertices = new Vector3[4];
 
-        for (var i = 0; i < particles.Count - 1; i++)
+        GetDrawCounts(context, cameraPosition, out var vertexCount, out var indexCount);
+        if (vertexCount == 0 || indexCount == 0)
         {
-            var (p0, p1, p2, p3) = GetSimulationParticles(context, i);
-            var step = GetDrawSubdivisionStep(context, cameraPosition, i);
-            var t = 0.0f;
-
-            while (t <= 1.0f + Mathf.Epsilon)
-            {
-                var nextT = t + step;
-                var clampedT = Mathf.Min(nextT, 1.0f); // clamp to avoid UV seam
-
-                CatmullInterpolate(p0, p1, p2, p3, 0.0f, t, out var currentPosition, out var currentTangent);
-                CatmullInterpolate(p0, p1, p2, p3, 0.0f, clampedT, out var nextPosition, out var nextTangent);
-
-                var currentNormal = (currentPosition - cameraPosition).Normalized();
-                var currentBinormal = currentNormal.Cross(currentTangent).Normalized();
-                currentPosition -= globalPosition;
-
-                var nextNormal = (nextPosition - cameraPosition).Normalized();
-                var nextBinormal = nextNormal.Cross(nextTangent).Normalized();
-                nextPosition -= globalPosition;
-
-                quadVertices[0] = currentPosition - (currentBinormal * ropeWidth);
-                quadVertices[1] = nextPosition - (nextBinormal * ropeWidth);
-                quadVertices[2] = nextPosition + (nextBinormal * ropeWidth);
-                quadVertices[3] = currentPosition + (currentBinormal * ropeWidth);
-
-                DrawQuad(surfaceTool, quadVertices, t, clampedT);
-                t = nextT;
-            }
+            return;
         }
 
-        surfaceTool.GenerateNormals();
-        surfaceTool.GenerateTangents();
-        surfaceTool.Commit(context.ArrayMesh);
+        var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
+
+        try
+        {
+            var vertex = 0;
+            var index = 0;
+
+            for (var i = 0; i < particles.Count - 1; i++)
+            {
+                GetSimulationParticles(context, i, out var p0, out var p1, out var p2, out var p3);
+                var step = GetDrawSubdivisionStep(context, cameraPosition, i);
+                var previousBase = -1;
+                var t = 0.0f;
+
+                while (true)
+                {
+                    CatmullInterpolate(p0, p1, p2, p3, t, out var position, out var tangent);
+
+                    var normal = (position - cameraPosition).Normalized();
+                    var binormal = normal.Cross(tangent).Normalized();
+                    var normalTangent = binormal.Cross(normal).Normalized();
+                    position -= globalPosition;
+
+                    var currentBase = vertex;
+                    AddVertex(buffer, ref vertex, position - (binormal * ropeWidth), normal, normalTangent, new Vector2(t, 0.0f));
+                    AddVertex(buffer, ref vertex, position + (binormal * ropeWidth), normal, normalTangent, new Vector2(t, 1.0f));
+
+                    if (previousBase >= 0)
+                    {
+                        AddQuadIndices(buffer, ref index, previousBase, currentBase);
+                    }
+
+                    if (t >= 1.0f)
+                    {
+                        break;
+                    }
+
+                    previousBase = currentBase;
+                    t = Mathf.Min(t + step, 1.0f);
+                }
+            }
+
+            buffer.Submit(context.ArrayMesh);
+        }
+        finally
+        {
+            RopeMeshBufferPool.Return(buffer);
+        }
     }
 }
