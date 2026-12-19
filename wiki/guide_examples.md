@@ -6,8 +6,6 @@ Each guide highlights a specific use case, explains which nodes and properties a
 > [!TIP]
 > Every section below has a finished, self-demonstrating scene under `demo/examples/`, and the smaller **demo scene** (`demo/demo.tscn`) collects the basic setups – we recommend opening them alongside this guide to see the setups in action.
 
----
-
 ## Contents
 
 1. [Swinging Rope / Vine](#1-swinging-rope--vine)  
@@ -15,8 +13,6 @@ Each guide highlights a specific use case, explains which nodes and properties a
 3. [Wrecking Ball](#3-wrecking-ball)  
 4. [Grappling Hook](#4-grappling-hook)  
 5. [Fishing Rod](#5-fishing-rod)
-
----
 
 ## 1. Swinging Rope / Vine
 
@@ -51,8 +47,6 @@ Each guide highlights a specific use case, explains which nodes and properties a
 **See Also**
 - [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)
 - [VerletRopeMesh – Material Override](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh#material-override)
-
----
 
 ## 2. Tether / Leash
 
@@ -96,8 +90,6 @@ Each guide highlights a specific use case, explains which nodes and properties a
 **See Also**
 - [VerletJointRigid](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletJointRigid)
 - [VerletRopeRigid](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeRigid)
-
----
 
 ## 3. Wrecking Ball
 
@@ -145,8 +137,6 @@ Each guide highlights a specific use case, explains which nodes and properties a
 **See Also**
 - [VerletJointSimulated – Distance Joint section](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletJointSimulated#distance-joint-end)
 - [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)
-
----
 
 ## 4. Grappling Hook
 
@@ -245,8 +235,6 @@ Each step above belongs to one state of the hook, and the two lengths - the leas
 - [VerletJointSimulated – Distance Joint section](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletJointSimulated#distance-joint-end)
 - [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)
 
----
-
 ## 5. Fishing Rod
 
 **Goal** – Simulate a fishing rod with a line that is payed out and reeled back in, and a hook hanging off the moving rod tip.
@@ -327,8 +315,6 @@ Every step above belongs to one state of the rod, and the line and the leash are
 - [VerletJointSimulated – Distance Joint section](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletJointSimulated#distance-joint-end)
 - [VerletRopeMesh – Material Override](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh#material-override)
 - [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated)
-
----
 
 ## Need More Help?
 

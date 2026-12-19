@@ -47,6 +47,7 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
    * Different `[Tool]` buttons for quick joint creation, rope resets, structure copying and quick configuration presets;
    * Internal meta-stamping for ropes duplication/copy-paste support;
    * Custom editor-collisions for precise rope click-selectors.
+8. **Profiling Tools (+ UI)** - runtime `RopeProfiler` for measuring rope phase, step and tick costs from code, and a bundled UI benchmark scene with a configurable field of simulated ropes, live reports, sweeps, baseline comparisons and JSON/CSV result output.
 
 ## Installation
 
@@ -74,11 +75,22 @@ The following nodes are being added to the `Create Child Node` menu, try them ou
 > [!WARNING]  
 > Unfortunately C# XML documentation is currently not supported by Godot, please refer to the wiki pages until [corresponding issue](https://github.com/godotengine/godot-proposals/issues/8269) gets resolved.
 
+For measuring rope costs, see the [Performance guide](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) and the [`RopeProfiler` documentation](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) - the first covers the benchmark and reading its report, the second covers using the profiler in your own project.
+
 ## Tests
 
 The repository ships an automated test suite that drives the rope simulation in a headless mode to test against real physics engine.
 
 It can be run in the full demo project using `dotnet test`, see details at corresponding [test/README.md](/test/README.md).
+
+### Performance Benchmark
+
+The demo project includes a bundled UI performance benchmark tool at `benchmark/benchmark.tscn`. It uses [`RopeProfiler`](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) to measure a configurable field of simulated ropes, report frame, step and tick costs, run sweeps and baseline comparisons, and export JSON/CSV results. See the [Performance guide](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+
+<p align="center">
+ <img height=260 src="/images/example_benchmark_live.png"/>
+ <img height=260 src="/images/example_benchmark_compare.png"/>
+</p>
 
 ## License & Thanks
 
