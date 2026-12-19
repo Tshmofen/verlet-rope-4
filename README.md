@@ -33,8 +33,6 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
  <img height=260 src="/images/example_physics_02.gif"/>
  <img height=260 src="/images/example_physics_03.gif"/>
  <img height=260 src="/images/example_game_01.gif"/>
- <img height=260 src="/images/example_benchmark_live.png"/>
- <img height=260 src="/images/example_benchmark_compare.png"/>
 </p>
 
 ## Features
@@ -86,6 +84,11 @@ It can be run in the full demo project using `dotnet test`, see details at corre
 ### Performance Benchmark
 
 The demo project includes a bundled UI performance benchmark tool at `benchmark/benchmark.tscn`. It uses `RopeProfiler` to measure a configurable field of simulated ropes, report frame, step and tick costs, run sweeps and baseline comparisons, and export JSON/CSV results. See the [Performance guide](https://github.com/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+
+<p align="center">
+ <img height=260 src="/images/example_benchmark_live.png"/>
+ <img height=260 src="/images/example_benchmark_compare.png"/>
+</p>
 
 ## License & Thanks
 
