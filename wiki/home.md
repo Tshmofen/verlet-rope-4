@@ -54,7 +54,7 @@ See pages on the following topics:
 
 ## Performance Benchmark
 
-The demo project ships a UI performance benchmark tool at `benchmark/benchmark.tscn` that measures a configurable field of simulated ropes with `RopeProfiler`. It reports frame, step and tick costs, runs sweeps and baseline comparisons, and exports JSON/CSV results. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+The demo project ships a UI performance benchmark tool at `benchmark/benchmark.tscn` that measures a configurable field of simulated ropes with [`RopeProfiler`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler). It reports frame, step and tick costs, runs sweeps and baseline comparisons, and exports JSON/CSV results. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs, and the [`RopeProfiler` documentation](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-RopeProfiler) for using the profiler in your own project.
 
 <p align="center">
  <img width=440 src="https://github.com/Tshmofen/verlet-rope-4/blob/master/images/example_benchmark_live.png"/>
