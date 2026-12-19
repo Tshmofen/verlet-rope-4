@@ -31,6 +31,7 @@ See pages on the following topics:
   - `Mesh Generation`
     * [`VerletRopeMesh`](/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh)
 * [FAQ](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-FAQ)
+* [Performance](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance)
 
 ## Features
 **Currently, the addon provides the following features:**
