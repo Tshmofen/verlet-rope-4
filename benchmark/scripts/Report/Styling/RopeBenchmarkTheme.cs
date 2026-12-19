@@ -3,8 +3,8 @@
 namespace VerletRope4.Benchmark.Report.Styling;
 
 /// <summary>
-/// Font, colours, styles and the metrics both windows are laid out with, so their tops, bottoms and text sizes stay in step
-/// whatever the viewport is resized to.
+/// Font, colours, styles and the metrics the settings panel and both text windows are laid out with, so their tops, bottoms
+/// and text sizes stay in step whatever the viewport is resized to.
 /// </summary>
 public static class RopeBenchmarkTheme
 {
@@ -31,6 +31,7 @@ public static class RopeBenchmarkTheme
     private const int ScrollBarWidth = 8;
 
     private const int PaddingPerMargin = 2;
+    // Normal floor for the display scale; fitting goes lower only when a narrow viewport or measured controls still cannot fit.
     public const int MinFontSize = 10;
     private const float MaxScale = 3.0f;
 
@@ -123,8 +124,8 @@ public static class RopeBenchmarkTheme
     }
 
     /// <summary>
-    /// Computes both windows from one text scale. A requested font is first scaled to the viewport and then reduced to the
-    /// largest size whose settings panel, gap, report and outer margins still fit, so the pair never has to overlap.
+    /// Computes the settings panel and the text slot from one scale. The requested font is scaled to the viewport and reduced
+    /// until the pair fits, normally not below <see cref="MinFontSize"/>; a narrow viewport can still go smaller.
     /// </summary>
     public static WindowLayout MeasureLayout(int fontSize, int referenceWidth, Vector2 viewportSize)
     {
@@ -153,14 +154,14 @@ public static class RopeBenchmarkTheme
         return new WindowLayout(fittedFontSize, margin, padding, settingsWidth, reportWidth, settingsLeft, reportLeft);
     }
 
-    /// <summary> Narrowest viewport the pair fits at the smallest readable font, which a windowed benchmark enforces.</summary>
+    /// <summary> Narrowest viewport the pair fits at the normal minimum font, which a windowed benchmark enforces.</summary>
     public static int MinimumViewportWidth()
     {
         var margin = MarginForFont(MinFontSize, MinFontSize);
         var padding = margin / PaddingPerMargin;
-        var width = SettingsWidth(MinFontSize, padding) + margin + ReportWidth(MinFontSize, padding);
+        var width = margin + SettingsWidth(MinFontSize, padding) + margin + ReportWidth(MinFontSize, padding);
 
-        return Mathf.CeilToInt(width + (2 * margin));
+        return Mathf.CeilToInt(width);
     }
 
     public static float WindowHeight(Vector2 viewportSize, int margin)

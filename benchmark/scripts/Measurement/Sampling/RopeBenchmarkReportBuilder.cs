@@ -22,7 +22,7 @@ internal static class RopeBenchmarkReportBuilder
         int particles,
         double tickMilliseconds,
         bool isProfiling,
-        IReadOnlyList<(double StepMicroseconds, double FieldMilliseconds)> previousWindows,
+        RopeBenchmarkSampler sampler,
         int repeats)
     {
         var frames = frameMilliseconds.Count;
@@ -40,6 +40,13 @@ internal static class RopeBenchmarkReportBuilder
         var offStep = profile.GetOutsideMicroseconds(RopePhase.DrawOutsideStep);
         var hasCost = hasSteps || offStepDraws > 0;
         var field = hasCost && ticks > 0 ? PerTick(total * profile.Steps + offStep, ticks) : 0.0;
+
+        if (hasSteps)
+        {
+            sampler.RememberWindow(total, field, repeats);
+        }
+
+        var windows = sampler.Windows;
         var simulationPerTick = hasSteps && ticks > 0 ? PerTick(simulation * profile.Steps, ticks) : 0.0;
         var rebuildPerTick = hasSteps && ticks > 0 ? PerTick(meshRebuild * profile.Steps, ticks) : 0.0;
         var offStepPerTick = hasCost && ticks > 0 ? PerTick(offStep, ticks) : 0.0;
@@ -48,17 +55,6 @@ internal static class RopeBenchmarkReportBuilder
         for (var i = 0; i < tickSamples.Length; i++)
         {
             tickSamples[i] = (profile.TickMicroseconds[i] / MicrosecondsPerMillisecond) + offStepPerTick;
-        }
-
-        var windows = new List<(double StepMicroseconds, double FieldMilliseconds)>(previousWindows);
-
-        if (hasSteps)
-        {
-            windows.Add((total, field));
-            while (windows.Count > Math.Max(1, repeats))
-            {
-                windows.RemoveAt(0);
-            }
         }
 
         return new RopeBenchmarkReport

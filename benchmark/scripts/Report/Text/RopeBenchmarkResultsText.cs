@@ -6,7 +6,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.Text;
 
-/// <summary> A completed sweep or comparison as fixed-width table rows, alongside the plain text the copy button hands over.</summary>
+/// <summary> A complete or cancelled sweep, or a comparison, as fixed-width table rows and the plain text the copy button hands over.</summary>
 public static class RopeBenchmarkResultsText
 {
     private const int CellGap = 2;
@@ -28,13 +28,22 @@ public static class RopeBenchmarkResultsText
     private const int ComparisonChangeWidth = 10;
     private const int ComparisonVerdictWidth = 20;
 
+    public static string SweepSummary(RopeBenchmarkSweepResult result)
+    {
+        return result.IsComplete
+            ? $"Sweep complete | {Cases(result.Cases.Count)}"
+            : $"Sweep cancelled after {result.Cases.Count} of {result.TotalCases} cases";
+    }
+
+    public static string ComparisonSummary(RopeBenchmarkComparison comparison)
+    {
+        return $"Compare complete | {comparison.Cases.Count * 3} verdicts";
+    }
+
     public static List<(string Plain, string Rich)> ComposeSweep(RopeBenchmarkSweepResult result)
     {
         var lines = new List<(string Plain, string Rich)>();
-        var outcome = result.IsComplete
-            ? $"Sweep complete | {Cases(result.Cases.Count)}"
-            : $"Sweep cancelled after {result.Cases.Count} of {result.TotalCases} cases";
-        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Title(outcome));
+        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Title(SweepSummary(result)));
         RopeBenchmarkFormat.AddText(
             lines, RopeBenchmarkFormat.Header(DescribeGrid(result.RopeCounts, result.ParticleCounts, result.ReportsPerCase))
         );
@@ -58,8 +67,7 @@ public static class RopeBenchmarkResultsText
     public static List<(string Plain, string Rich)> ComposeComparison(RopeBenchmarkComparison comparison)
     {
         var lines = new List<(string Plain, string Rich)>();
-        var verdicts = comparison.Cases.Count * 3;
-        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Title($"Compare complete | {verdicts} verdicts"));
+        RopeBenchmarkFormat.AddText(lines, RopeBenchmarkFormat.Title(ComparisonSummary(comparison)));
         RopeBenchmarkFormat.AddText(
             lines,
             RopeBenchmarkFormat.Header(
@@ -160,11 +168,11 @@ public static class RopeBenchmarkResultsText
     {
         var verdictColor = comparison.Verdict switch
         {
-            RopeBenchmarkMetricComparison.Faster => RopeBenchmarkTheme.CountColor,
-            RopeBenchmarkMetricComparison.Slower => RopeBenchmarkTheme.ShareColor,
+            RopeBenchmarkMetricVerdict.Faster => RopeBenchmarkTheme.CountColor,
+            RopeBenchmarkMetricVerdict.Slower => RopeBenchmarkTheme.ShareColor,
             _ => RopeBenchmarkTheme.NoteColor
         };
-        var change = comparison.Verdict == RopeBenchmarkMetricComparison.Unavailable
+        var change = comparison.Verdict == RopeBenchmarkMetricVerdict.Unavailable
             ? Mark("n/a".PadLeft(ComparisonChangeWidth), RopeBenchmarkTheme.IdleColor)
             : Cell(SignedPercent(comparison.ChangePercent), ComparisonChangeWidth, RopeBenchmarkTheme.ValueColor);
 
@@ -176,7 +184,7 @@ public static class RopeBenchmarkResultsText
                 Cell(Number(comparison.BaselineAverage), ComparisonBaselineWidth, RopeBenchmarkTheme.ValueColor),
                 Cell(Number(comparison.CandidateAverage), ComparisonCandidateWidth, RopeBenchmarkTheme.ValueColor),
                 change,
-                Cell(comparison.Verdict, ComparisonVerdictWidth, verdictColor, true)
+                Cell(RopeBenchmarkMetricComparison.WireName(comparison.Verdict), ComparisonVerdictWidth, verdictColor, true)
             )
         );
     }
@@ -207,12 +215,14 @@ public static class RopeBenchmarkResultsText
 
     private static string Number(double value)
     {
-        return value.ToString("F3", CultureInfo.InvariantCulture);
+        return RopeBenchmarkNumber.Format(value);
     }
 
     private static string SignedPercent(double value)
     {
-        return value.ToString("+0.000;-0.000;0.000", CultureInfo.InvariantCulture) + "%";
+        var text = RopeBenchmarkNumber.Format(value);
+
+        return (text[0] == '-' || text == "0.000" ? string.Empty : "+") + text + "%";
     }
 
     private static string Cases(int count)

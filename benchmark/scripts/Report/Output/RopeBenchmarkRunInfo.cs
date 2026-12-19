@@ -23,25 +23,26 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Whether the run has no window, which is what the renderer, the GPU and the vertical sync report. </summary>
     public bool IsHeadless { get; init; }
 
-    /// <summary> Frames one window is measured over. </summary>
+    /// <summary> Whether the profiler was on for the measured steps, without which every step column reads zero. </summary>
+    public bool IsProfiling { get; init; }
+
     public int SampleFrames { get; init; }
 
     /// <summary> Windows measured and discarded before the first one that counts. </summary>
     public int WarmupWindows { get; init; }
 
-    /// <summary> Windows one configuration is measured over. </summary>
+    /// <summary> Windows the `Repeat` row of a report looks back over, the recent-history length of its median and spread. </summary>
     public int Repeats { get; init; }
 
     /// <summary> Tick time a report compares the field against, in milliseconds, which follows the physics rate when the HUD sets none. </summary>
     public double TargetTickMilliseconds { get; init; }
 
-    /// <summary> Physics rate the engine ticks at, in ticks per second. </summary>
     public int PhysicsTicksPerSecond { get; init; }
 
     /// <summary> Vertical sync mode of the window, or <c>headless</c> when the run has no window. </summary>
     public string Vsync { get; init; }
 
-    /// <summary> Frame pacing setting the run used, which is what the scene asked the engine for. </summary>
+    /// <summary> Frame pacing the run asked the engine for. </summary>
     public string FramePacing { get; init; }
 
     /// <summary> Frame rate cap the run was measured under, where zero is uncapped. </summary>
@@ -53,10 +54,10 @@ public sealed class RopeBenchmarkRunInfo
     /// <summary> Video adapter the engine ran on, or <c>unavailable</c> when a headless run reports none. </summary>
     public string Gpu { get; init; }
 
-    /// <summary> Width of the window in pixels. </summary>
+    /// <summary> Window width in pixels. </summary>
     public int WindowWidth { get; init; }
 
-    /// <summary> Height of the window in pixels. </summary>
+    /// <summary> Window height in pixels. </summary>
     public int WindowHeight { get; init; }
 
     /// <summary> Reads the run settings off <paramref name="hud"/> and the machine off <see cref="RopeBenchmarkEnvironment"/>. </summary>
@@ -77,6 +78,7 @@ public sealed class RopeBenchmarkRunInfo
             TimestampUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             Output = output,
             IsHeadless = RopeBenchmarkEnvironment.IsHeadless,
+            IsProfiling = hud.IsProfiling,
             SampleFrames = hud.SampleFrames,
             WarmupWindows = hud.WarmupWindows,
             Repeats = hud.Repeats,

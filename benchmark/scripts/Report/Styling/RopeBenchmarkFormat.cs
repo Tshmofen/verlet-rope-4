@@ -47,7 +47,7 @@ public static partial class RopeBenchmarkFormat
 
     public static void AddTreeRow(List<(string Plain, string Rich)> lines, int depth, string name, double microseconds, double total, string note = null)
     {
-        AddText(lines, Row(depth, name, Cell(microseconds.ToString("F1"), ValueWidth, RopeBenchmarkTheme.ValueColor), Cell(FormatShare(microseconds, total), ShareWidth, RopeBenchmarkTheme.ShareColor)), note);
+        AddText(lines, Row(depth, name, Cell(microseconds.ToString("F1", CultureInfo.InvariantCulture), ValueWidth, RopeBenchmarkTheme.ValueColor), Cell(FormatShare(microseconds, total), ShareWidth, RopeBenchmarkTheme.ShareColor)), note);
     }
 
     public static void AddIdleRow(List<(string Plain, string Rich)> lines, int depth, string name)

@@ -11,7 +11,7 @@ public sealed class RopeBenchmarkSweepResult
     /// <summary> Cases the sweep intended to measure. </summary>
     public int TotalCases { get; init; }
 
-    /// <summary> Whether every case completed, as opposed to the sweep being cancelled. </summary>
+    /// <summary> Whether every case completed, as opposed to the sweep stopping early. </summary>
     public bool IsComplete { get; init; }
 
     public int ReportsPerCase { get; init; }

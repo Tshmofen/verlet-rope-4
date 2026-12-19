@@ -75,7 +75,7 @@ public static class RopeBenchmarkReportText
         var lines = new List<(string Plain, string Rich)>();
         AddEnvironment(lines);
         AddBlank(lines);
-        RopeBenchmarkFormat.AddRow(lines, "Status", $"Measuring, the first report lands after {pendingFrames} frames");
+        RopeBenchmarkFormat.AddRow(lines, "Status", $"Measuring, the first report lands after {pendingFrames.ToString(CultureInfo.InvariantCulture)} frames");
         return lines;
     }
 
@@ -155,7 +155,15 @@ public static class RopeBenchmarkReportText
 
             if (report.Tick.Samples < report.Ticks)
             {
-                RopeBenchmarkFormat.AddText(lines, string.Empty, "Ticks without a rope step are not sampled");
+                var tickNote = "Ticks without a rope step are not sampled";
+
+                if (report.Tick.Samples == RopeProfiler.TickCapacity)
+                {
+                    var capacity = RopeProfiler.TickCapacity.ToString(CultureInfo.InvariantCulture);
+                    tickNote = $"The profiler keeps at most {capacity} tick samples; ticks without a rope step are not sampled";
+                }
+
+                RopeBenchmarkFormat.AddText(lines, string.Empty, tickNote);
             }
 
             RopeBenchmarkFormat.AddSpreadRow(
@@ -169,7 +177,11 @@ public static class RopeBenchmarkReportText
 
             if (report.Step.Samples < report.Steps)
             {
-                RopeBenchmarkFormat.AddText(lines, string.Empty, $"The p50, p95 and p99 cover the last {report.Step.Samples} steps");
+                RopeBenchmarkFormat.AddText(
+                    lines,
+                    string.Empty,
+                    $"The p50, p95 and p99 cover the last {report.Step.Samples.ToString(CultureInfo.InvariantCulture)} steps"
+                );
             }
 
             RopeBenchmarkFormat.AddRow(
@@ -190,40 +202,44 @@ public static class RopeBenchmarkReportText
             );
         }
 
-        if (!hasSteps)
-        {
-            return;
-        }
-
-        RopeBenchmarkFormat.AddRow(
-            lines,
-            "Per tick", $"{RopeBenchmarkFormat.Count(report.Ropes)} ropes: "
-            + $"{RopeBenchmarkFormat.Value(report.SimulationMillisecondsPerTick, "F2")} ms simulation | "
-            + $"{RopeBenchmarkFormat.Value(report.RebuildMillisecondsPerTick, "F2")} ms rebuild | "
-            + $"{RopeBenchmarkFormat.Value(report.OffStepMillisecondsPerTick, "F2")} ms off-step a tick"
-        );
-
-        if (report.LimitRopes > 0.0)
+        if (hasSteps)
         {
             RopeBenchmarkFormat.AddRow(
                 lines,
-                "Limit", $"The whole step would fill a {Milliseconds(tickMilliseconds)} ms tick "
+                "Per tick", $"{RopeBenchmarkFormat.Count(report.Ropes)} ropes: "
+                + $"{RopeBenchmarkFormat.Value(report.SimulationMillisecondsPerTick, "F2")} ms simulation | "
+                + $"{RopeBenchmarkFormat.Value(report.RebuildMillisecondsPerTick, "F2")} ms rebuild | "
+                + $"{RopeBenchmarkFormat.Value(report.OffStepMillisecondsPerTick, "F2")} ms off-step a tick"
+            );
+        }
+
+        if (report.LimitRopes > 0.0)
+        {
+            var limitSubject = hasSteps ? "whole step" : "field";
+            RopeBenchmarkFormat.AddRow(
+                lines,
+                "Limit", $"The {limitSubject} would fill a {Milliseconds(tickMilliseconds)} ms tick "
                 + $"with {RopeBenchmarkFormat.Count((long)report.LimitRopes)} ropes"
             );
+        }
+
+        if (!hasSteps)
+        {
+            return;
         }
 
         if (report.RepeatWindows >= MinRepeatWindows)
         {
             RopeBenchmarkFormat.AddRow(
                 lines,
-                "Repeat", $"median of {RopeBenchmarkFormat.Count(report.RepeatWindows)}: "
+                "Repeat", $"Window means ({RopeBenchmarkFormat.Count(report.RepeatWindows)}): median "
                 + $"{RopeBenchmarkFormat.Value(report.RepeatStepMedianMicroseconds, "F1")} us step | "
                 + $"{RopeBenchmarkFormat.Value(report.RepeatFieldMedianMilliseconds, "F2")} ms field | "
-                + $"spread {RopeBenchmarkFormat.Value(report.RepeatStepMinMicroseconds, "F1")}-{RopeBenchmarkFormat.Value(report.RepeatStepMaxMicroseconds, "F1")} us"
+                + $"extents {RopeBenchmarkFormat.Value(report.RepeatStepMinMicroseconds, "F1")}-{RopeBenchmarkFormat.Value(report.RepeatStepMaxMicroseconds, "F1")} us"
             );
         }
 
-        var remainder = Unattributed(
+        var remainder = RopeBenchmarkStatistics.Unattributed(
             report.PhaseMicroseconds.GetValueOrDefault(RopePhase.Constraints),
             RopeBenchmarkPhaseInfo.Constraints.Sum(phase => report.PhaseMicroseconds.GetValueOrDefault(phase)),
             "constraints phase"
@@ -277,11 +293,5 @@ public static class RopeBenchmarkReportText
     private static string Milliseconds(double value)
     {
         return value.ToString("F2", CultureInfo.InvariantCulture);
-    }
-
-    /// <summary> Cost a phase leaves unattributed, floored at zero so a row never reports a negative cost. </summary>
-    public static double Unattributed(double whole, double parts, string container)
-    {
-        return RopeBenchmarkStatistics.Unattributed(whole, parts, container);
     }
 }

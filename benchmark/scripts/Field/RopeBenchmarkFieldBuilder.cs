@@ -66,29 +66,79 @@ public static class RopeBenchmarkFieldBuilder
 
     private static void AddDynamicBodies(RopeBenchmarkRig owner, RopeBenchmarkField.Grid grid, List<Node3D> nodes)
     {
-        if (owner.DynamicBodyCount <= 0)
+        var requested = owner.DynamicBodyCount;
+
+        if (requested <= 0)
         {
             return;
         }
 
+        var size = owner.DynamicBodySize;
         var material = new StandardMaterial3D { AlbedoColor = DynamicBodyColor };
-        var box = new BoxMesh { Size = Vector3.One * owner.DynamicBodySize };
-        var shape = new BoxShape3D { Size = Vector3.One * owner.DynamicBodySize };
+        var box = new BoxMesh { Size = Vector3.One * size };
+        var shape = new BoxShape3D { Size = Vector3.One * size };
+        var placed = new List<Vector3>();
+        var cellCount = Mathf.Max(1, owner.RopeCount);
+        var duplicateSkips = 0;
+        var overlapSkips = 0;
 
-        for (var i = 0; i < owner.DynamicBodyCount; i++)
+        for (var i = 0; i < requested; i++)
         {
-            // Laid out in the cells of the ropes, so every box is dropped under a rope;
-            var center = RopeBenchmarkField.Center(i % Mathf.Max(1, owner.RopeCount), owner.RopeCount, grid, owner.AnchorHeight);
+            if (i >= cellCount)
+            {
+                duplicateSkips++;
+                continue;
+            }
+
+            // Each rope cell takes at most one body and is the only candidate, so a box that spawns starts under a rope.
+            // A candidate whose box would intersect an already placed one is skipped instead of stacked on it; touching
+            // faces do not intersect.
+            var center = RopeBenchmarkField.Center(i, owner.RopeCount, grid, owner.AnchorHeight);
+            var position = new Vector3(center.X, size * 0.5f, center.Z);
+            var overlaps = false;
+
+            foreach (var other in placed)
+            {
+                if (Mathf.Abs(position.X - other.X) < size && Mathf.Abs(position.Z - other.Z) < size)
+                {
+                    overlaps = true;
+                    break;
+                }
+            }
+
+            if (overlaps)
+            {
+                overlapSkips++;
+                continue;
+            }
+
+            placed.Add(position);
+
             var body = new RigidBody3D
             {
                 Name = $"DynamicBody{i}",
-                Position = new Vector3(center.X, owner.DynamicBodySize * 0.5f, center.Z),
+                Position = position,
                 CanSleep = false
             };
 
             body.AddChild(new MeshInstance3D { Mesh = box, MaterialOverride = material });
             body.AddChild(new CollisionShape3D { Shape = shape });
             Add(owner, nodes, body);
+        }
+
+        var skipped = requested - placed.Count;
+
+        if (skipped > 0)
+        {
+            var reused = duplicateSkips > 0
+                ? $"{duplicateSkips} reused a rope cell already requested (only one body fits per cell, so lower `DynamicBodyCount` to at most `RopeCount` ({owner.RopeCount}))"
+                : string.Empty;
+            var overlapped = overlapSkips > 0
+                ? $"{overlapSkips} overlapped a body already placed in another rope cell (use a wider field or a smaller `DynamicBodySize`)"
+                : string.Empty;
+            var reasons = duplicateSkips > 0 && overlapSkips > 0 ? $"{reused}, and {overlapped}." : $"{reused}{overlapped}.";
+
+            GD.PushWarning($"Spawned {placed.Count} of {requested} dynamic bodies; skipped {skipped}: {reasons}");
         }
     }
 

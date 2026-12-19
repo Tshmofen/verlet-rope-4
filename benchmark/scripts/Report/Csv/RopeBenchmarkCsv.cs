@@ -6,93 +6,111 @@ using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Rig;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.Csv;
 
 /// <summary> Renders one completed sweep case as one CSV line under one fixed header, beside the one-row configuration CSV of its sweep. </summary>
 public static class RopeBenchmarkCsv
 {
-    /// <summary> The cell of every case column `Row` writes, in the order it writes them. </summary>
-    public static readonly string[] Columns =
+    private static readonly (string Name, Func<RopeBenchmarkCaseSummary, string> Cell)[] CaseSchema =
     [
-        "sweep_case",
-        "rig_ropes",
-        "rig_particles",
-        "case_reports",
-        "case_frames",
-        "case_ticks",
-        "case_seconds",
-        "case_steps",
-        "case_step_median_us",
-        "case_step_min_us",
-        "case_step_max_us",
-        "case_step_p95_us",
-        "case_step_p99_us",
-        "case_field_median_ms",
-        "case_field_min_ms",
-        "case_field_max_ms",
-        "case_tick_median_ms",
-        "case_tick_min_ms",
-        "case_tick_max_ms",
-        "case_tick_p95_ms",
-        "case_tick_p99_ms"
+        ("sweep_case", summary => Number(summary.CaseNumber)),
+        ("rig_ropes", summary => Number(summary.Ropes)),
+        ("rig_particles", summary => Number(summary.Particles)),
+        ("case_reports", summary => Number(summary.Reports)),
+        ("case_frames", summary => Number(summary.Frames)),
+        ("case_ticks", summary => Number(summary.Ticks)),
+        ("case_seconds", summary => Number(summary.Seconds)),
+        ("case_steps", summary => Number(summary.Steps)),
+        ("case_step_median_us", summary => Number(summary.Step.Median)),
+        ("case_step_min_us", summary => Number(summary.Step.Min)),
+        ("case_step_max_us", summary => Number(summary.Step.Max)),
+        ("case_step_p95_us", summary => Number(summary.Step.P95)),
+        ("case_step_p99_us", summary => Number(summary.Step.P99)),
+        ("case_field_median_ms", summary => Number(summary.Field.Median)),
+        ("case_field_min_ms", summary => Number(summary.Field.Min)),
+        ("case_field_max_ms", summary => Number(summary.Field.Max)),
+        ("case_tick_median_ms", summary => Number(summary.Tick.Median)),
+        ("case_tick_min_ms", summary => Number(summary.Tick.Min)),
+        ("case_tick_max_ms", summary => Number(summary.Tick.Max)),
+        ("case_tick_p95_ms", summary => Number(summary.Tick.P95)),
+        ("case_tick_p99_ms", summary => Number(summary.Tick.P99))
     ];
 
-    /// <summary> The cell of every configuration column `ConfigRow` writes, in the order it writes them. </summary>
-    public static readonly string[] ConfigColumns =
+    private static readonly (string Name, Func<RopeBenchmarkCaseSummary, string> Cell)[] CompactSchema =
     [
-        "run_addon_version",
-        "run_commit",
-        "run_engine_version",
-        "run_os",
-        "run_cpu",
-        "run_build",
-        "run_headless",
-        "run_output",
-        "run_timestamp_utc",
-        "run_sample_frames",
-        "run_warmup_windows",
-        "run_repeats",
-        "run_target_tick_ms",
-        "run_physics_ticks",
-        "run_frame_pacing",
-        "run_vsync",
-        "run_max_fps",
-        "run_renderer",
-        "run_gpu",
-        "run_window_width",
-        "run_window_height",
-        "sweep_cases",
-        "sweep_reports_per_case",
-        "sweep_rope_counts",
-        "sweep_particle_counts",
-        "rig_width",
-        "rig_depth",
-        "rig_padding",
-        "rig_anchor",
-        "rig_gap",
-        "rig_rope_width",
-        "rig_mesh",
-        "rig_render",
-        "rig_collision",
-        "rig_collision_type",
-        "rig_self_collision",
-        "rig_radius",
-        "rig_stiffness",
-        "rig_passes",
-        "rig_damping",
-        "rig_length",
-        "rig_box_size",
-        "rig_preprocess",
-        "rig_dynamic_bodies",
-        "rig_max_hits",
-        "rig_simulation_behavior",
-        "rig_visible_on_screen_notifier",
-        "rig_disabled_when_invisible"
+        ("ropes", summary => Number(summary.Ropes)),
+        ("particles", summary => Number(summary.Particles)),
+        ("reports", summary => Number(summary.Reports)),
+        ("step_median_us", summary => Number(summary.Step.Median)),
+        ("step_p95_us", summary => Number(summary.Step.P95)),
+        ("field_median_ms", summary => Number(summary.Field.Median)),
+        ("tick_p95_ms", summary => Number(summary.Tick.P95)),
+        ("steps", summary => Number(summary.Steps))
     ];
+
+    private static readonly (string Name, Func<ConfigSource, string> Cell)[] ConfigSchema =
+    [
+        ("run_addon_version", source => Escape(source.Run.AddonVersion)),
+        ("run_commit", source => Escape(source.Run.Commit)),
+        ("run_engine_version", source => Escape(RopeBenchmarkEnvironment.Version)),
+        ("run_os", source => Escape(RopeBenchmarkEnvironment.Os)),
+        ("run_cpu", source => Escape(RopeBenchmarkEnvironment.Cpu)),
+        ("run_build", source => Escape(RopeBenchmarkEnvironment.Build)),
+        ("run_headless", source => Number(source.Run.IsHeadless)),
+        ("run_is_profiling", source => Number(source.Run.IsProfiling)),
+        ("run_output", source => Escape(source.Run.Output)),
+        ("run_timestamp_utc", source => Escape(source.Run.TimestampUtc)),
+        ("run_sample_frames", source => Number(source.Run.SampleFrames)),
+        ("run_warmup_windows", source => Number(source.Run.WarmupWindows)),
+        ("run_repeats", source => Number(source.Run.Repeats)),
+        ("run_target_tick_ms", source => Number(source.Run.TargetTickMilliseconds)),
+        ("run_physics_ticks", source => Number(source.Run.PhysicsTicksPerSecond)),
+        ("run_frame_pacing", source => Escape(source.Run.FramePacing)),
+        ("run_vsync", source => Escape(source.Run.Vsync)),
+        ("run_max_fps", source => Number(source.Run.MaxFps)),
+        ("run_renderer", source => Escape(source.Run.Renderer)),
+        ("run_gpu", source => Escape(source.Run.Gpu)),
+        ("run_window_width", source => Number(source.Run.WindowWidth)),
+        ("run_window_height", source => Number(source.Run.WindowHeight)),
+        ("sweep_cases", source => Number(source.Summary.TotalCases)),
+        ("sweep_reports_per_case", source => Number(source.Summary.ReportsPerCase)),
+        ("sweep_rope_counts", source => Escape(string.Join(";", source.Summary.RopeCounts))),
+        ("sweep_particle_counts", source => Escape(string.Join(";", source.Summary.ParticleCounts))),
+        ("rig_width", source => Number(source.Snapshot.FieldWidth)),
+        ("rig_depth", source => Number(source.Snapshot.FieldDepth)),
+        ("rig_padding", source => Number(source.Snapshot.FieldPadding)),
+        ("rig_anchor", source => Number(source.Snapshot.AnchorHeight)),
+        ("rig_gap", source => Number(source.Snapshot.AnchorGap)),
+        ("rig_rope_width", source => Number(source.Snapshot.RopeWidth)),
+        ("rig_mesh", source => Escape(source.Snapshot.Mesh.ToString())),
+        ("rig_render", source => Escape(source.Snapshot.Render.ToString())),
+        ("rig_collision", source => Escape(source.Snapshot.Collision.ToString())),
+        ("rig_collision_type", source => Escape(source.Snapshot.CollisionType.ToString())),
+        ("rig_self_collision", source => Number(source.Snapshot.IsSelfColliding)),
+        ("rig_radius", source => Number(source.Snapshot.SelfCollisionRadius)),
+        ("rig_stiffness", source => Number(source.Snapshot.Stiffness)),
+        ("rig_passes", source => Number(source.Snapshot.StiffnessIterations)),
+        ("rig_damping", source => Number(source.Snapshot.DampingFactor)),
+        ("rig_length", source => Number(source.Snapshot.Length)),
+        ("rig_box_size", source => Number(source.Snapshot.BoxSize)),
+        ("rig_preprocess", source => Number(source.Snapshot.Preprocess)),
+        ("rig_dynamic_bodies", source => Number(source.Snapshot.DynamicBodies)),
+        ("rig_max_hits", source => Number(source.Snapshot.MaxDynamicCollisions)),
+        ("rig_simulation_behavior", source => Escape(source.Snapshot.SimulationBehavior.ToString())),
+        ("rig_visible_on_screen_notifier", source => Number(source.Snapshot.UseVisibleOnScreenNotifier)),
+        ("rig_disabled_when_invisible", source => Number(source.Snapshot.IsDisabledWhenInvisible))
+    ];
+
+    /// <summary> The name of every case column, in the order `Row` writes them. </summary>
+    public static IReadOnlyList<string> Columns { get; } = Names(CaseSchema);
+
+    /// <summary> The name of every configuration column, in the order `ConfigRow` writes them. </summary>
+    public static IReadOnlyList<string> ConfigColumns { get; } = Names(ConfigSchema);
 
     /// <summary> Header of the console line, which names only the numbers a sweep prints per case. </summary>
-    public const string CompactHeader = "ropes,particles,reports,step_median_us,step_p95_us,field_median_ms,tick_p95_ms,steps";
+    public static string CompactHeader => string.Join(",", Names(CompactSchema));
 
     private static readonly char[] SpecialChars = [',', '"', '\r', '\n'];
 
@@ -105,32 +123,7 @@ public static class RopeBenchmarkCsv
     /// <summary> One case row: the case, its counts and its metrics, in <see cref="Columns"/> order. </summary>
     public static string Row(RopeBenchmarkCaseSummary summary)
     {
-        var cells = new List<string>(Columns.Length)
-        {
-            Number(summary.CaseNumber),
-            Number(summary.Ropes),
-            Number(summary.Particles),
-            Number(summary.Reports),
-            Number(summary.Frames),
-            Number(summary.Ticks),
-            Number(summary.Seconds),
-            Number(summary.Steps),
-            Number(summary.Step.Median),
-            Number(summary.Step.Min),
-            Number(summary.Step.Max),
-            Number(summary.Step.P95),
-            Number(summary.Step.P99),
-            Number(summary.Field.Median),
-            Number(summary.Field.Min),
-            Number(summary.Field.Max),
-            Number(summary.Tick.Median),
-            Number(summary.Tick.Min),
-            Number(summary.Tick.Max),
-            Number(summary.Tick.P95),
-            Number(summary.Tick.P99)
-        };
-
-        return string.Join(",", cells);
+        return Join(CaseSchema, summary);
     }
 
     /// <summary> One configuration row: the run, the sweep and the rig, in <see cref="ConfigColumns"/> order. </summary>
@@ -143,74 +136,13 @@ public static class RopeBenchmarkCsv
             snapshot = RopeBenchmarkRigSnapshot.Capture(rig);
         }
 
-        var cells = new List<string>(ConfigColumns.Length)
-        {
-            Escape(run.AddonVersion),
-            Escape(run.Commit),
-            Escape(RopeBenchmarkEnvironment.Version),
-            Escape(RopeBenchmarkEnvironment.Os),
-            Escape(RopeBenchmarkEnvironment.Cpu),
-            Escape(RopeBenchmarkEnvironment.Build),
-            Number(run.IsHeadless),
-            Escape(run.Output),
-            Escape(run.TimestampUtc),
-            Number(run.SampleFrames),
-            Number(run.WarmupWindows),
-            Number(run.Repeats),
-            Number(run.TargetTickMilliseconds),
-            Number(run.PhysicsTicksPerSecond),
-            Escape(run.FramePacing),
-            Escape(run.Vsync),
-            Number(run.MaxFps),
-            Escape(run.Renderer),
-            Escape(run.Gpu),
-            Number(run.WindowWidth),
-            Number(run.WindowHeight),
-            Number(summary.TotalCases),
-            Number(summary.ReportsPerCase),
-            Escape(string.Join(";", summary.RopeCounts)),
-            Escape(string.Join(";", summary.ParticleCounts)),
-            Number(snapshot.FieldWidth),
-            Number(snapshot.FieldDepth),
-            Number(snapshot.FieldPadding),
-            Number(snapshot.AnchorHeight),
-            Number(snapshot.AnchorGap),
-            Number(snapshot.RopeWidth),
-            Escape(snapshot.Mesh.ToString()),
-            Escape(snapshot.Render.ToString()),
-            Escape(snapshot.Collision.ToString()),
-            Escape(snapshot.CollisionType.ToString()),
-            Number(snapshot.IsSelfColliding),
-            Number(snapshot.SelfCollisionRadius),
-            Number(snapshot.Stiffness),
-            Number(snapshot.StiffnessIterations),
-            Number(snapshot.DampingFactor),
-            Number(snapshot.Length),
-            Number(snapshot.BoxSize),
-            Number(snapshot.Preprocess),
-            Number(snapshot.DynamicBodies),
-            Number(snapshot.MaxDynamicCollisions),
-            Escape(snapshot.SimulationBehavior.ToString()),
-            Number(snapshot.UseVisibleOnScreenNotifier),
-            Number(snapshot.IsDisabledWhenInvisible)
-        };
-
-        return string.Join(",", cells);
+        return Join(ConfigSchema, new ConfigSource(summary, run, snapshot));
     }
 
     /// <summary> The console line of one case, which is <see cref="CompactHeader"/> and no configuration column. </summary>
     public static string CompactRow(RopeBenchmarkCaseSummary summary)
     {
-        return string.Join(
-            ",",
-            Number(summary.Ropes),
-            Number(summary.Particles),
-            Number(summary.Reports),
-            Number(summary.Step.Median),
-            Number(summary.Step.P95),
-            Number(summary.Field.Median),
-            Number(summary.Tick.P95),
-            Number(summary.Steps));
+        return Join(CompactSchema, summary);
     }
 
     /// <summary> The one-row configuration sidecar of <paramref name="path"/>, or an empty path when the CSV path is blank. </summary>
@@ -246,9 +178,33 @@ public static class RopeBenchmarkCsv
         return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
+    private static IReadOnlyList<string> Names<T>((string Name, Func<T, string> Cell)[] schema)
+    {
+        var names = new string[schema.Length];
+
+        for (var i = 0; i < schema.Length; i++)
+        {
+            names[i] = schema[i].Name;
+        }
+
+        return Array.AsReadOnly(names);
+    }
+
+    private static string Join<T>((string Name, Func<T, string> Cell)[] schema, T source)
+    {
+        var cells = new string[schema.Length];
+
+        for (var i = 0; i < schema.Length; i++)
+        {
+            cells[i] = schema[i].Cell(source);
+        }
+
+        return string.Join(",", cells);
+    }
+
     private static string Number(double value)
     {
-        return value.ToString("F3", CultureInfo.InvariantCulture);
+        return RopeBenchmarkNumber.Format(value);
     }
 
     private static string Number(int value)
@@ -267,4 +223,11 @@ public static class RopeBenchmarkCsv
     }
 
     #endregion
+
+    private readonly struct ConfigSource(RopeBenchmarkCaseSummary summary, RopeBenchmarkRunInfo run, RopeBenchmarkRigSnapshot snapshot)
+    {
+        public RopeBenchmarkCaseSummary Summary { get; } = summary;
+        public RopeBenchmarkRunInfo Run { get; } = run;
+        public RopeBenchmarkRigSnapshot Snapshot { get; } = snapshot;
+    }
 }

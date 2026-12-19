@@ -56,7 +56,10 @@ public partial class RopeBenchmarkRig : Node3D
     [Export(PropertyHint.Range, "1,200,0.5")] public float FieldDepth { get => _fieldDepth; set => SetSetting(ref _fieldDepth, value); }
     /// <summary>
     /// Inset the field keeps from the edges of that rectangle. Every rope is placed inside it, so raising the count fills the
-    /// rectangle more densely instead of growing the field past what the scene shows.
+    /// rectangle more densely instead of growing the field past what the scene shows. When the inset would leave less than
+    /// <see cref="RopeBenchmarkField.MinInnerSpan"/> inside either side, it is reduced to keep that span where the side is
+    /// long enough; a shorter side keeps its whole length. The grid reports the inset it used as
+    /// <see cref="RopeBenchmarkField.Grid.EffectivePadding"/>.
     /// </summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float FieldPadding { get => _fieldPadding; set => SetSetting(ref _fieldPadding, value); }
     /// <summary>
@@ -97,9 +100,11 @@ public partial class RopeBenchmarkRig : Node3D
     [Export] public RopeCollisionType CollisionType { get => _collisionType; set => SetSetting(ref _collisionType, value); }
     /// <summary> Boxes one rope sorts out of the dynamic overlap query, which caps what a crowded field costs per particle. </summary>
     [Export(PropertyHint.Range, "1,256")] public int MaxDynamicCollisions { get => _maxDynamicCollisions; set => SetSetting(ref _maxDynamicCollisions, value); }
-    /// <summary> Amount of boxes dropped on the ground under the ropes, which is what the dynamic tracking pass has to find. A field
-    /// hanging above the box tops rests clear of them, so an <see cref="AnchorHeight"/> past a couple of metres leaves the pass
-    /// with nothing in reach. </summary>
+    /// <summary> Amount of boxes requested on the ground under the ropes, which is what the dynamic tracking pass has to find.
+    /// Only one body fits per rope cell, so requests past <see cref="RopeCount"/> are skipped, as is a box whose rope-cell
+    /// position would overlap one already placed in another cell; the build warns once with the counts and both reasons.
+    /// A field hanging above the box tops rests clear of them, so an <see cref="AnchorHeight"/> past a couple of metres
+    /// leaves the pass with nothing in reach. </summary>
     [Export(PropertyHint.Range, "0,40")] public int DynamicBodyCount { get => _dynamicBodyCount; set => SetSetting(ref _dynamicBodyCount, value); }
     [Export(PropertyHint.Range, "0.1,3,0.1")] public float DynamicBodySize { get => _dynamicBodySize; set => SetSetting(ref _dynamicBodySize, value); }
 
@@ -107,6 +112,9 @@ public partial class RopeBenchmarkRig : Node3D
 
     /// <summary> Amount of times the field was rebuilt. </summary>
     public int Generation { get; private set; }
+    /// <summary> Amount of times an exported setting actually changed, including changes coalesced into one pending rebuild;
+    /// a manual <see cref="Regenerate"/> does not advance it. </summary>
+    public int ConfigurationVersion { get; private set; }
     public bool IsRebuildPending { get; private set; }
 
     public void Regenerate()
@@ -144,6 +152,7 @@ public partial class RopeBenchmarkRig : Node3D
         }
 
         setting = value;
+        ConfigurationVersion++;
         QueueRegenerate();
     }
 

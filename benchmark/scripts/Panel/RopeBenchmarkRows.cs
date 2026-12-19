@@ -6,17 +6,37 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Panel;
 
-/// <summary> The settings grid: one row per exported property, which holds a staged value until Apply writes it. </summary>
+/// <summary> The settings grid: one row per editable setting, which holds a staged value until Apply writes it. </summary>
 public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
 {
     private const int SectionGap = 2;
     private static readonly string[] FlagStates = ["normal", "hover", "pressed", "focus"];
 
-    private readonly List<(Action Apply, Action Restore)> _rows = [];
+    private readonly List<(Func<bool> Apply, Func<bool> Restore, bool AffectsMeasurement)> _rows = [];
     private readonly List<Control> _spacers = [];
     private readonly List<Label> _rowLabels = [];
     private readonly List<StyleBox> _inputStyles = [];
     private readonly List<Button> _flagFields = [];
+    private readonly List<Action<bool>> _editableInputs = [];
+    private bool _editable = true;
+
+    public bool Editable
+    {
+        get => _editable;
+        set
+        {
+            if (_editable == value)
+            {
+                return;
+            }
+
+            _editable = value;
+            foreach (var setEditable in _editableInputs)
+            {
+                setEditable(value);
+            }
+        }
+    }
 
     public void AddSection(string title)
     {
@@ -32,20 +52,42 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         grid.AddChild(new Control());
     }
 
-    public void Apply()
+    public (bool Changed, bool AffectsMeasurement) Apply()
     {
+        var changed = false;
+        var affectsMeasurement = false;
+
         foreach (var row in _rows)
         {
-            row.Apply();
+            if (!row.Apply())
+            {
+                continue;
+            }
+
+            changed = true;
+            affectsMeasurement |= row.AffectsMeasurement;
         }
+
+        return (changed, affectsMeasurement);
     }
 
-    public void Restore()
+    public (bool Changed, bool AffectsMeasurement) Restore()
     {
+        var changed = false;
+        var affectsMeasurement = false;
+
         foreach (var row in _rows)
         {
-            row.Restore();
+            if (!row.Restore())
+            {
+                continue;
+            }
+
+            changed = true;
+            affectsMeasurement |= row.AffectsMeasurement;
         }
+
+        return (changed, affectsMeasurement);
     }
 
     /// <summary> Sizes everything the grid holds, which the panel re-runs whenever the windows are fitted. </summary>
@@ -76,37 +118,50 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         }
     }
 
-    public SpinBox AddInt(Node source, string label, string property, Func<int> get, Action<int> set, string tooltip = null)
+    public SpinBox AddInt(
+        Node source, string label, string property, Func<int> get, Action<int> set, string tooltip = null, bool affectsMeasurement = true
+    )
     {
         return AddNumber(source, label, property, get(), true, spin =>
         {
             var value = (int)spin.Value;
 
-            if (value != get())
+            if (value == get())
             {
-                set(value);
+                return false;
             }
-        }, tooltip);
+
+            set(value);
+            return true;
+        }, tooltip, affectsMeasurement);
     }
 
-    public void AddFloat(Node source, string label, string property, Func<float> get, Action<float> set, string tooltip = null)
+    public void AddFloat(
+        Node source, string label, string property, Func<float> get, Action<float> set, string tooltip = null, bool affectsMeasurement = true
+    )
     {
         AddNumber(source, label, property, get(), false, spin =>
         {
             var value = (float)spin.Value;
 
-            if (!Mathf.IsEqualApprox(value, get()))
+            if (Mathf.IsEqualApprox(value, get()))
             {
-                set(value);
+                return false;
             }
-        }, tooltip);
+
+            set(value);
+            return true;
+        }, tooltip, affectsMeasurement);
     }
 
-    public void AddChoice<TEnum>(string label, Func<TEnum> get, Action<TEnum> set, string tooltip = null) where TEnum : struct, Enum
+    public void AddChoice<TEnum>(
+        string label, Func<TEnum> get, Action<TEnum> set, string tooltip = null, bool affectsMeasurement = true
+    ) where TEnum : struct, Enum
     {
         var names = Enum.GetNames<TEnum>();
         var values = Enum.GetValues<TEnum>();
         var initial = get();
+        var initialIndex = Array.IndexOf(values, initial);
         var options = new OptionButton { Name = label, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 
         for (var index = 0; index < names.Length; index++)
@@ -114,29 +169,34 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             options.AddItem(names[index], index);
         }
 
-        options.Select(Array.IndexOf(values, initial));
+        options.Select(initialIndex);
         options.ItemSelected += _ => onStaged();
 
-        void ApplyChoice()
+        bool ApplyChoice()
         {
             var value = values[options.GetSelectedId()];
 
-            if (!EqualityComparer<TEnum>.Default.Equals(value, get()))
+            if (EqualityComparer<TEnum>.Default.Equals(value, get()))
             {
-                set(value);
+                return false;
             }
+
+            set(value);
+            return true;
         }
 
-        void RestoreChoice()
+        bool RestoreChoice()
         {
-            options.Select(Array.IndexOf(values, initial));
+            var changed = options.Selected != initialIndex;
+            options.Select(initialIndex);
+            return changed;
         }
 
-        _rows.Add((ApplyChoice, RestoreChoice));
+        _rows.Add((ApplyChoice, RestoreChoice, affectsMeasurement));
         AddRow(label, options, tooltip);
     }
 
-    public void AddFlag(string label, Func<bool> get, Action<bool> set, string tooltip = null)
+    public void AddFlag(string label, Func<bool> get, Action<bool> set, string tooltip = null, bool affectsMeasurement = true)
     {
         var initial = get();
         var field = new Button
@@ -164,40 +224,48 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             onStaged();
         };
 
-        void ApplyChoice()
+        bool ApplyValue()
         {
-            if (field.ButtonPressed != get())
+            if (field.ButtonPressed == get())
             {
-                set(field.ButtonPressed);
+                return false;
             }
+
+            set(field.ButtonPressed);
+            return true;
         }
 
-        void RestoreChoice()
+        bool RestoreValue()
         {
+            var changed = field.ButtonPressed != initial;
             field.SetPressedNoSignal(initial);
             UpdateFlagText(field);
+            return changed;
         }
 
-        _rows.Add((ApplyChoice, RestoreChoice));
+        _rows.Add((ApplyValue, RestoreValue, affectsMeasurement));
         AddRow(label, field, tooltip);
     }
 
-    public LineEdit AddString(string label, string name, Func<string> get, Action<string> set)
+    public LineEdit AddString(string label, string name, Func<string> get, Action<string> set, bool affectsMeasurement = true)
     {
         return AddTextRow(label, name, get(), field =>
         {
             var text = field.Text.Trim();
 
-            if (!string.Equals(text, get(), StringComparison.Ordinal))
+            if (string.Equals(text, get(), StringComparison.Ordinal))
             {
-                set(text);
+                return false;
             }
-        });
+
+            set(text);
+            return true;
+        }, null, affectsMeasurement);
     }
 
-    public void AddPath(string label, string name, Func<string> get, Action<string> set, string description)
+    public void AddPath(string label, string name, Func<string> get, Action<string> set, string description, bool affectsMeasurement = true)
     {
-        var field = AddString(label, name, get, set);
+        var field = AddString(label, name, get, set, affectsMeasurement);
 
         void UpdateTooltip()
         {
@@ -208,7 +276,9 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         field.TextChanged += _ => UpdateTooltip();
     }
 
-    public void AddCounts(string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null)
+    public void AddCounts(
+        string label, string name, Func<int[]> get, Action<int[]> set, int minimum, int maximum, string tooltip = null, bool affectsMeasurement = true
+    )
     {
         AddTextRow(label, name, RopeBenchmarkCounts.Describe(get()), field =>
         {
@@ -217,7 +287,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
 
             if (string.Equals(text, current, StringComparison.Ordinal))
             {
-                return;
+                return false;
             }
 
             if (text.Length == 0)
@@ -225,7 +295,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
                 GD.PushWarning($"`{label}` was left empty, so it keeps `{current}`.");
                 field.Text = current;
 
-                return;
+                return false;
             }
 
             if (!RopeBenchmarkCounts.TryParse(text, minimum, maximum, out var counts))
@@ -233,11 +303,12 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
                 GD.PushWarning($"`{label}` reads `{text}`, which is not a list of counts between {minimum} and {maximum}, so it keeps `{current}`.");
                 field.Text = current;
 
-                return;
+                return false;
             }
 
             set(counts);
-        }, tooltip);
+            return true;
+        }, tooltip, affectsMeasurement);
     }
 
     private void AddRow(string label, Control control, string tooltip = null)
@@ -251,12 +322,35 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             control.TooltipText = tooltip;
         }
 
+        TrackEditable(control);
         _rowLabels.Add(title);
         grid.AddChild(title);
         grid.AddChild(control);
     }
 
-    private SpinBox AddNumber(Node source, string label, string property, double initial, bool isRounded, Action<SpinBox> apply, string tooltip = null)
+    private void TrackEditable(Control control)
+    {
+        switch (control)
+        {
+            case SpinBox spin:
+                _editableInputs.Add(editable => spin.Editable = editable);
+                spin.Editable = _editable;
+                break;
+            case LineEdit field:
+                _editableInputs.Add(editable => field.Editable = editable);
+                field.Editable = _editable;
+                break;
+            case BaseButton button:
+                _editableInputs.Add(editable => button.Disabled = !editable);
+                button.Disabled = !_editable;
+                break;
+        }
+    }
+
+    private SpinBox AddNumber(
+        Node source, string label, string property, double initial, bool isRounded, Func<SpinBox, bool> apply, string tooltip,
+        bool affectsMeasurement
+    )
     {
         var spin = CreateNumber(source, label, property, initial, isRounded);
 
@@ -265,26 +359,32 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
             spin.GetLineEdit().TooltipText = tooltip;
         }
 
-        void RestoreChoice()
+        bool RestoreValue()
         {
+            var changed = spin.Value != initial;
             spin.SetValueNoSignal(initial);
+            return changed;
         }
 
-        _rows.Add((() => apply(spin), RestoreChoice));
+        _rows.Add((() => apply(spin), RestoreValue, affectsMeasurement));
         AddRow(label, spin, tooltip);
         return spin;
     }
 
-    private LineEdit AddTextRow(string label, string name, string initial, Action<LineEdit> apply, string tooltip = null)
+    private LineEdit AddTextRow(
+        string label, string name, string initial, Func<LineEdit, bool> apply, string tooltip, bool affectsMeasurement
+    )
     {
         var field = CreateText(name, initial);
 
-        void RestoreChoice()
+        bool RestoreValue()
         {
+            var changed = !string.Equals(field.Text, initial, StringComparison.Ordinal);
             field.Text = initial;
+            return changed;
         }
 
-        _rows.Add((() => apply(field), RestoreChoice));
+        _rows.Add((() => apply(field), RestoreValue, affectsMeasurement));
         field.TextChanged += _ => onStaged();
         AddRow(label, field, tooltip);
         return field;
@@ -339,7 +439,7 @@ public sealed class RopeBenchmarkRows(GridContainer grid, Action onStaged)
         return spin;
     }
 
-    /// <summary> Reads a row's bounds from the property's own `Range` hint, so the panel never states a limit the rig does not. </summary>
+    /// <summary> Reads a row's bounds from the property's own `Range` hint; a missing or malformed hint warns and opens on the broad fallback. </summary>
     private static (double Min, double Max, double Step) ReadRange(Node source, string property, bool isRounded)
     {
         var fallbackStep = isRounded ? 1.0 : 0.01;

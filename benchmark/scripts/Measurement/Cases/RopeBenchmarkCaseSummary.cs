@@ -7,8 +7,9 @@ using VerletRope4.Benchmark.Measurement.Statistics;
 namespace VerletRope4.Benchmark.Measurement.Cases;
 
 /// <summary>
-/// The reports of one completed sweep case folded into the statistics its JSON object and its CSV row carry. Every median
-/// and tail is the median of the per-window statistics, not the median of one merged sample of frames or steps.
+/// The reports of one completed sweep case folded into the statistics its JSON object and its CSV row carry. Median, Min and
+/// Max are the median and extents of the per-window means, not aggregates of individual frames, steps or ticks; P95 and P99
+/// are the medians of the per-window percentiles.
 /// </summary>
 public sealed class RopeBenchmarkCaseSummary
 {
@@ -20,13 +21,13 @@ public sealed class RopeBenchmarkCaseSummary
     public double Seconds { get; init; }
     public long Steps { get; init; }
 
-    /// <summary> The per-step cost of the case, in microseconds, with the per-window tails folded the same way. </summary>
+    /// <summary> The median and extents of the per-window mean step cost in microseconds, with the medians of the per-window tails. </summary>
     public RopeBenchmarkCaseMetric Step { get; init; }
 
-    /// <summary> The field cost per tick of the case, in milliseconds, which carries no tail per window. </summary>
+    /// <summary> The median and extents of the per-window field cost per tick in milliseconds; the field carries no tails. </summary>
     public RopeBenchmarkCaseMetric Field { get; init; }
 
-    /// <summary> The per-tick cost of the case, in milliseconds, with the per-window tails folded the same way. </summary>
+    /// <summary> The median and extents of the per-window mean tick cost in milliseconds, with the medians of the per-window tails. </summary>
     public RopeBenchmarkCaseMetric Tick { get; init; }
 
     /// <summary> One-based case this summary was measured as, out of <see cref="TotalCases"/>. </summary>
@@ -37,7 +38,10 @@ public sealed class RopeBenchmarkCaseSummary
     public int[] RopeCounts { get; init; }
     public int[] ParticleCounts { get; init; }
 
-    /// <summary> Folds the reports a case collected into its medians, its extents and its totals. </summary>
+    /// <summary>
+    /// Folds a case's reports into the median and extents of their per-window means, the medians of their per-window tails,
+    /// and their totals.
+    /// </summary>
     public static RopeBenchmarkCaseSummary Create(
         IReadOnlyList<RopeBenchmarkReport> reports,
         int ropes,
@@ -51,7 +55,7 @@ public sealed class RopeBenchmarkCaseSummary
         var stepMeans = reports.Select(report => report.Step.Mean).ToArray();
         var stepP95s = reports.Select(report => report.Step.P95).ToArray();
         var stepP99s = reports.Select(report => report.Step.P99).ToArray();
-        var fields = reports.Select(report => report.FieldMillisecondsPerTick).ToArray();
+        var fieldMeans = reports.Select(report => report.FieldMillisecondsPerTick).ToArray();
         var tickMeans = reports.Select(report => report.Tick.Mean).ToArray();
         var tickP95s = reports.Select(report => report.Tick.P95).ToArray();
         var tickP99s = reports.Select(report => report.Tick.P99).ToArray();
@@ -66,7 +70,7 @@ public sealed class RopeBenchmarkCaseSummary
             Seconds = reports.Sum(report => report.Seconds),
             Steps = reports.Sum(report => report.Steps),
             Step = Metric(stepMeans, stepP95s, stepP99s),
-            Field = Metric(fields, [], []),
+            Field = Metric(fieldMeans, [], []),
             Tick = Metric(tickMeans, tickP95s, tickP99s),
             CaseNumber = caseNumber,
             TotalCases = totalCases,
@@ -78,14 +82,14 @@ public sealed class RopeBenchmarkCaseSummary
 
     #region Utility
 
-    /// <summary> The median and the extents of <paramref name="samples"/>, with the medians of the per-window tails as its tail. </summary>
-    private static RopeBenchmarkCaseMetric Metric(double[] samples, double[] p95s, double[] p99s)
+    /// <summary> The median and extents of the per-window <paramref name="means"/>, with the medians of the per-window tails as their P95 and P99. </summary>
+    private static RopeBenchmarkCaseMetric Metric(double[] means, double[] p95s, double[] p99s)
     {
         return new RopeBenchmarkCaseMetric
         {
-            Median = RopeBenchmarkStatistics.Median(samples),
-            Min = samples.Length > 0 ? samples.Min() : 0.0,
-            Max = samples.Length > 0 ? samples.Max() : 0.0,
+            Median = RopeBenchmarkStatistics.Median(means),
+            Min = means.Length > 0 ? means.Min() : 0.0,
+            Max = means.Length > 0 ? means.Max() : 0.0,
             P95 = RopeBenchmarkStatistics.Median(p95s),
             P99 = RopeBenchmarkStatistics.Median(p99s)
         };

@@ -8,6 +8,7 @@ using VerletRope4.Benchmark.Measurement.Sampling;
 using VerletRope4.Benchmark.Measurement.Statistics;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
 using VerletRope4.Benchmark.Report.Text;
 using VerletRope4.Profiling;
 
@@ -173,6 +174,7 @@ public static class RopeBenchmarkJson
             ["timestamp_utc"] = run.TimestampUtc,
             ["output"] = run.Output,
             ["headless"] = run.IsHeadless,
+            ["is_profiling"] = run.IsProfiling,
             ["sample_frames"] = run.SampleFrames,
             ["warmup_windows"] = run.WarmupWindows,
             ["repeats"] = run.Repeats,
@@ -308,7 +310,7 @@ public static class RopeBenchmarkJson
             [$"baseline_average_{suffix}"] = Round(metric.BaselineAverage),
             [$"candidate_average_{suffix}"] = Round(metric.CandidateAverage),
             ["change_percent"] = Round(metric.ChangePercent),
-            ["verdict"] = metric.Verdict
+            ["verdict"] = RopeBenchmarkMetricComparison.WireName(metric.Verdict)
         };
     }
 
@@ -378,7 +380,7 @@ public static class RopeBenchmarkJson
 
     private static double Round(double value)
     {
-        return Math.Round(value, 3);
+        return RopeBenchmarkNumber.Round(value);
     }
 
     private static JsonObject SpreadJson(string suffix, RopeBenchmarkSpread spread)

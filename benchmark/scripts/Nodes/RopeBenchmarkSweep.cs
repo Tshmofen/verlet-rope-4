@@ -14,9 +14,9 @@ using VerletRope4.Utility;
 namespace VerletRope4.Benchmark.Nodes;
 
 /// <summary>
-/// Measures every rope count against every particle count, and prints the median of the reports it collected for each field
-/// as one line under <see cref="RopeBenchmarkCsv.CompactHeader"/> to the console and, when the HUD's output is `Sweep`, as one
-/// row under <see cref="RopeBenchmarkCsv.Header"/> to <see cref="CsvPath"/> beside one configuration row and one object a case.
+/// Measures every rope count against every particle count and folds each case's windows into one console line under
+/// <see cref="RopeBenchmarkCsv.CompactHeader"/> and, when the HUD's output is `Sweep`, one row under
+/// <see cref="RopeBenchmarkCsv.Header"/> to <see cref="CsvPath"/> beside one configuration row and one object a case.
 /// </summary>
 public partial class RopeBenchmarkSweep : Node
 {
@@ -38,6 +38,12 @@ public partial class RopeBenchmarkSweep : Node
     private bool _savedIsPrinting;
     private bool _isCollecting;
     private bool _hasWrittenConfig;
+    private int[] _plannedRopeCounts = [];
+    private int[] _plannedParticleCounts = [];
+    private int _plannedReportsPerCase;
+    private int _plannedTotalCases;
+    private int _plannedConfigurationVersion;
+    private bool _plannedQuitWhenDone;
 
     [Export] public NodePath RigPath { get; set; } = new("../Ropes");
     [Export] public NodePath HudPath { get; set; } = new("../Hud");
@@ -62,12 +68,15 @@ public partial class RopeBenchmarkSweep : Node
     public event Action<RopeBenchmarkSweepResult> Finished;
 
     public bool IsRunning { get; private set; }
-    public int TotalCases => (RopeCounts?.Length ?? 0) * (ParticleCounts?.Length ?? 0);
+    public int TotalCases => IsRunning
+        ? _plannedTotalCases
+        : (RopeCounts?.Length ?? 0) * (ParticleCounts?.Length ?? 0);
     /// <summary> One-based case the sweep is measuring, which stays on the last one once a sweep ends. </summary>
     public int CaseNumber => Mathf.Min(_caseIndex + 1, TotalCases);
     public int CaseRopes { get; private set; }
     public int CaseParticles { get; private set; }
     public int CaseReports => _reports.Count;
+    private int PlannedReportsPerCase => Math.Max(1, _plannedReportsPerCase);
 
     /// <summary> What the sweep is doing now: rebuilding, warming up, collecting a window or closing the current case. </summary>
     public RopeBenchmarkRunPhase Phase
@@ -84,7 +93,7 @@ public partial class RopeBenchmarkSweep : Node
                 return RopeBenchmarkRunPhase.Rebuilding;
             }
 
-            if (_reports.Count >= ReportsPerCase)
+            if (_reports.Count >= PlannedReportsPerCase)
             {
                 return RopeBenchmarkRunPhase.Finishing;
             }
@@ -106,7 +115,7 @@ public partial class RopeBenchmarkSweep : Node
             }
 
             var warmups = WarmupWindowCount;
-            var reports = Math.Max(1, ReportsPerCase);
+            var reports = PlannedReportsPerCase;
             var perCase = warmups + reports;
             var total = (double)TotalCases * perCase;
             var completed = (double)Math.Clamp(_caseIndex, 0, TotalCases) * perCase;
@@ -135,7 +144,7 @@ public partial class RopeBenchmarkSweep : Node
     public int ProgressWindowNumber => Phase switch
     {
         RopeBenchmarkRunPhase.WarmingUp => Math.Clamp((_hud?.SkippedWarmupWindows ?? 0) + 1, 1, Math.Max(1, WarmupWindowCount)),
-        RopeBenchmarkRunPhase.Measuring => Math.Clamp(_reports.Count + 1, 1, Math.Max(1, ReportsPerCase)),
+        RopeBenchmarkRunPhase.Measuring => Math.Clamp(_reports.Count + 1, 1, PlannedReportsPerCase),
         _ => 0
     };
 
@@ -143,7 +152,7 @@ public partial class RopeBenchmarkSweep : Node
     public int ProgressWindowCount => Phase switch
     {
         RopeBenchmarkRunPhase.WarmingUp => WarmupWindowCount,
-        RopeBenchmarkRunPhase.Measuring => Math.Max(1, ReportsPerCase),
+        RopeBenchmarkRunPhase.Measuring => PlannedReportsPerCase,
         _ => 0
     };
 
@@ -180,7 +189,22 @@ public partial class RopeBenchmarkSweep : Node
 
     public override void _Process(double delta)
     {
-        if (!IsRunning || _rig == null || _rig.IsRebuildPending)
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        if (TryAbortOnLostNodes())
+        {
+            return;
+        }
+
+        if (AbortOnExternalConfigurationChange())
+        {
+            return;
+        }
+
+        if (_rig.IsRebuildPending)
         {
             return;
         }
@@ -189,10 +213,11 @@ public partial class RopeBenchmarkSweep : Node
         {
             if (_rig.Generation > _expectedGeneration)
             {
-                _expectedGeneration = _rig.Generation;
-                _isCollecting = false;
-                _reports.Clear();
+                Abort($"`{Name}` saw its `RopeBenchmarkRig` rebuilt outside the sweep while case {CaseNumber} of {TotalCases} "
+                      + $"was running (generation {_rig.Generation}, expected {_expectedGeneration}), so the rig no longer "
+                      + "matches the planned case and the sweep stops.");
             }
+
             return;
         }
 
@@ -202,12 +227,18 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        if (_reports.Count < ReportsPerCase)
+        if (_reports.Count < PlannedReportsPerCase)
         {
             return;
         }
 
         PrintCase();
+
+        if (!IsRunning || TryAbortOnLostNodes() || AbortOnExternalConfigurationChange())
+        {
+            return;
+        }
+
         _caseIndex++;
         BeginCase();
     }
@@ -234,7 +265,6 @@ public partial class RopeBenchmarkSweep : Node
             return;
         }
 
-        ReportsPerCase = Mathf.Clamp(ReportsPerCase, 1, MaxReportsPerCase);
         _cases.Clear();
         _rig = GetNodeOrNull<RopeBenchmarkRig>(RigPath);
         _hud = GetNodeOrNull<RopeBenchmarkHud>(HudPath);
@@ -256,6 +286,12 @@ public partial class RopeBenchmarkSweep : Node
             GD.PushWarning($"`{Name}` measures with `IsProfiling` off, so every step column reads zero.");
         }
 
+        _plannedRopeCounts = RopeCounts.ToArray();
+        _plannedParticleCounts = ParticleCounts.ToArray();
+        _plannedTotalCases = _plannedRopeCounts.Length * _plannedParticleCounts.Length;
+        _plannedReportsPerCase = Mathf.Clamp(ReportsPerCase, 1, MaxReportsPerCase);
+        _plannedQuitWhenDone = IsQuittingWhenDone;
+        ReportsPerCase = _plannedReportsPerCase;
         _savedRopeCount = _rig.RopeCount;
         _savedParticles = _rig.SimulationParticles;
         _savedIsPrinting = _hud.IsPrinting;
@@ -372,7 +408,7 @@ public partial class RopeBenchmarkSweep : Node
 
     private void BeginCase()
     {
-        if (_caseIndex >= TotalCases)
+        if (_caseIndex >= _plannedTotalCases)
         {
             Finish();
             return;
@@ -383,6 +419,7 @@ public partial class RopeBenchmarkSweep : Node
         _isCollecting = false;
         _rig.SimulationParticles = CaseParticles;
         _rig.RopeCount = CaseRopes;
+        _plannedConfigurationVersion = _rig.ConfigurationVersion;
         _expectedGeneration = _rig.Generation + 1;
 
         if (!_rig.IsRebuildPending)
@@ -397,12 +434,12 @@ public partial class RopeBenchmarkSweep : Node
     /// <summary> The case a sweep index names, which walks the particle counts once per rope count. </summary>
     private (int Ropes, int Particles) CaseAt(int index)
     {
-        return (RopeCounts[index % RopeCounts.Length], ParticleCounts[index / RopeCounts.Length]);
+        return (_plannedRopeCounts[index % _plannedRopeCounts.Length], _plannedParticleCounts[index / _plannedRopeCounts.Length]);
     }
 
     private void Collect(RopeBenchmarkReport report)
     {
-        if (!_isCollecting || _reports.Count >= ReportsPerCase)
+        if (!IsRunning || !_isCollecting || _reports.Count >= PlannedReportsPerCase)
         {
             return;
         }
@@ -418,10 +455,10 @@ public partial class RopeBenchmarkSweep : Node
             CaseRopes,
             CaseParticles,
             _caseIndex + 1,
-            TotalCases,
-            RopeCounts,
-            ParticleCounts,
-            ReportsPerCase);
+            _plannedTotalCases,
+            _plannedRopeCounts,
+            _plannedParticleCounts,
+            _plannedReportsPerCase);
         var run = RopeBenchmarkRunInfo.Capture(_hud);
 
         GD.Print(RopeBenchmarkCsv.CompactRow(summary));
@@ -459,17 +496,53 @@ public partial class RopeBenchmarkSweep : Node
         Stop(true);
     }
 
+    private void Abort(string reason)
+    {
+        GD.PushWarning(reason);
+        Stop(isCompleted: false, notify: true, announce: false);
+    }
+
+    private bool TryAbortOnLostNodes()
+    {
+        if (_rig == null || !GodotObject.IsInstanceValid(_rig) || !_rig.IsInsideTree())
+        {
+            Abort($"`{Name}` lost its `RopeBenchmarkRig`, so the sweep stops.");
+            return true;
+        }
+
+        if (_hud == null || !GodotObject.IsInstanceValid(_hud) || !_hud.IsInsideTree())
+        {
+            Abort($"`{Name}` lost its `RopeBenchmarkHud`, so the sweep stops.");
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool AbortOnExternalConfigurationChange()
+    {
+        if (_rig.ConfigurationVersion == _plannedConfigurationVersion)
+        {
+            return false;
+        }
+
+        Abort($"`{Name}` saw its `RopeBenchmarkRig` configuration changed outside the sweep "
+              + $"(configuration {_rig.ConfigurationVersion}, expected {_plannedConfigurationVersion}), so the rig no longer "
+              + "matches the planned sweep and the sweep stops.");
+        return true;
+    }
+
     private void Stop(bool isCompleted, bool notify = true, bool announce = true)
     {
         var result = notify
             ? new RopeBenchmarkSweepResult
             {
                 Cases = _cases.ToArray(),
-                TotalCases = TotalCases,
+                TotalCases = _plannedTotalCases,
                 IsComplete = isCompleted,
-                ReportsPerCase = ReportsPerCase,
-                RopeCounts = RopeCounts?.ToArray() ?? [],
-                ParticleCounts = ParticleCounts?.ToArray() ?? []
+                ReportsPerCase = _plannedReportsPerCase,
+                RopeCounts = _plannedRopeCounts.ToArray(),
+                ParticleCounts = _plannedParticleCounts.ToArray()
             }
             : null;
 
@@ -513,7 +586,7 @@ public partial class RopeBenchmarkSweep : Node
 
         GD.Print("sweep done");
 
-        if (IsQuittingWhenDone && NodeUtility.IsHeadless)
+        if (_plannedQuitWhenDone && NodeUtility.IsHeadless)
         {
             GetTree().Quit();
         }

@@ -1,15 +1,15 @@
 ﻿namespace VerletRope4.Benchmark.Measurement.Cases;
 
-/// <summary> The median and the spread of one case's per-window statistics, which its JSON object and its CSV row both read. </summary>
+/// <summary> The median and spread of one case's per-window values, which its JSON object and its CSV row both read. </summary>
 public readonly struct RopeBenchmarkCaseMetric
 {
-    /// <summary> Median of the statistics the windows of the case reported. </summary>
+    /// <summary> Median of the per-window values, which are the window means for Step, Field and Tick. </summary>
     public double Median { get; init; }
 
-    /// <summary> Smallest statistic a window of the case reported. </summary>
+    /// <summary> Smallest per-window value the case folded. </summary>
     public double Min { get; init; }
 
-    /// <summary> Largest statistic a window of the case reported. </summary>
+    /// <summary> Largest per-window value the case folded. </summary>
     public double Max { get; init; }
 
     /// <summary> Median of the per-window 95th percentiles, which stays 0 for a metric that carries no tail. </summary>

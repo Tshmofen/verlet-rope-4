@@ -46,7 +46,7 @@ public partial class RopeBenchmarkHud : CanvasLayer
     [Export(PropertyHint.Range, "10,1200")] public int SampleFrames { get; set; } = 120;
     /// <summary> Windows discarded before the first report, which is what building the field and warming up cost. </summary>
     [Export(PropertyHint.Range, "0,20")] public int WarmupWindows { get; set; } = 3;
-    /// <summary> Windows the `Repeat` row looks back over, which is the spread a single window cannot show. </summary>
+    /// <summary> Recent windows the `Repeat` row keeps, each contributing its mean step and field cost. </summary>
     [Export(PropertyHint.Range, "1,10")] public int Repeats { get; set; } = 3;
 
     [Export]
@@ -148,11 +148,11 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
     /// <summary> Tick time a report compares the field against. Zero follows the physics rate of the engine, which is one 60 fps tick. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float TargetFrameMilliseconds { get; set; }
-    /// <summary> Font size at <see cref="ReferenceWidth"/>, which the rest of the report scales from and which is reduced when the pair would not fit. </summary>
+    /// <summary> Requested font size at <see cref="ReferenceWidth"/>; fitting scales it to the viewport and can reduce the effective size further when the pair or its controls do not fit. </summary>
     [Export(PropertyHint.Range, "10,20")] public int FontSize { get; set; } = RopeBenchmarkTheme.DefaultFontSize;
-    /// <summary> Smallest window width the report is sized for, since a wider window is read from further away. </summary>
+    /// <summary> Viewport width at which <see cref="FontSize"/> is used; other widths scale the font by their ratio. </summary>
     [Export(PropertyHint.Range, "1536,3840")] public int ReferenceWidth { get; set; } = 1536;
-    /// <summary> Reports after which the scene quits, so a headless run ends by itself. Zero keeps it running, and a headless run defaults to two. </summary>
+    /// <summary> Eligible reports after which the scene quits; sweep and comparison windows do not advance it, zero keeps it running, and a headless run defaults to two. </summary>
     [Export(PropertyHint.Range, "0,100")] public int QuitAfterReports { get; set; }
     /// <summary> Raised once per report, which is what a sweep or an external logger collects windows from. </summary>
     public event Action<RopeBenchmarkReport> Reported;
@@ -165,7 +165,6 @@ public partial class RopeBenchmarkHud : CanvasLayer
     /// <summary> Frames the sampler holds in its current window, which the settings panel reads for progress without changing the sampler.</summary>
     internal int SampledWindowFrames => _sampler.WindowFrames;
 
-    /// <summary> Warm-up windows skipped since this sampler cycle began.</summary>
     internal int SkippedWarmupWindows => _sampler.WarmupWindowsSkipped;
 
     public override void _Ready()
@@ -247,6 +246,12 @@ public partial class RopeBenchmarkHud : CanvasLayer
             return;
         }
 
+        // Results owns the slot while open, so F2 must not flip the suppressed live report's remembered visibility.
+        if (_reportView.IsSuppressed)
+        {
+            return;
+        }
+
         // Only the drawing is hidden, so the window keeps measuring and the next report is already on the label.
         _reportView.Toggle();
         GetViewport().SetInputAsHandled();
@@ -266,6 +271,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
     {
         // Read before the snapshot, so the arrays it allocates are not counted as a cost of the window.
         var allocated = _sampler.AllocatedBytes;
+        var quitAfterReports = QuitAfterReports;
+        // Capture eligibility before Reported, where a sweep can finish and restore its saved threshold.
+        var advancesQuit = quitAfterReports > 0 && !IsSweeping && !IsComparing;
         var profile = RopeProfiler.TakeSnapshot();
         var tick = TickMilliseconds;
         var hasSteps = _isProfiling && profile.Steps > 0;
@@ -278,14 +286,9 @@ public partial class RopeBenchmarkHud : CanvasLayer
             _rig?.SimulationParticles ?? 0,
             tick,
             _isProfiling,
-            _sampler.Windows,
+            _sampler,
             Repeats
         );
-
-        if (hasSteps)
-        {
-            _sampler.RememberWindow(report.Step.Mean, report.FieldMillisecondsPerTick, Repeats);
-        }
 
         var lines = RopeBenchmarkReportText.Compose(report, _rig, tick, hasSteps, _isProfiling);
 
@@ -297,11 +300,17 @@ public partial class RopeBenchmarkHud : CanvasLayer
 
         WriteJson(report);
 
-        _reportCount++;
+        var shouldQuit = false;
+        if (advancesQuit)
+        {
+            _reportCount++;
+            shouldQuit = _reportCount >= quitAfterReports;
+        }
+
         Reported?.Invoke(report);
         _sampler.Close();
 
-        if (QuitAfterReports > 0 && _reportCount >= QuitAfterReports)
+        if (shouldQuit)
         {
             GetTree().Quit();
         }

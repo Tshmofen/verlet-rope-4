@@ -3,7 +3,7 @@ using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Report.View;
 
-/// <summary> One of the two windows: its panel, the box it draws in and the theme both of them are measured with. </summary>
+/// <summary> A benchmark window's panel, content box, style and theme. </summary>
 public sealed class RopeBenchmarkWindow
 {
     public RopeBenchmarkWindow(string name, string caption = null, Control captionAccessory = null)

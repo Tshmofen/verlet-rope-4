@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
 using VerletRope4.Benchmark.Measurement.Progress;
@@ -9,6 +10,7 @@ using VerletRope4.Benchmark.Measurement.Rig;
 using VerletRope4.Benchmark.Report.Csv;
 using VerletRope4.Benchmark.Report.Json;
 using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
 
 namespace VerletRope4.Benchmark.Nodes;
 
@@ -35,8 +37,18 @@ public partial class RopeBenchmarkRunner : Node
     private RopeBenchmarkRunInfo _runInfo;
     private string _savedJsonPath;
     private string _savedCsvPath;
+    private string _plannedResultPath = string.Empty;
     private int _savedReportsPerCase;
     private bool _savedQuitWhenDone;
+    private int[] _plannedRopeCounts;
+    private int[] _plannedParticleCounts;
+    private int[] _savedRopeCounts;
+    private int[] _savedParticleCounts;
+    private int _plannedRunsPerArm;
+    private int _plannedWindowsPerCase;
+    private int _plannedTotalRuns;
+    private int _plannedTotalCases;
+    private float _plannedThresholdPercent;
     private bool _hasBaseline;
     private bool _isRunRunning;
     private bool _isCandidate;
@@ -50,7 +62,7 @@ public partial class RopeBenchmarkRunner : Node
     [Export(PropertyHint.Range, "1,10")] public int RunsPerArm { get; set; } = 3;
     /// <summary> Measurement windows each comparison case collects, independently of the standalone sweep's reports. </summary>
     [Export(PropertyHint.Range, "1,10")] public int WindowsPerCase { get; set; } = 3;
-    /// <summary> Percentage an average change has to exceed before a verdict can call the candidate faster or slower. </summary>
+    /// <summary> Percentage an average change has to exceed, rounded to the three decimals the reports print, before a verdict can call the candidate faster or slower. </summary>
     [Export(PropertyHint.Range, "0,100,0.1")] public float ThresholdPercent { get; set; } = 2.0f;
     /// <summary> File the comparison is written to when it ends; blank leaves it unwritten. </summary>
     [Export] public string ResultPath { get; set; } = "res://.temp/verlet-rope-benchmark-compare.json";
@@ -67,11 +79,11 @@ public partial class RopeBenchmarkRunner : Node
     /// <summary> One-based sweep being measured, clamped to the last sweep while the comparison finishes. </summary>
     public int RunNumber => CurrentRunIndex + 1;
     /// <summary> Every baseline and candidate sweep the comparison will run. </summary>
-    public int TotalRuns => RunsPerArm * 2;
+    public int TotalRuns => IsRunning ? _plannedTotalRuns : RunsPerArm * 2;
     /// <summary> One-based position of the current sweep within its arm. </summary>
-    public int ArmRunNumber => (CurrentRunIndex % Math.Max(1, RunsPerArm)) + 1;
+    public int ArmRunNumber => (CurrentRunIndex % Math.Max(1, ArmRunCount)) + 1;
     /// <summary> Whether the current sweep measures the candidate instead of the baseline. </summary>
-    public bool IsCandidate => CurrentRunIndex >= RunsPerArm;
+    public bool IsCandidate => CurrentRunIndex >= ArmRunCount;
     /// <summary> Completed sweeps plus the current sweep's window progress, over every sweep the comparison will run. </summary>
     public double ProgressFraction
     {
@@ -115,6 +127,7 @@ public partial class RopeBenchmarkRunner : Node
     }
 
     private int CurrentRunIndex => Math.Clamp(_runIndex, 0, Math.Max(0, TotalRuns - 1));
+    private int ArmRunCount => IsRunning ? _plannedRunsPerArm : RunsPerArm;
 
     public override void _Ready()
     {
@@ -155,9 +168,9 @@ public partial class RopeBenchmarkRunner : Node
 
         _isRunRunning = false;
 
-        if (_runCases.Count != _sweep.TotalCases)
+        if (_runCases.Count != _plannedTotalCases)
         {
-            Abort($"`{Name}` collected {_runCases.Count} of the {_sweep.TotalCases} cases of run {RunNumber}, so the comparison stops.");
+            Abort($"`{Name}` collected {_runCases.Count} of the {_plannedTotalCases} cases of run {RunNumber}, so the comparison stops.");
             return;
         }
 
@@ -173,7 +186,7 @@ public partial class RopeBenchmarkRunner : Node
         }
 
         _runIndex++;
-        if (_runIndex >= TotalRuns)
+        if (_runIndex >= _plannedTotalRuns)
         {
             _isFinishing = true;
             Changed?.Invoke();
@@ -259,15 +272,25 @@ public partial class RopeBenchmarkRunner : Node
             return;
         }
 
-        RunsPerArm = Mathf.Clamp(RunsPerArm, MinRunsPerArm, MaxRunsPerArm);
-        WindowsPerCase = Mathf.Clamp(WindowsPerCase, MinWindowsPerCase, MaxWindowsPerCase);
-        ThresholdPercent = Mathf.Clamp(ThresholdPercent, 0.0f, 100.0f);
+        _plannedResultPath = ResultPath;
+        _plannedRunsPerArm = Mathf.Clamp(RunsPerArm, MinRunsPerArm, MaxRunsPerArm);
+        _plannedWindowsPerCase = Mathf.Clamp(WindowsPerCase, MinWindowsPerCase, MaxWindowsPerCase);
+        _plannedThresholdPercent = Mathf.Clamp(ThresholdPercent, 0.0f, 100.0f);
+        RunsPerArm = _plannedRunsPerArm;
+        WindowsPerCase = _plannedWindowsPerCase;
+        ThresholdPercent = _plannedThresholdPercent;
+        _plannedTotalRuns = _plannedRunsPerArm * 2;
         _candidate = RopeBenchmarkRigSnapshot.Capture(_rig);
         _runInfo = RopeBenchmarkRunInfo.Capture(_hud, "Compare");
         _savedJsonPath = _hud.JsonPath;
         _savedCsvPath = _sweep.CsvPath;
         _savedReportsPerCase = _sweep.ReportsPerCase;
         _savedQuitWhenDone = _sweep.IsQuittingWhenDone;
+        _savedRopeCounts = _sweep.RopeCounts;
+        _savedParticleCounts = _sweep.ParticleCounts;
+        _plannedRopeCounts = _savedRopeCounts.ToArray();
+        _plannedParticleCounts = _savedParticleCounts.ToArray();
+        _plannedTotalCases = _plannedRopeCounts.Length * _plannedParticleCounts.Length;
         _baselineRuns.Clear();
         _candidateRuns.Clear();
         _runCases.Clear();
@@ -276,8 +299,10 @@ public partial class RopeBenchmarkRunner : Node
         _hud.IsComparing = true;
         _hud.JsonPath = string.Empty;
         _sweep.CsvPath = string.Empty;
-        _sweep.ReportsPerCase = WindowsPerCase;
+        _sweep.ReportsPerCase = _plannedWindowsPerCase;
         _sweep.IsQuittingWhenDone = false;
+        _sweep.RopeCounts = _plannedRopeCounts.ToArray();
+        _sweep.ParticleCounts = _plannedParticleCounts.ToArray();
         _sweep.CaseMeasured += CollectCase;
         IsRunning = true;
         StartRun();
@@ -299,27 +324,31 @@ public partial class RopeBenchmarkRunner : Node
 
     private void StartRun()
     {
-        if (_runIndex >= TotalRuns)
+        if (_runIndex >= _plannedTotalRuns)
         {
             Complete();
             return;
         }
 
-        _isCandidate = _runIndex >= RunsPerArm;
+        _isCandidate = _runIndex >= _plannedRunsPerArm;
         _runCases.Clear();
         (_isCandidate ? _candidate : _baseline).Apply(_rig);
         _hud.JsonPath = string.Empty;
         _sweep.CsvPath = string.Empty;
+        _sweep.ReportsPerCase = _plannedWindowsPerCase;
+        _sweep.IsQuittingWhenDone = false;
+        _sweep.RopeCounts = _plannedRopeCounts.ToArray();
+        _sweep.ParticleCounts = _plannedParticleCounts.ToArray();
         _sweep.StartSweep();
 
         if (!_sweep.IsRunning)
         {
-            Abort($"`{Name}` could not start run {ArmRunNumber} of {RunsPerArm} for the {(_isCandidate ? "candidate" : "baseline")}.");
+            Abort($"`{Name}` could not start run {ArmRunNumber} of {_plannedRunsPerArm} for the {(_isCandidate ? "candidate" : "baseline")}.");
             return;
         }
 
         _isRunRunning = true;
-        GD.Print($"# compare run {RunNumber}/{TotalRuns} {(_isCandidate ? "candidate" : "baseline")} {ArmRunNumber}/{RunsPerArm}");
+        GD.Print($"# compare run {RunNumber}/{_plannedTotalRuns} {(_isCandidate ? "candidate" : "baseline")} {ArmRunNumber}/{_plannedRunsPerArm}");
         Changed?.Invoke();
     }
 
@@ -333,15 +362,15 @@ public partial class RopeBenchmarkRunner : Node
 
     private void Complete()
     {
-        var comparison = RopeBenchmarkComparison.Create(_baselineRuns, _candidateRuns, _baseline, _candidate, WindowsPerCase, ThresholdPercent);
+        var comparison = RopeBenchmarkComparison.Create(_baselineRuns, _candidateRuns, _baseline, _candidate, _plannedWindowsPerCase, _plannedThresholdPercent);
 
-        if (!string.IsNullOrEmpty(ResultPath))
+        if (!string.IsNullOrEmpty(_plannedResultPath))
         {
-            using var file = RopeBenchmarkFile.OpenForWrite(ResultPath);
+            using var file = RopeBenchmarkFile.OpenForWrite(_plannedResultPath);
 
             if (file == null)
             {
-                GD.PushWarning($"`{Name}` could not open `{ResultPath}` for its comparison: {FileAccess.GetOpenError()}.");
+                GD.PushWarning($"`{Name}` could not open `{_plannedResultPath}` for its comparison: {FileAccess.GetOpenError()}.");
             }
             else
             {
@@ -384,6 +413,19 @@ public partial class RopeBenchmarkRunner : Node
             _sweep.IsQuittingWhenDone = _savedQuitWhenDone;
             _sweep.CsvPath = _savedCsvPath;
             _sweep.ReportsPerCase = _savedReportsPerCase;
+
+            if (_savedRopeCounts != null)
+            {
+                Array.Copy(_plannedRopeCounts, _savedRopeCounts, _plannedRopeCounts.Length);
+            }
+
+            if (_savedParticleCounts != null)
+            {
+                Array.Copy(_plannedParticleCounts, _savedParticleCounts, _plannedParticleCounts.Length);
+            }
+
+            _sweep.RopeCounts = _savedRopeCounts;
+            _sweep.ParticleCounts = _savedParticleCounts;
         }
 
         if (_rig != null && GodotObject.IsInstanceValid(_rig))
@@ -401,6 +443,7 @@ public partial class RopeBenchmarkRunner : Node
         IsRunning = false;
         _isRunRunning = false;
         _isFinishing = false;
+        _plannedResultPath = string.Empty;
         _baselineRuns.Clear();
         _candidateRuns.Clear();
         _runCases.Clear();
@@ -420,7 +463,7 @@ public partial class RopeBenchmarkRunner : Node
     {
         GD.Print(
             $"Compare | {comparison.RunsPerArm} runs per arm | {comparison.WindowsPerCase} windows per case | "
-            + $"threshold {Value(comparison.ThresholdPercent)}%"
+            + $"threshold {RopeBenchmarkNumber.Format(comparison.ThresholdPercent)}%"
         );
         GD.Print("ropes,particles,metric,baseline,candidate,change_percent,verdict");
 
@@ -442,17 +485,12 @@ public partial class RopeBenchmarkRunner : Node
                 comparisonCase.Ropes.ToString(CultureInfo.InvariantCulture),
                 comparisonCase.Particles.ToString(CultureInfo.InvariantCulture),
                 metric,
-                Value(comparison.BaselineAverage),
-                Value(comparison.CandidateAverage),
-                Value(comparison.ChangePercent),
-                comparison.Verdict
+                RopeBenchmarkNumber.Format(comparison.BaselineAverage),
+                RopeBenchmarkNumber.Format(comparison.CandidateAverage),
+                RopeBenchmarkNumber.Format(comparison.ChangePercent),
+                RopeBenchmarkMetricComparison.WireName(comparison.Verdict)
             )
         );
-    }
-
-    private static string Value(double value)
-    {
-        return value.ToString("F3", CultureInfo.InvariantCulture);
     }
 
     #endregion

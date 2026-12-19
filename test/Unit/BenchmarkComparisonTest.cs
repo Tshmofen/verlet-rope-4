@@ -1,18 +1,21 @@
 ﻿using GdUnit4;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
 using VerletRope4.Benchmark.Measurement.Rig;
 using VerletRope4.Benchmark.Report.Json;
 using VerletRope4.Benchmark.Report.Output;
+using VerletRope4.Benchmark.Report.Styling;
+using VerletRope4.Benchmark.Report.Text;
 using VerletRope4.Tests.Unit.Harness;
 using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary> The verdict of averaged runs per arm and the comparison document it is written to. </summary>
+/// <summary> The verdict of averaged runs per arm and the comparison document it is written to.</summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
@@ -36,9 +39,9 @@ public class BenchmarkComparisonTest
         AssertThat(step.BaselineAverage).IsEqualApprox(100.0, 0.0001);
         AssertThat(step.CandidateAverage).IsEqualApprox(90.0, 0.0001);
         AssertThat(step.ChangePercent).IsEqualApprox(-10.0, 0.0001);
-        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Faster);
-        AssertThat(comparison.Cases[0].Field.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
-        AssertThat(comparison.Cases[0].Tick.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
+        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Faster);
+        AssertThat(comparison.Cases[0].Field.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
+        AssertThat(comparison.Cases[0].Tick.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
     }
 
     [TestCase]
@@ -64,12 +67,45 @@ public class BenchmarkComparisonTest
     }
 
     [TestCase]
+    public void AComparisonNeedsAtLeastOneWindowPerCase()
+    {
+        var thrown = UnitHarness.CatchException(() => RopeBenchmarkComparison.Create(Runs(100.0), Runs(90.0), new(), new(), 0, 2.0));
+
+        AssertThat(thrown is ArgumentOutOfRangeException).IsTrue();
+        AssertThat(thrown.Message.Contains("at least one window", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [TestCase]
+    public void AComparisonRejectsMissingDuplicateOrDifferentCaseSets()
+    {
+        var baseline = RunWith(CreateCase(100.0, 1), CreateCase(110.0, 2));
+        var validCandidate = RunWith(CreateCase(90.0, 1), CreateCase(95.0, 2));
+
+        var fewerCases = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1))));
+        var missingCase = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1), CreateCase(95.0, 3))));
+        var changedShape = UnitHarness.CatchException(() => CompareOneRun(baseline, RunWith(CreateCase(90.0, 1), CreateCase(95.0, 2, ropes: 3))));
+        var duplicateCase = UnitHarness.CatchException(() => CompareOneRun(RunWith(CreateCase(100.0, 1), CreateCase(110.0, 1)), validCandidate));
+        var emptyRun = UnitHarness.CatchException(() => CompareOneRun(RunWith(), validCandidate));
+
+        AssertThat(fewerCases is ArgumentException).IsTrue();
+        AssertThat(missingCase is ArgumentException).IsTrue();
+        AssertThat(changedShape is ArgumentException).IsTrue();
+        AssertThat(duplicateCase is ArgumentException).IsTrue();
+        AssertThat(emptyRun is ArgumentException).IsTrue();
+        AssertThat(fewerCases.Message.Contains("where the first baseline run has", StringComparison.Ordinal)).IsTrue();
+        AssertThat(missingCase.Message.Contains("missing case 2", StringComparison.Ordinal)).IsTrue();
+        AssertThat(changedShape.Message.Contains("measures 3 ropes and 4 particles", StringComparison.Ordinal)).IsTrue();
+        AssertThat(duplicateCase.Message.Contains("repeats case 1", StringComparison.Ordinal)).IsTrue();
+        AssertThat(emptyRun.Message.Contains("has no cases", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [TestCase]
     public void AChangeInsideTheThresholdIsNoDetectableChange()
     {
         var comparison = RopeBenchmarkComparison.Create(Runs(100.0, 100.0, 100.0), Runs(101.0, 101.0, 101.0), new(), new(), 3, 2.0);
 
         AssertThat(comparison.Cases[0].Step.ChangePercent).IsEqualApprox(1.0, 0.0001);
-        AssertThat(comparison.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.NoDetectableChange);
+        AssertThat(comparison.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
     }
 
     [TestCase]
@@ -79,18 +115,87 @@ public class BenchmarkComparisonTest
         var faster = RopeBenchmarkComparison.Create(Runs(100.0, 100.0, 100.0), Runs(97.5, 97.5, 97.5), new(), new(), 3, 2.0);
 
         AssertThat(slower.Cases[0].Step.ChangePercent).IsEqualApprox(2.5, 0.0001);
-        AssertThat(slower.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Slower);
+        AssertThat(slower.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Slower);
         AssertThat(faster.Cases[0].Step.ChangePercent).IsEqualApprox(-2.5, 0.0001);
-        AssertThat(faster.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Faster);
+        AssertThat(faster.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Faster);
     }
 
     [TestCase]
-    public void AnUnusableBaselineMakesTheMetricUnavailable()
+    public void AChangeIsRoundedToTheReportedDecimalsBeforeTheThresholdVerdict()
+    {
+        var aboveRounded = RopeBenchmarkComparison.Create(Runs(100.0), Runs(102.0004), new(), new(), 1, 2.0004);
+        var belowRounded = RopeBenchmarkComparison.Create(Runs(100.0), Runs(97.9996), new(), new(), 1, 2.0);
+        var justSlower = RopeBenchmarkComparison.Create(Runs(100.0), Runs(102.0006), new(), new(), 1, 2.0);
+        var justFaster = RopeBenchmarkComparison.Create(Runs(100.0), Runs(97.9994), new(), new(), 1, 2.0);
+
+        AssertThat(aboveRounded.ThresholdPercent).IsEqual(2.0);
+        AssertThat(aboveRounded.Cases[0].Step.ChangePercent).IsEqual(2.0);
+        AssertThat(aboveRounded.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
+        AssertThat(belowRounded.Cases[0].Step.ChangePercent).IsEqual(-2.0);
+        AssertThat(belowRounded.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
+        AssertThat(justSlower.Cases[0].Step.ChangePercent).IsEqual(2.001);
+        AssertThat(justSlower.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Slower);
+        AssertThat(justFaster.Cases[0].Step.ChangePercent).IsEqual(-2.001);
+        AssertThat(justFaster.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Faster);
+    }
+
+    [TestCase]
+    public void AVerdictThresholdUsesTheSameCanonicalRoundingAsTheOutputs()
+    {
+        // Both thresholds and both changes sit on rounding ties where Math.Round and F3 text disagree.
+        var threshold = RopeBenchmarkComparison.Create(Runs(100.0), Runs(100.0126), new(), new(), 1, 0.0125);
+        var change = RopeBenchmarkComparison.Create(Runs(7.0), Runs(7.864115), new(), new(), 1, 12.344);
+
+        AssertThat(threshold.ThresholdPercent).IsEqual(RopeBenchmarkNumber.Round(0.0125));
+        AssertThat(threshold.ThresholdPercent).IsEqual(0.013);
+        AssertThat(threshold.Cases[0].Step.ChangePercent).IsEqual(0.013);
+        AssertThat(threshold.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
+
+        AssertThat(change.ThresholdPercent).IsEqual(12.344);
+        AssertThat(change.Cases[0].Step.ChangePercent).IsEqual(12.345);
+        AssertThat(change.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Slower);
+    }
+
+    [TestCase]
+    public void ANegativeZeroChangeIsWrittenWithoutASign()
+    {
+        var comparison = RopeBenchmarkComparison.Create(Runs(100.0), Runs(99.9999), new(), new(), 1, 2.0);
+        var step = comparison.Cases[0].Step;
+
+        AssertThat(step.ChangePercent).IsEqual(0.0);
+        AssertThat(double.IsNegative(step.ChangePercent)).IsFalse();
+        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.NoDetectableChange);
+
+        var row = RopeBenchmarkResultsText.ComposeComparison(comparison)
+            .Single(line => line.Plain.Contains("Step (us)", StringComparison.Ordinal)).Plain;
+
+        AssertThat(row).Contains("0.000%");
+        AssertThat(row.Contains("-0.000%", StringComparison.Ordinal)).IsFalse();
+
+        var json = JsonNode.Parse(RopeBenchmarkJson.DescribeComparison(comparison, CreateRun()));
+
+        AssertThat(json["cases"][0]["step"]["change_percent"].GetValue<double>()).IsEqual(0.0);
+    }
+
+    [TestCase]
+    public void AnUnusableBaselineIsUnavailableAndKeepsBothAverages()
     {
         var comparison = RopeBenchmarkComparison.Create(Runs(0.0, 0.0, 0.0), Runs(90.0, 90.0, 90.0), new(), new(), 3, 2.0);
+        var step = comparison.Cases[0].Step;
 
-        AssertThat(comparison.Cases[0].Step.Verdict).IsEqual(RopeBenchmarkMetricComparison.Unavailable);
-        AssertThat(comparison.Cases[0].Step.ChangePercent).IsEqual(0.0);
+        AssertThat(step.Verdict).IsEqual(RopeBenchmarkMetricVerdict.Unavailable);
+        AssertThat(step.ChangePercent).IsEqual(0.0);
+        AssertThat(step.BaselineAverage).IsEqual(0.0);
+        AssertThat(step.CandidateAverage).IsEqual(90.0);
+    }
+
+    [TestCase]
+    public void EveryVerdictHasItsLowercaseWireName()
+    {
+        AssertThat(RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Faster)).IsEqual("faster");
+        AssertThat(RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Slower)).IsEqual("slower");
+        AssertThat(RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.NoDetectableChange)).IsEqual("no detectable change");
+        AssertThat(RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Unavailable)).IsEqual("unavailable");
     }
 
     [TestCase]
@@ -129,7 +234,9 @@ public class BenchmarkComparisonTest
         AssertThat(json["cases"][0]["step"]["baseline_average_us"].GetValue<double>()).IsEqual(100.0);
         AssertThat(json["cases"][0]["step"]["candidate_average_us"].GetValue<double>()).IsEqual(90.0);
         AssertThat(json["cases"][0]["step"]["change_percent"].GetValue<double>()).IsEqual(-10.0);
-        AssertThat(json["cases"][0]["step"]["verdict"].GetValue<string>()).IsEqual(RopeBenchmarkMetricComparison.Faster);
+        AssertThat(json["cases"][0]["step"]["verdict"].GetValue<string>()).IsEqual(
+            RopeBenchmarkMetricComparison.WireName(RopeBenchmarkMetricVerdict.Faster)
+        );
         AssertThat(json["cases"][0]["step"]["agreement"]).IsNull();
         AssertThat(json["cases"][0]["step"]["round_changes_percent"]).IsNull();
     }
@@ -150,16 +257,26 @@ public class BenchmarkComparisonTest
 
     private static RopeBenchmarkComparisonRun Run(double step)
     {
-        return new RopeBenchmarkComparisonRun { Cases = [CreateCase(step)] };
+        return RunWith(CreateCase(step));
     }
 
-    private static RopeBenchmarkCaseSummary CreateCase(double step)
+    private static RopeBenchmarkComparisonRun RunWith(params RopeBenchmarkCaseSummary[] cases)
+    {
+        return new RopeBenchmarkComparisonRun { Cases = cases };
+    }
+
+    private static RopeBenchmarkComparison CompareOneRun(RopeBenchmarkComparisonRun baseline, RopeBenchmarkComparisonRun candidate)
+    {
+        return RopeBenchmarkComparison.Create([baseline], [candidate], new(), new(), 1, 2.0);
+    }
+
+    private static RopeBenchmarkCaseSummary CreateCase(double step, int caseNumber = 1, int ropes = 2, int particles = 4)
     {
         return new RopeBenchmarkCaseSummary
         {
-            CaseNumber = 1,
-            Ropes = 2,
-            Particles = 4,
+            CaseNumber = caseNumber,
+            Ropes = ropes,
+            Particles = particles,
             Reports = 1,
             Frames = 10,
             Ticks = 10,
@@ -184,6 +301,7 @@ public class BenchmarkComparisonTest
             TimestampUtc = "2026-01-01T00:00:00.0000000Z",
             Output = "Compare",
             IsHeadless = true,
+            IsProfiling = false,
             SampleFrames = 10,
             WarmupWindows = 0,
             Repeats = 1,

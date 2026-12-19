@@ -28,7 +28,9 @@ public static class RopeBenchmarkFile
     /// <summary> Whether two configured paths may resolve to the same destination, including the `user://` fallback and the platform's case rules. </summary>
     public static bool Collides(string first, string second)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // Windows and the default macOS filesystems ignore case, so two names that differ only in case can be one file there.
+        // A case-sensitive macOS volume is treated the same way, which can only over-report a collision and keep both writers off one file.
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         foreach (var firstCandidate in Candidates(first))
         {
@@ -47,6 +49,16 @@ public static class RopeBenchmarkFile
     /// <summary> Opens the first candidate of <paramref name="path"/> that can be written, creating its directory first, and warns once when that is not the path asked for. </summary>
     public static FileAccess OpenForWrite(string path)
     {
+        return OpenForWrite(path, out _);
+    }
+
+    /// <summary> Opens the first candidate of <paramref name="path"/> that can be written, creating its directory first, and warns once when that is not the path asked for. </summary>
+    /// <param name="path"> The path asked for, whose candidates are tried in order. </param>
+    /// <param name="openedPath"> The candidate that was opened, which a resume has to reopen, or an empty path when nothing could be opened. </param>
+    public static FileAccess OpenForWrite(string path, out string openedPath)
+    {
+        openedPath = string.Empty;
+
         if (string.IsNullOrEmpty(path))
         {
             return null;
@@ -67,6 +79,8 @@ public static class RopeBenchmarkFile
             {
                 continue;
             }
+
+            openedPath = candidate;
 
             if (candidate != path)
             {

@@ -17,10 +17,8 @@ public sealed class RopeBenchmarkSampler
     public IReadOnlyList<double> Frames => _frames;
     public IReadOnlyList<(double StepMicroseconds, double FieldMilliseconds)> Windows => _windows;
 
-    /// <summary> Frames the current measurement or warm-up window already holds. </summary>
     public int WindowFrames => _frames.Count;
 
-    /// <summary> Warm-up windows already skipped since the sampler last restarted. </summary>
     public int WarmupWindowsSkipped => _skippedWindows;
 
     public int Ticks { get; private set; }
@@ -31,7 +29,6 @@ public sealed class RopeBenchmarkSampler
     /// <summary> Whether the next frame starts a window instead of being counted into one. </summary>
     public bool IsStarting { get; private set; }
 
-    /// <summary> Ends the window and drops the frames and ticks it held. </summary>
     public void Close()
     {
         _frames.Clear();
@@ -47,7 +44,6 @@ public sealed class RopeBenchmarkSampler
         Close();
     }
 
-    /// <summary> Starts the window on this frame. </summary>
     public void Begin(ulong physicsFrames)
     {
         _physicsFrames = physicsFrames;

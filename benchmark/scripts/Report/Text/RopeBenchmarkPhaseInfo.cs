@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Data;
 using VerletRope4.Profiling;
@@ -8,7 +9,7 @@ namespace VerletRope4.Benchmark.Report.Text;
 /// <summary> What a report calls each phase, where it sits under the step, and when it is reported idle instead of measured. </summary>
 public static class RopeBenchmarkPhaseInfo
 {
-    public static readonly RopePhase[] Constraints =
+    private static readonly RopePhase[] ConstraintPhases =
     [
         RopePhase.Collision,
         RopePhase.DynamicTracking,
@@ -16,19 +17,15 @@ public static class RopeBenchmarkPhaseInfo
         RopePhase.SelfCollision
     ];
 
-    public static readonly RopePhase[] All = Enum.GetValues<RopePhase>();
+    private static readonly RopePhase[] PhaseValues = Enum.GetValues<RopePhase>();
+
+    public static IReadOnlyList<RopePhase> Constraints { get; } = Array.AsReadOnly(ConstraintPhases);
+    public static IReadOnlyList<RopePhase> All { get; } = Array.AsReadOnly(PhaseValues);
 
     /// <summary> The grouping a report lists <paramref name="phase"/> under, or an empty name when the phase is its own row. </summary>
     public static string ParentName(RopePhase phase)
     {
-        return phase switch
-        {
-            RopePhase.Collision => "Constraints",
-            RopePhase.DynamicTracking => "Constraints",
-            RopePhase.SelfCollision => "Constraints",
-            RopePhase.Stiff => "Constraints",
-            _ => string.Empty
-        };
+        return Array.IndexOf(ConstraintPhases, phase) >= 0 ? WireName(RopePhase.Constraints) : string.Empty;
     }
 
     public static string Describe(RopePhase phase)

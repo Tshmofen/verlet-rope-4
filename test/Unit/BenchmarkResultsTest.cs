@@ -1,5 +1,5 @@
 ﻿using GdUnit4;
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using VerletRope4.Benchmark.Measurement.Cases;
 using VerletRope4.Benchmark.Measurement.Comparisons;
@@ -122,6 +122,38 @@ public class BenchmarkResultsTest
     }
 
     [TestCase]
+    public void AnUnavailableMetricKeepsBothAveragesAndPrintsNoChange()
+    {
+        var comparison = new RopeBenchmarkComparison
+        {
+            RunsPerArm = 1,
+            WindowsPerCase = 1,
+            ThresholdPercent = 2.0,
+            Cases =
+            [
+                new RopeBenchmarkCaseComparison
+                {
+                    CaseNumber = 1,
+                    Ropes = 2,
+                    Particles = 4,
+                    Step = Metric(100.0, 90.0, -10.0, RopeBenchmarkMetricVerdict.Faster),
+                    Field = Metric(10.0, 10.0, 0.0, RopeBenchmarkMetricVerdict.NoDetectableChange),
+                    Tick = Metric(0.0, 1.5, 0.0, RopeBenchmarkMetricVerdict.Unavailable)
+                }
+            ]
+        };
+
+        var row = RopeBenchmarkResultsText.ComposeComparison(comparison)
+            .Single(line => line.Plain.Contains("Tick (ms)", StringComparison.Ordinal)).Plain;
+
+        AssertThat(row).Contains("0.000");
+        AssertThat(row).Contains("1.500");
+        AssertThat(row).Contains("n/a");
+        AssertThat(row).Contains("unavailable");
+        AssertThat(row.Contains("-0.000%", StringComparison.Ordinal)).IsFalse();
+    }
+
+    [TestCase]
     public void AnEmptyComparisonSaysNoCasesWereCompared()
     {
         var lines = RopeBenchmarkResultsText.ComposeComparison(
@@ -131,6 +163,8 @@ public class BenchmarkResultsTest
         AssertThat(lines[0].Plain).IsEqual("Compare complete | 0 verdicts");
         AssertThat(lines[4].Plain).IsEqual("No cases were compared.");
     }
+
+    #region Utility
 
     private static RopeBenchmarkCaseSummary Summary(
         int caseNumber,
@@ -164,16 +198,16 @@ public class BenchmarkResultsTest
             Ropes = 2,
             Particles = 4,
             Step = caseNumber == 1
-                ? Metric(100.0, 90.0, -10.0, RopeBenchmarkMetricComparison.Faster)
-                : Metric(100.0, 100.5, 0.5, RopeBenchmarkMetricComparison.NoDetectableChange),
-            Field = Metric(10.0, 12.0, 20.0, RopeBenchmarkMetricComparison.Slower),
+                ? Metric(100.0, 90.0, -10.0, RopeBenchmarkMetricVerdict.Faster)
+                : Metric(100.0, 100.5, 0.5, RopeBenchmarkMetricVerdict.NoDetectableChange),
+            Field = Metric(10.0, 12.0, 20.0, RopeBenchmarkMetricVerdict.Slower),
             Tick = caseNumber == 1
-                ? Metric(0.0, 1.0, 0.0, RopeBenchmarkMetricComparison.Unavailable)
-                : Metric(1.0, 1.1, 10.0, RopeBenchmarkMetricComparison.Slower)
+                ? Metric(0.0, 1.0, 0.0, RopeBenchmarkMetricVerdict.Unavailable)
+                : Metric(1.0, 1.1, 10.0, RopeBenchmarkMetricVerdict.Slower)
         };
     }
 
-    private static RopeBenchmarkMetricComparison Metric(double baseline, double candidate, double change, string verdict)
+    private static RopeBenchmarkMetricComparison Metric(double baseline, double candidate, double change, RopeBenchmarkMetricVerdict verdict)
     {
         return new RopeBenchmarkMetricComparison
         {
@@ -183,4 +217,6 @@ public class BenchmarkResultsTest
             Verdict = verdict
         };
     }
+
+    #endregion
 }
