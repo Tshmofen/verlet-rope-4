@@ -47,7 +47,7 @@ This addon allows creation of dynamic and physics-based ropes, specifically offe
    * Different `[Tool]` buttons for quick joint creation, rope resets, structure copying and quick configuration presets;
    * Internal meta-stamping for ropes duplication/copy-paste support;
    * Custom editor-collisions for precise rope click-selectors.
-8. **UI performance benchmark tool** - bundled benchmark scene with a configurable field of simulated ropes, live frame, step and tick cost reports, sweeps and baseline comparisons, plus JSON/CSV result output.
+8. **Profiling Tools (+ UI)** - runtime `RopeProfiler` for measuring rope phase, step and tick costs from code, and a bundled UI benchmark scene with a configurable field of simulated ropes, live reports, sweeps, baseline comparisons and JSON/CSV result output.
 
 ## Installation
 

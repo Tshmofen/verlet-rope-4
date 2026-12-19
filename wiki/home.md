@@ -50,7 +50,7 @@ See pages on the following topics:
 - **Provides `VisibleOnScreenNotifier3D` support** (optional, integrated and automatic) for performance improvement when needed.
 - **Implements advanced performance-friendly slide collisions** (for `VerletRopeSimulated`) with static mode `O(n)` and dynamic mode `O(n*m)` raycasts complexity (where `n` - rope particles, `m` - affected dynamic bodies).
 - **Provides editor-specific tooling** to make ropes configuration easier, such as: different `[Tool]` buttons for quick joint creation, rope resets, structure copying, quick configuration presets, etc.; internal meta-stamping for ropes duplications/copypaste support; custom editor-collisions for precise rope click-selectors.
-- **Includes a UI performance benchmark tool** in the demo project, with a configurable field of simulated ropes, live frame, step and tick cost reports, sweeps and baseline comparisons, plus JSON/CSV result output. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
+- **Profiling Tools (+ UI)** - runtime `RopeProfiler` for measuring rope phase, step and tick costs from code, and a UI performance benchmark tool in the demo project with a configurable field of simulated ropes, live reports, sweeps, baseline comparisons and JSON/CSV result output. See the [Performance guide](/Tshmofen/verlet-rope-4/wiki/Guide-%E2%80%90-Performance) for usage, settings and reference runs.
 
 ## Performance Benchmark
 
