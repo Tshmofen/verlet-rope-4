@@ -76,6 +76,25 @@ public class RopeMeshTest
     }
 
     [TestCase]
+    public void DebugParticlesDrawAllThreeAxes()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.UseDebugParticles = true;
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateOffsetParticles(6));
+
+        var arrayMesh = (ArrayMesh)mesh.Mesh;
+        AssertThat(arrayMesh.GetSurfaceCount()).IsEqual(2);
+        var vertices = arrayMesh.SurfaceGetArrays(1)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        AssertThat(vertices.Length).IsEqual(36);
+
+        for (var i = 0; i < vertices.Length; i += 2)
+        {
+            AssertThat((vertices[i + 1] - vertices[i]).LengthSquared()).AppendFailureMessage($"debug axis {i / 2} is empty").IsGreater(0.0f);
+        }
+    }
+
+    [TestCase]
     public void RibbonNormalsFaceTheCameraAndMatchFrontFaceWinding()
     {
         var mesh = CreateMesh(RopeMeshType.Ribbon);

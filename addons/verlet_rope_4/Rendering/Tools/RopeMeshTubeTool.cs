@@ -1,4 +1,5 @@
 ﻿using Godot;
+using System.Buffers;
 using System.Collections.Generic;
 
 namespace VerletRope4.Rendering.Tools;
@@ -87,7 +88,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
             : particles[index + 2].PositionRender;
     }
 
-    private static void GetDrawCounts(MeshRenderContext context, Vector3 cameraPosition, out int vertexCount, out int indexCount)
+    private static void GetDrawCounts(MeshRenderContext context, Vector3 cameraPosition, float[] steps, out int vertexCount, out int indexCount)
     {
         if (context.Particles.Count < 2)
         {
@@ -102,6 +103,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
         for (var i = 0; i < context.Particles.Count - 1; i++)
         {
             var step = GetDrawSubdivisionStep(context, cameraPosition, i);
+            steps[i] = step;
             var t = 0.0f;
 
             while (true)
@@ -121,7 +123,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
         indexCount = ((stationCount - (context.Particles.Count - 1)) * tubeSegments * 6) + (hasCaps ? tubeSegments * 6 : 0);
     }
 
-    private static void AddVertex(RopeMeshBuffer buffer, ref int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)
+    private static void SetVertex(RopeMeshBuffer buffer, int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)
     {
         buffer.Vertices[vertex] = position;
         buffer.Normals[vertex] = normal;
@@ -130,6 +132,11 @@ public class RopeMeshTubeTool : IRopeMeshTool
         buffer.Tangents[(vertex * 4) + 1] = tangent.Y;
         buffer.Tangents[(vertex * 4) + 2] = tangent.Z;
         buffer.Tangents[(vertex * 4) + 3] = 1.0f;
+    }
+
+    private static void AddVertex(RopeMeshBuffer buffer, ref int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)
+    {
+        SetVertex(buffer, vertex, position, normal, tangent, uv);
         vertex++;
     }
 
@@ -161,6 +168,40 @@ public class RopeMeshTubeTool : IRopeMeshTool
         AddVertex(buffer, ref vertex, center + (ropeWidth * normal), normal, tangent, new Vector2(u, 1.0f));
 
         return ringBase;
+    }
+
+    private static (int FirstBase, int SecondBase) AddRingPair(
+        RopeMeshBuffer buffer,
+        ref int vertex,
+        Vector3 center,
+        Vector3 normal,
+        Vector3 binormal,
+        Vector3 tangent,
+        float firstU,
+        float secondU,
+        int tubeSegments,
+        float ropeWidth,
+        float[] ringCos,
+        float[] ringSin)
+    {
+        var ringVertexCount = tubeSegments + 1;
+        var firstBase = vertex;
+        var secondBase = vertex + ringVertexCount;
+
+        for (var j = 0; j < tubeSegments; j++)
+        {
+            var radial = (ringCos[j] * normal) + (ringSin[j] * binormal);
+            var ringPosition = center + (ropeWidth * radial);
+            var v = j / (float)tubeSegments;
+            SetVertex(buffer, firstBase + j, ringPosition, radial, tangent, new Vector2(firstU, v));
+            SetVertex(buffer, secondBase + j, ringPosition, radial, tangent, new Vector2(secondU, v));
+        }
+
+        var seamPosition = center + (ropeWidth * normal);
+        SetVertex(buffer, firstBase + tubeSegments, seamPosition, normal, tangent, new Vector2(firstU, 1.0f));
+        SetVertex(buffer, secondBase + tubeSegments, seamPosition, normal, tangent, new Vector2(secondU, 1.0f));
+        vertex += ringVertexCount * 2;
+        return (firstBase, secondBase);
     }
 
     private static void AddCap(RopeMeshBuffer buffer, ref int vertex, ref int index, int ringBase, Vector3 center, Vector3 normal, int tubeSegments, float[] ringCos, float[] ringSin, bool isStart)
@@ -205,135 +246,139 @@ public class RopeMeshTubeTool : IRopeMeshTool
         var cameraPosition = context.CurrentCamera?.GlobalPosition ?? Vector3.Zero;
         var globalPosition = context.GlobalPosition;
         var tubeSegments = context.TubeSegments;
-
-        GetDrawCounts(context, cameraPosition, out var vertexCount, out var indexCount);
-        if (vertexCount == 0 || indexCount == 0)
-        {
-            return;
-        }
-
-        var (ringCos, ringSin) = GetRingTrig(tubeSegments);
-        var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
+        var segmentCount = Mathf.Max(particles.Count - 1, 0);
+        var steps = ArrayPool<float>.Shared.Rent(segmentCount);
 
         try
         {
-            var vertex = 0;
-            var index = 0;
-            var firstRingBase = -1;
-            var lastRingBase = -1;
-            var startCenter = Vector3.Zero;
-            var startTangent = Vector3.Zero;
-            var endCenter = Vector3.Zero;
-            var endTangent = Vector3.Zero;
-            var previousTangent = Vector3.Zero;
-            var frameNormal = Vector3.Zero;
-            var hasFrame = false;
-            var previousRingBase = -1;
-
-            for (var i = 0; i < particles.Count - 1; i++)
+            GetDrawCounts(context, cameraPosition, steps, out var vertexCount, out var indexCount);
+            if (vertexCount == 0 || indexCount == 0)
             {
-                GetSimulationParticles(context, i, out var p0, out var p1, out var p2, out var p3);
-                var step = GetDrawSubdivisionStep(context, cameraPosition, i);
-                var isSegmentStart = true;
-                var t = 0.0f;
+                return;
+            }
 
-                while (true)
+            var (ringCos, ringSin) = GetRingTrig(tubeSegments);
+            var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
+
+            try
+            {
+                var vertex = 0;
+                var index = 0;
+                var firstRingBase = -1;
+                var lastRingBase = -1;
+                var startCenter = Vector3.Zero;
+                var startTangent = Vector3.Zero;
+                var endCenter = Vector3.Zero;
+                var endTangent = Vector3.Zero;
+                var previousTangent = Vector3.Zero;
+                var frameNormal = Vector3.Zero;
+                var hasFrame = false;
+                var previousRingBase = -1;
+
+                for (var i = 0; i < particles.Count - 1; i++)
                 {
-                    CatmullInterpolate(p0, p1, p2, p3, t, out var center, out var tangent);
-                    var localCenter = center - globalPosition;
+                    GetSimulationParticles(context, i, out var p0, out var p1, out var p2, out var p3);
+                    var step = steps[i];
+                    var isSegmentStart = true;
+                    var t = 0.0f;
 
-                    // Collapsed particles have zero tangents, and Godot's quaternion construction throws on those; keep the last frame.
-                    if (tangent.IsZeroApprox())
+                    while (true)
                     {
-                        if (!hasFrame)
+                        CatmullInterpolate(p0, p1, p2, p3, t, out var center, out var tangent);
+                        var localCenter = center - globalPosition;
+
+                        // Collapsed particles have zero tangents, and Godot's quaternion construction throws on those; keep the last frame.
+                        if (tangent.IsZeroApprox())
                         {
-                            frameNormal = Vector3.Zero;
-                            previousTangent = Vector3.Zero;
+                            if (!hasFrame)
+                            {
+                                frameNormal = Vector3.Zero;
+                                previousTangent = Vector3.Zero;
+                            }
                         }
-                    }
-                    else if (hasFrame)
-                    {
-                        var rotation = previousTangent.IsZeroApprox() ? Quaternion.Identity : new Quaternion(previousTangent, tangent);
-                        var newNormal = rotation * frameNormal;
-                        newNormal = (newNormal - (tangent * tangent.Dot(newNormal))).Normalized();
-                        previousTangent = tangent;
-                        frameNormal = newNormal;
-                    }
-                    else
-                    {
-                        var up = Mathf.Abs(tangent.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up;
-                        frameNormal = (up - (tangent * tangent.Dot(up))).Normalized();
-                        previousTangent = tangent;
-                        hasFrame = true;
-                    }
-
-                    var ringBinormal = hasFrame ? previousTangent.Cross(frameNormal).Normalized() : Vector3.Zero;
-                    if (isSegmentStart && i > 0)
-                    {
-                        var seamBase = AddRing(buffer, ref vertex, localCenter, frameNormal, ringBinormal, tangent, 1.0f, tubeSegments, context.RopeWidth, ringCos, ringSin);
-                        AddTubeIndices(buffer, ref index, previousRingBase, seamBase, tubeSegments);
-                    }
-
-                    var ringBase = AddRing(
-                        buffer,
-                        ref vertex,
-                        localCenter,
-                        frameNormal,
-                        ringBinormal,
-                        tangent,
-                        isSegmentStart && i > 0 ? 0.0f : t,
-                        tubeSegments,
-                        context.RopeWidth,
-                        ringCos,
-                        ringSin);
-
-                    if (isSegmentStart)
-                    {
-                        if (i == 0)
+                        else if (hasFrame)
                         {
-                            firstRingBase = ringBase;
-                            startCenter = localCenter;
-                            startTangent = tangent;
+                            var rotation = previousTangent.IsZeroApprox() ? Quaternion.Identity : new Quaternion(previousTangent, tangent);
+                            var newNormal = rotation * frameNormal;
+                            newNormal = (newNormal - (tangent * tangent.Dot(newNormal))).Normalized();
+                            previousTangent = tangent;
+                            frameNormal = newNormal;
+                        }
+                        else
+                        {
+                            var up = Mathf.Abs(tangent.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up;
+                            frameNormal = (up - (tangent * tangent.Dot(up))).Normalized();
+                            previousTangent = tangent;
+                            hasFrame = true;
                         }
 
-                        isSegmentStart = false;
-                    }
-                    else
-                    {
-                        AddTubeIndices(buffer, ref index, previousRingBase, ringBase, tubeSegments);
-                    }
+                        var ringBinormal = hasFrame ? previousTangent.Cross(frameNormal).Normalized() : Vector3.Zero;
+                        int ringBase;
 
-                    previousRingBase = ringBase;
-                    lastRingBase = ringBase;
-                    endCenter = localCenter;
-                    endTangent = tangent;
+                        // A boundary ring needs V=1 to close the incoming strip and U=0 to start the outgoing one.
+                        if (isSegmentStart && i > 0)
+                        {
+                            var (seamBase, boundaryBase) = AddRingPair(buffer, ref vertex, localCenter, frameNormal, ringBinormal, tangent, 1.0f, 0.0f, tubeSegments, context.RopeWidth, ringCos, ringSin);
+                            AddTubeIndices(buffer, ref index, previousRingBase, seamBase, tubeSegments);
+                            ringBase = boundaryBase;
+                        }
+                        else
+                        {
+                            ringBase = AddRing(buffer, ref vertex, localCenter, frameNormal, ringBinormal, tangent, t, tubeSegments, context.RopeWidth, ringCos, ringSin);
+                        }
 
-                    if (t >= 1.0f)
-                    {
-                        break;
+                        if (isSegmentStart)
+                        {
+                            if (i == 0)
+                            {
+                                firstRingBase = ringBase;
+                                startCenter = localCenter;
+                                startTangent = tangent;
+                            }
+
+                            isSegmentStart = false;
+                        }
+                        else
+                        {
+                            AddTubeIndices(buffer, ref index, previousRingBase, ringBase, tubeSegments);
+                        }
+
+                        previousRingBase = ringBase;
+                        lastRingBase = ringBase;
+                        endCenter = localCenter;
+                        endTangent = tangent;
+
+                        if (t >= 1.0f)
+                        {
+                            break;
+                        }
+
+                        var nextT = Mathf.Min(t + step, 1.0f);
+                        if (nextT >= 1.0f && i < particles.Count - 2)
+                        {
+                            break;
+                        }
+
+                        t = nextT;
                     }
-
-                    var nextT = Mathf.Min(t + step, 1.0f);
-                    if (nextT >= 1.0f && i < particles.Count - 2)
-                    {
-                        break;
-                    }
-
-                    t = nextT;
                 }
-            }
 
-            if (tubeSegments >= 3)
+                if (tubeSegments >= 3)
+                {
+                    AddCap(buffer, ref vertex, ref index, firstRingBase, startCenter, -startTangent, tubeSegments, ringCos, ringSin, true);
+                    AddCap(buffer, ref vertex, ref index, lastRingBase, endCenter, endTangent, tubeSegments, ringCos, ringSin, false);
+                }
+
+                buffer.Submit(context.ArrayMesh);
+            }
+            finally
             {
-                AddCap(buffer, ref vertex, ref index, firstRingBase, startCenter, -startTangent, tubeSegments, ringCos, ringSin, true);
-                AddCap(buffer, ref vertex, ref index, lastRingBase, endCenter, endTangent, tubeSegments, ringCos, ringSin, false);
+                RopeMeshBufferPool.Return(buffer);
             }
-
-            buffer.Submit(context.ArrayMesh);
         }
         finally
         {
-            RopeMeshBufferPool.Return(buffer);
+            ArrayPool<float>.Shared.Return(steps);
         }
     }
 }

@@ -113,27 +113,36 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
 #endif
     }
 
-    private static void CalculateRopeCameraOrientation(MeshRenderContext context)
+    private static void CalculateRopeCameraOrientation(MeshRenderContext context, bool includeDebugFrame)
     {
         var cameraPosition = context.CurrentCamera?.GlobalPosition ?? Vector3.Zero;
         var particles = context.Particles;
 
         ref var start = ref particles[0];
         start.Tangent = (particles[1].PositionRender - start.PositionRender).Normalized();
-        start.Normal = (start.PositionRender - cameraPosition).Normalized();
-        start.Binormal = start.Normal.Cross(start.Tangent).Normalized();
+        if (includeDebugFrame)
+        {
+            start.Normal = (start.PositionRender - cameraPosition).Normalized();
+            start.Binormal = start.Normal.Cross(start.Tangent).Normalized();
+        }
 
         ref var end = ref particles[particles.Count - 1];
         end.Tangent = (end.PositionRender - particles[particles.Count - 2].PositionRender).Normalized();
-        end.Normal = (end.PositionRender - cameraPosition).Normalized();
-        end.Binormal = end.Normal.Cross(end.Tangent).Normalized();
+        if (includeDebugFrame)
+        {
+            end.Normal = (end.PositionRender - cameraPosition).Normalized();
+            end.Binormal = end.Normal.Cross(end.Tangent).Normalized();
+        }
 
         for (var i = 1; i < particles.Count - 1; i++)
         {
             ref var particle = ref particles[i];
             particle.Tangent = (particles[i + 1].PositionRender - particles[i - 1].PositionRender).Normalized();
-            particle.Normal = (particles[i].PositionRender - cameraPosition).Normalized();
-            particle.Binormal = particles[i].Normal.Cross(particles[i].Tangent).Normalized();
+            if (includeDebugFrame)
+            {
+                particle.Normal = (particles[i].PositionRender - cameraPosition).Normalized();
+                particle.Binormal = particles[i].Normal.Cross(particles[i].Tangent).Normalized();
+            }
         }
     }
 
@@ -167,7 +176,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
 
         var renderContext = GetMeshRenderContext(particles);
         CalculateRopeParticlesRenderPositions(renderContext);
-        CalculateRopeCameraOrientation(renderContext);
+        CalculateRopeCameraOrientation(renderContext, UseDebugParticles);
         ResetRopeRotation();
 
         _arrayMesh.ClearSurfaces();
