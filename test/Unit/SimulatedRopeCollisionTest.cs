@@ -8,18 +8,11 @@ using static GdUnit4.Assertions;
 
 namespace VerletRope4.Tests.Unit;
 
-/// <summary>
-/// Collision in a simulated rope: the self collision pass, and the raycast pass that stops a falling rope on the surrounding bodies.
-/// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 [Trait("lane", "unit")]
 public class SimulatedRopeCollisionTest
 {
-    /// <summary>
-    /// The pass pushes overlapping particles apart by a share per step while the constraints pull them back, so the folded legs
-    /// only have to end further apart than with the pass off.
-    /// </summary>
     [TestCase]
     public async Task SelfCollisionKeepsTheFoldedLegsFurtherApartThanWithoutIt()
     {
@@ -34,13 +27,10 @@ public class SimulatedRopeCollisionTest
         var crossingDistance = GetSmallestFreeNonNeighborDistance(crossing);
         var radius = folded.SelfCollisionRadius;
 
-        // Measured 0.1096 m with self collision on against 0.0756 m off, for a 0.12 m radius:
-        // the pass only removes a smoothing share of an overlap per step.
         AssertThat(foldedDistance).AppendFailureMessage($"the folded legs stay apart under self collision, at a {radius:F3} m radius").IsGreater(radius * 0.85f);
         AssertThat(crossingDistance).AppendFailureMessage("the folded legs pass through each other with self collision off").IsLess(radius * 0.8f);
     }
 
-    /// <summary> A slack rope sags below the body under it, so no particle may go under the body's top face at any frame. </summary>
     [TestCase]
     public async Task RopeStopsOnAStaticBodyInsteadOfFallingThroughIt()
     {
@@ -49,16 +39,10 @@ public class SimulatedRopeCollisionTest
         await UnitHarness.LoadAsync(body, rope);
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
-        // Measured -0.4991 m as the lowest any particle got across the 120 frames:
-        // the ray checks 5 mm ahead, so anything further under the face went through it.
         AssertThat(lowest).AppendFailureMessage("the static pass keeps the rope on the body's top face").IsGreater(BodyTop - 0.005f);
         AssertThat(lowest).AppendFailureMessage("the rope sags down onto the body").IsLess(BodyTop + 0.05f);
     }
 
-    /// <summary>
-    /// <see cref="VerletRopeSimulated.RopeCollisionBehavior"/> is the switch in front of the whole pass, so the same rope and
-    /// body let the rope through at <see cref="RopeCollisionBehavior.None"/>.
-    /// </summary>
     [TestCase]
     public async Task RopeWithCollisionsDisabledFallsThroughTheBody()
     {
@@ -71,10 +55,30 @@ public class SimulatedRopeCollisionTest
         AssertThat(lowest).AppendFailureMessage("the rope falls through the body with collisions off").IsLess(BodyTop - 0.2f);
     }
 
-    /// <summary>
-    /// The raycast is cast against <see cref="VerletRopeSimulated.StaticCollisionMask"/> alone, so a body on a layer the mask
-    /// does not name is invisible to the rope.
-    /// </summary>
+    [TestCase]
+    public async Task CollisionKeepsTheSupportNormalOfContactingParticles()
+    {
+        var rope = CreateSaggingRope(RopeCollisionBehavior.SlideStretch);
+        var body = CreateBody<StaticBody3D>(layer: 1);
+        await UnitHarness.LoadAsync(body, rope);
+        UnitHarness.StepFrames(rope, 120);
+
+        var contactCount = 0;
+        for (var i = 0; i < rope.GetParticleCount(); i++)
+        {
+            var particle = rope.GetParticle(i);
+            if (particle == null || particle.Value.ContactNormal == Vector3.Zero)
+            {
+                continue;
+            }
+
+            contactCount++;
+            AssertThat(particle.Value.ContactNormal.Dot(Vector3.Up)).AppendFailureMessage($"particle {i} lost the top-face normal it contacted").IsEqualApprox(1.0f, 0.0001f);
+        }
+
+        AssertThat(contactCount).AppendFailureMessage("the rope rests on the body without recording a contact").IsGreater(0);
+    }
+
     [TestCase]
     public async Task StaticCollisionMaskDecidesWhichBodiesTheRopeSees()
     {
@@ -87,14 +91,10 @@ public class SimulatedRopeCollisionTest
         var blindLowest = StepAndGetLowestParticleY(blind, 120);
         var seeingLowest = StepAndGetLowestParticleY(seeing, 120);
 
-        // Measured -1.1493 m for the rope whose mask leaves the layer out, against -0.4991 m for the one that names it.
         AssertThat(blindLowest).AppendFailureMessage("the rope falls through a body whose layer the mask leaves out").IsLess(BodyTop - 0.2f);
         AssertThat(seeingLowest).AppendFailureMessage("the rope stops on a body whose layer the mask names").IsGreater(BodyTop - 0.005f);
     }
 
-    /// <summary>
-    /// <see cref="RopeCollisionType.DynamicOnly"/> with no static mask leaves the tracking pass as the only thing that can hold the rope.
-    /// </summary>
     [TestCase]
     public async Task RopeRestsOnAFrozenRigidBody()
     {
@@ -106,15 +106,10 @@ public class SimulatedRopeCollisionTest
         await UnitHarness.LoadAsync(body, rope);
 
         var lowest = StepAndGetLowestParticleY(rope, 120);
-        // Measured -0.4417 m: the dynamic pass checks 10 cm ahead of a particle where the static pass checks 5 mm.
         AssertThat(lowest).AppendFailureMessage("the dynamic pass keeps the rope on the frozen rigid body's top face").IsGreater(BodyTop - 0.005f);
         AssertThat(lowest).AppendFailureMessage("the rope sags down to the frozen rigid body").IsLess(BodyTop + 0.1f);
     }
 
-    /// <summary>
-    /// <see cref="RopeCollisionType.All"/> keeps the dynamic pass on where the static mask misses the body, so the same body
-    /// stops the rope at <see cref="RopeCollisionType.All"/> and is invisible to it at <see cref="RopeCollisionType.StaticOnly"/>.
-    /// </summary>
     [TestCase]
     public async Task CollisionTypeAllTracksBodiesAStaticMaskMisses()
     {
@@ -136,16 +131,10 @@ public class SimulatedRopeCollisionTest
         var allLowest = StepAndGetLowestParticleY(all, 120);
         var staticOnlyLowest = StepAndGetLowestParticleY(staticOnly, 120);
 
-        // Measured -0.4417 m for the rope with both passes on, against -1.1493 m for the one the dynamic pass let through:
-        // the dynamic pass checks 10 cm ahead of a particle, the static one 5 mm.
         AssertThat(allLowest).AppendFailureMessage("the dynamic pass holds the rope on a body the static mask misses").IsGreater(BodyTop - 0.005f);
         AssertThat(staticOnlyLowest).AppendFailureMessage("the static pass alone lets the rope through").IsLess(BodyTop - 0.2f);
     }
 
-    /// <summary>
-    /// The dynamic pass tracks the bodies <see cref="VerletRopeSimulated.DynamicCollisionMask"/> names alone, so a frozen body
-    /// on a layer the mask leaves out is invisible to it.
-    /// </summary>
     [TestCase]
     public async Task DynamicCollisionMaskDecidesWhichBodiesTheDynamicPassTracks()
     {
@@ -166,7 +155,6 @@ public class SimulatedRopeCollisionTest
         var blindLowest = StepAndGetLowestParticleY(blind, 120);
         var seeingLowest = StepAndGetLowestParticleY(seeing, 120);
 
-        // Measured -1.1493 m for the rope whose mask leaves the layer out, against -0.4417 m for the one that names it.
         AssertThat(blindLowest).AppendFailureMessage("the dynamic pass lets the rope through a layer the mask leaves out").IsLess(BodyTop - 0.2f);
         AssertThat(seeingLowest).AppendFailureMessage("the dynamic pass holds the rope on a layer the mask names").IsGreater(BodyTop - 0.005f);
     }

@@ -5,6 +5,9 @@ namespace VerletRope4.Rendering.Tools;
 public class RopeMeshRibbonTool : IRopeMeshTool
 {
     private static readonly float Cos5Deg = Mathf.Cos(Mathf.DegToRad(5.0f));
+    private const float FlatSurfaceAlignment = 0.2f;
+    private const float SteepSurfaceAlignment = 0.6f;
+    private const float MinimumNormalLengthSquared = 0.0001f;
 
     #region Utils
 
@@ -71,28 +74,75 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             : particles[index + 2].PositionRender;
     }
 
-    private static void GetFrame(MeshRenderContext context, Vector3 cameraPosition, Vector3 position, Vector3 tangent, out Vector3 localPosition, out Vector3 normal, out Vector3 binormal)
+    private static float GetSurfaceWeight(Vector3 tangent, Vector3 supportNormal, float contactWeight)
+    {
+        if (contactWeight <= 0.0f || supportNormal.LengthSquared() < MinimumNormalLengthSquared || tangent.LengthSquared() < MinimumNormalLengthSquared)
+        {
+            return 0.0f;
+        }
+
+        var alignment = Mathf.Abs(tangent.Dot(supportNormal));
+        var weight = Mathf.Clamp((SteepSurfaceAlignment - alignment) / (SteepSurfaceAlignment - FlatSurfaceAlignment), 0.0f, 1.0f);
+        return contactWeight * weight * weight * (3.0f - (2.0f * weight));
+    }
+
+    private static void GetFrame(MeshRenderContext context, Vector3 cameraPosition, Vector3 position, Vector3 tangent, Vector3 supportNormal, float contactWeight, out Vector3 localPosition, out Vector3 normal, out Vector3 binormal)
     {
         // Project the view-facing direction off the rope so the normal stays perpendicular to the strip.
         normal = cameraPosition - position;
         normal -= tangent * normal.Dot(tangent);
         normal = normal.Normalized();
+
+        var surfaceWeight = GetSurfaceWeight(tangent, supportNormal, contactWeight);
+        if (surfaceWeight > 0.0f)
+        {
+            var surfaceNormal = (supportNormal - (tangent * tangent.Dot(supportNormal))).Normalized();
+            if (normal.LengthSquared() < 0.5f)
+            {
+                normal = surfaceNormal;
+            }
+
+            if (surfaceNormal.Dot(normal) < 0.0f)
+            {
+                surfaceNormal = -surfaceNormal;
+            }
+
+            normal = normal.Lerp(surfaceNormal, surfaceWeight).Normalized();
+        }
+
+        var projectedNormal = normal - (tangent * normal.Dot(tangent));
+        if (projectedNormal.LengthSquared() > MinimumNormalLengthSquared)
+        {
+            normal = projectedNormal.Normalized();
+        }
+
         binormal = tangent.Cross(normal).Normalized();
-        localPosition = position - context.GlobalPosition;
+        localPosition = position - context.GlobalPosition + (normal * (context.RopeWidth * surfaceWeight));
     }
 
     private static void GetParticleFrame(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, out Vector3 position, out Vector3 normal, out Vector3 tangent, out Vector3 binormal)
     {
         var particle = context.Particles[particleIndex];
         tangent = particle.Tangent;
-        GetFrame(context, cameraPosition, particle.PositionRender, tangent, out position, out normal, out binormal);
+        var supportNormal = particle.ContactNormalRender;
+        var contactWeight = particle.ContactWeightRender;
+        GetFrame(context, cameraPosition, particle.PositionRender, tangent, supportNormal, contactWeight, out position, out normal, out binormal);
     }
 
     private static void GetMidpointFrame(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, out Vector3 position, out Vector3 normal, out Vector3 tangent, out Vector3 binormal)
     {
         GetSimulationParticles(context, particleIndex, out var p0, out var p1, out var p2, out var p3);
         CatmullInterpolate(p0, p1, p2, p3, 0.5f, out var point, out tangent);
-        GetFrame(context, cameraPosition, point, tangent, out position, out normal, out binormal);
+        ref var startParticle = ref context.Particles[particleIndex];
+        ref var endParticle = ref context.Particles[particleIndex + 1];
+        var startContact = startParticle.ContactNormalRender;
+        var endContact = endParticle.ContactNormalRender;
+        var startWeight = startParticle.ContactWeightRender;
+        var endWeight = endParticle.ContactWeightRender;
+        var contactWeight = (startWeight + endWeight) * 0.5f;
+        var supportSum = (startContact * startWeight) + (endContact * endWeight);
+        var supportNormal = supportSum.LengthSquared() > MinimumNormalLengthSquared ? supportSum.Normalized() : Vector3.Zero;
+        GetFrame(context, cameraPosition, point, tangent, supportNormal, contactWeight, out position, out normal, out binormal);
     }
 
     private static void AddVertex(RopeMeshBuffer buffer, ref int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)

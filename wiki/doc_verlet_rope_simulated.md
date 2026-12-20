@@ -115,11 +115,11 @@ You can see properties descriptions below to understand how to alter the rope's 
 This section is partially inherited from [VerletRopeMesh](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeMesh) node.
 | Export variable | How it works |
 |--|--|
-| Mesh Type                      | Determines the rope’s visual appearance: `Ribbon` (flat camera‑facing ribbon) or `Tube` (3D cylindrical mesh). |
+| Mesh Type                      | Determines the rope’s visual appearance: `Ribbon` (flat camera‑facing ribbon whose grounded horizontal sections lie on their collision surface) or `Tube` (3D cylindrical mesh). |
 | Rope Length                    | Determines total target length of the rope, it is just a base value and actual length might be different depending on physics and configured behavior. Can be changed at any time while the rope exists - the rope solves towards the new length, reeling itself in or paying itself out, so it can be animated every frame (a winch, a payed out fishing line). |
 | Rope Width                     |  Determines visual width of the rope, does not affect rope behavior. Width effectively behaves as a diameter. |
 | RenderMode                     | Determines when the rope’s mesh is drawn. `Physics` – only during physics ticks, the most performant mode. `PhysicsAndMovement` – also redraws immediately in the process frame when the node’s global position changes, preventing flicker when dragged/moved in the editor or at runtime. `Process` – redraws every process frame, giving the smoothest response at a small performance cost. |
-| Rope Smoothing                 | Amount of smoothing applied to particle positions for rendering. Higher values make the rope appear gentler but less responsive. 0 disables smoothing. |
+| Rope Smoothing                 | Amount of smoothing applied to particle positions and ribbon contact transitions for rendering. Higher values make the rope appear gentler but less responsive. 0 disables smoothing. |
 | Is Smooth Rope Start           | If `true`, smoothing is applied at the start of the rope. Disable when the start must stay rigidly attached to a moving point. |
 | Is Smooth Rope End             | If `true`, smoothing is applied at the end of the rope. Disable when the end must stay rigidly attached to a moving point. |
 | Tube Segments                  | Number of segments around the tube’s circumference. Only used when `Mesh Type = Tube`. |

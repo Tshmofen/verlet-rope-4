@@ -92,4 +92,13 @@ public struct RopeParticle
 
     /// <summary> Internal property - Provides currently calculated visual binormal particle vector. </summary>
     public Vector3 Binormal { get; set; }
+
+    /// <summary> Internal property - The surface normal of this particle's collision contact this step, or zero without contact. </summary>
+    internal Vector3 ContactNormal { get; set; }
+
+    /// <summary> Internal property - The smoothed support normal used while this particle's contact weight fades. </summary>
+    internal Vector3 ContactNormalRender { get; set; }
+
+    /// <summary> Internal property - The smoothed strength of this particle's contact, from zero to one. </summary>
+    internal float ContactWeightRender { get; set; }
 }

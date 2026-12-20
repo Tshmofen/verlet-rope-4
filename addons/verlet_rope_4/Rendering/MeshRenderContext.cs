@@ -14,4 +14,6 @@ public class MeshRenderContext
     public float AverageSegmentLength { get; set; }
     public int TubeSegments { get; set; }
     public float RopeWidth { get; set; }
+    public float RopeSmoothing { get; set; }
+    public float ContactSmoothingFactor => (1.0f - RopeSmoothing) * (1.0f - RopeSmoothing);
 }

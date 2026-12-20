@@ -181,6 +181,204 @@ public class RopeMeshTest
     }
 
     [TestCase]
+    public void RibbonAlignsGroundedHorizontalSectionsWithTheirSupportNormal()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        var particles = CreateGroundedHorizontalParticles(6);
+        SetSupportNormal(particles, Vector3.Up);
+        mesh.DrawRopeParticles(particles);
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+
+        for (var i = 0; i < normals.Length; i++)
+        {
+            AssertThat(normals[i].Dot(Vector3.Up)).AppendFailureMessage($"normal {i} does not follow the support surface").IsEqualApprox(1.0f, 0.0001f);
+        }
+
+        for (var i = 0; i < vertices.Length; i += 2)
+        {
+            var width = vertices[i + 1] - vertices[i];
+            AssertThat(vertices[i].Y).AppendFailureMessage($"width {i / 2} is not lifted by the rope width").IsEqualApprox(mesh.RopeWidth, 0.0001f);
+            AssertThat(Mathf.Abs(width.Y)).AppendFailureMessage($"width {i / 2} is tilted off the support surface").IsLess(0.0001f);
+            AssertThat(Mathf.Abs(width.Z)).AppendFailureMessage($"width {i / 2} does not span the rope across the support surface").IsEqualApprox(mesh.RopeWidth * 2.0f, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void RibbonStaysCameraFacingOnGroundedVerticalSections()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        var particles = CreateOffsetParticles(6);
+        SetSupportNormal(particles, Vector3.Up);
+        mesh.DrawRopeParticles(particles);
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+
+        for (var i = 0; i < normals.Length; i++)
+        {
+            AssertThat(normals[i].Dot(new Vector3(-1.0f, 0.0f, 0.0f))).AppendFailureMessage($"normal {i} left the camera-facing frame for a vertical rope").IsEqualApprox(1.0f, 0.0001f);
+        }
+
+        for (var i = 0; i < vertices.Length; i += 2)
+        {
+            var centerY = (vertices[i].Y + vertices[i + 1].Y) * 0.5f;
+            var nearestCenterY = 0.25f * Mathf.Round(centerY / 0.25f);
+            AssertThat(centerY).AppendFailureMessage($"vertical section {i / 2} was offset from its centerline").IsEqualApprox(nearestCenterY, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void RibbonKeepsCameraFacingOnHorizontalSectionsWithoutContact()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        var particles = CreateGroundedHorizontalParticles(6);
+        mesh.DrawRopeParticles(particles);
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+
+        for (var i = 0; i < normals.Length; i++)
+        {
+            AssertThat(normals[i].Dot(new Vector3(0.0f, 0.0f, -1.0f))).AppendFailureMessage($"normal {i} left the camera-facing frame without a contact").IsEqualApprox(1.0f, 0.0001f);
+        }
+
+        for (var i = 0; i < vertices.Length; i += 2)
+        {
+            var width = vertices[i + 1] - vertices[i];
+            AssertThat(Mathf.Abs(width.Y)).AppendFailureMessage($"uncontacted section {i / 2} was flattened onto a support surface").IsEqualApprox(mesh.RopeWidth * 2.0f, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void RibbonCameraFacingFramesDoNotDependOnPreviousRedraws()
+    {
+        var redrawnMesh = CreateMesh(RopeMeshType.Ribbon);
+        redrawnMesh.RopeSmoothing = 0.75f;
+        ISceneRunner.Load(redrawnMesh);
+        redrawnMesh.DrawRopeParticles(CreateOffsetParticles(8));
+        redrawnMesh.DrawRopeParticles(CreateCurvedParticles());
+
+        var freshMesh = CreateMesh(RopeMeshType.Ribbon);
+        freshMesh.RopeSmoothing = 0.75f;
+        ISceneRunner.Load(freshMesh);
+        freshMesh.DrawRopeParticles(CreateCurvedParticles());
+
+        var redrawnNormals = ((ArrayMesh)redrawnMesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var freshNormals = ((ArrayMesh)freshMesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        AssertThat(redrawnNormals.Length).IsEqual(freshNormals.Length);
+        for (var i = 0; i < redrawnNormals.Length; i++)
+        {
+            AssertThat(redrawnNormals[i].Dot(freshNormals[i])).AppendFailureMessage($"normal {i} retained orientation from the previous rope shape").IsEqualApprox(1.0f, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void RibbonSmoothsSupportNormalChangesBetweenRedraws()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.RopeSmoothing = 0.75f;
+        ISceneRunner.Load(mesh);
+        var particles = CreateGroundedHorizontalParticles(6);
+        SetSupportNormal(particles, Vector3.Up);
+        for (var frame = 0; frame < 200; frame++)
+        {
+            mesh.DrawRopeParticles(particles);
+        }
+
+        SetSupportNormal(particles, new Vector3(0.0f, 0.0f, -1.0f));
+        mesh.DrawRopeParticles(particles);
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        for (var i = 0; i < normals.Length; i++)
+        {
+            AssertThat(normals[i].Dot(Vector3.Up)).AppendFailureMessage($"normal {i} snapped to the new support plane").IsGreater(0.9f);
+            AssertThat(normals[i].Dot(new Vector3(0.0f, 0.0f, -1.0f))).AppendFailureMessage($"normal {i} snapped to the new support plane").IsGreater(-0.4f);
+        }
+
+        for (var frame = 0; frame < 200; frame++)
+        {
+            mesh.DrawRopeParticles(particles);
+        }
+
+        normals = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        for (var i = 0; i < normals.Length; i++)
+        {
+            AssertThat(normals[i].Dot(new Vector3(0.0f, 0.0f, -1.0f))).AppendFailureMessage($"normal {i} never reached the new support plane").IsEqualApprox(1.0f, 0.0001f);
+        }
+    }
+
+    [TestCase]
+    public void RibbonFadesContactSupportWithoutSnapping()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.RopeSmoothing = 0.75f;
+        ISceneRunner.Load(mesh);
+        var particles = CreateGroundedHorizontalParticles(6);
+        SetSupportNormal(particles, Vector3.Up);
+        for (var frame = 0; frame < 200; frame++)
+        {
+            mesh.DrawRopeParticles(particles);
+        }
+
+        SetSupportNormal(particles, Vector3.Zero);
+        mesh.DrawRopeParticles(particles);
+
+        var surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        var vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var expectedWeight = 1.0f - ((1.0f - mesh.RopeSmoothing) * (1.0f - mesh.RopeSmoothing));
+        AssertThat((vertices[0].Y + vertices[1].Y) * 0.5f).AppendFailureMessage("the support lift dropped in one redraw instead of fading").IsEqualApprox(mesh.RopeWidth * expectedWeight * normals[0].Y, 0.0001f);
+        AssertThat(normals[0].Dot(Vector3.Up)).AppendFailureMessage("the support orientation dropped in one redraw instead of fading").IsGreater(0.9f);
+
+        for (var frame = 0; frame < 200; frame++)
+        {
+            mesh.DrawRopeParticles(particles);
+        }
+
+        surfaceArrays = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0);
+        vertices = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        normals = surfaceArrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        AssertThat((vertices[0].Y + vertices[1].Y) * 0.5f).AppendFailureMessage("the faded support lift never returned to the centerline").IsEqualApprox(0.0f, 0.0001f);
+        AssertThat(normals[0].Dot(new Vector3(0.0f, 0.0f, -1.0f))).AppendFailureMessage("the faded support never returned to the camera-facing frame").IsEqualApprox(1.0f, 0.0001f);
+    }
+
+    [TestCase]
+    public void RibbonDampsAlternatingContactNormalsBetweenRedraws()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.RopeSmoothing = 0.75f;
+        ISceneRunner.Load(mesh);
+        var particles = CreateGroundedHorizontalParticles(6);
+        SetSupportNormal(particles, Vector3.Up);
+        for (var frame = 0; frame < 200; frame++)
+        {
+            mesh.DrawRopeParticles(particles);
+        }
+
+        var previousNormal = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Normal].AsVector3Array()[0];
+        var maxStepDegrees = 0.0f;
+        for (var frame = 0; frame < 40; frame++)
+        {
+            SetSupportNormal(particles, frame % 2 == 0 ? new Vector3(0.0f, 0.0f, -1.0f) : Vector3.Up);
+            mesh.DrawRopeParticles(particles);
+            var normal = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Normal].AsVector3Array()[0];
+            maxStepDegrees = Mathf.Max(maxStepDegrees, Mathf.RadToDeg(previousNormal.AngleTo(normal)));
+            previousNormal = normal;
+        }
+
+        AssertThat(maxStepDegrees).AppendFailureMessage("an alternating contact normal reached the ribbon frame in one redraw").IsLess(20.0f);
+    }
+
+    [TestCase]
     public void TubeBodyUsesTheFullUvRangeAroundEachRing()
     {
         var mesh = CreateMesh(RopeMeshType.Tube);
@@ -526,6 +724,26 @@ public class RopeMeshTest
         }
 
         return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static RopeParticleData CreateGroundedHorizontalParticles(int count)
+    {
+        var positions = new List<Vector3>();
+
+        for (var i = 0; i < count; i++)
+        {
+            positions.Add(new Vector3(1.0f + (0.25f * i), 0.0f, 1.0f));
+        }
+
+        return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static void SetSupportNormal(RopeParticleData particles, Vector3 normal)
+    {
+        for (var i = 0; i < particles.Count; i++)
+        {
+            particles[i].ContactNormal = normal;
+        }
     }
 
     private static RopeParticleData CreateCurvedParticles()

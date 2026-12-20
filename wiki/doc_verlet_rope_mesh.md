@@ -21,16 +21,18 @@ You can see properties descriptions below to see available visuals or refer to `
 ### Visuals
 | Export variable | How it works |
 |--|--|
-| Mesh Type                      | Determines the rope’s visual appearance: `Ribbon` (flat camera‑facing ribbon) or `Tube` (3D cylindrical mesh). |
+| Mesh Type                      | Determines the rope’s visual appearance: `Ribbon` (flat camera‑facing ribbon, with grounded horizontal sections aligning to their support surface when collision contact is provided) or `Tube` (3D cylindrical mesh). |
 | Rope Length                    | Determines total target length of the rope, it is just a base value and actual length might be different depending on physics and configured behavior. |
 | Rope Width                     |  Determines visual width of the rope, does not affect rope behavior. Width effectively behaves as a diameter. |
-| Rope Smoothing                 | Amount of smoothing applied to particle positions for rendering. Higher values make the rope appear gentler but less responsive. 0 disables smoothing. |
+| Rope Smoothing                 | Amount of smoothing applied to particle positions and ribbon contact transitions for rendering. Higher values make the rope appear gentler but less responsive. 0 disables smoothing. |
 | Is Smooth Rope Start           | If `true`, smoothing is applied at the start of the rope. Disable when the start must stay rigidly attached to a moving point. |
 | Is Smooth Rope End             | If `true`, smoothing is applied at the end of the rope. Disable when the end must stay rigidly attached to a moving point. |
 | Tube Segments                  | Number of segments around the tube’s circumference. Only used when `Mesh Type = Tube`. |
 | Subdivision Lod Distance       | Detail distance for rendering. Tubes stop subdividing beyond it; ribbons draw every second particle beyond it and every fourth beyond twice it. For ribbons, zero or negative disables these reductions. |
 | Use Debug Particles            | Draws orientation axis from every actual particle positions when enabled. |
 | Use Visible On Screen Notifier | Creates a child `VisibleOnScreenNotifier3D` for the rope when enabled. Is only triggered on `_Ready` calls. |
+
+`Ribbon` stays camera-facing on free-hanging and steep sections. When a simulated rope reports collision contact on a near-horizontal section, that section turns to lie on the support surface and is lifted by `Rope Width` so it does not intersect the surface. Contact strength, the support normal, and the support lift fade in and out instead of snapping, and are damped by `Rope Smoothing`. The contact data is supplied by `VerletRopeSimulated`.
 
 ### Material Override
 `MaterialOverride` is the inherited `MeshInstance3D` property - the mesh falls back to the default rope material while it is unset. A rope node (`VerletRopeSimulated` / `VerletRopeRigid`) exposes its own `Material Override` export, which is propagated to this node.
@@ -83,4 +85,3 @@ A typical simulation loop in a parent node would look like this:
 ## Related Pages
 * [VerletRopeSimulated](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeSimulated) - `VerletRopeMesh` is being used internally for visuals rendering.
 * [VerletRopeRigid](https://github.com/Tshmofen/verlet-rope-4/wiki/Documentation-%E2%80%90-VerletRopeRigid) - `VerletRopeMesh` is being used internally for visuals rendering.
-

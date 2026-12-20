@@ -16,6 +16,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
 
     private const string DefaultMaterialPath = "res://addons/verlet_rope_4/Materials/rope_default.material";
     private const string CreationStampMeta = "verlet_rope_internal_stamp";
+    private const float MinimumContactNormalLengthSquared = 0.0001f;
 
     private static readonly RopeMeshDebugTool MeshDebugTool = new();
     private static readonly Dictionary<RopeMeshType, IRopeMeshTool> MeshTools = new()
@@ -42,6 +43,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
     [Export] public float RopeWidth { get; set; } = 0.07f;
     /// <summary>
     /// The amount of rope smoothing, bigger values make rope more gentle, but also less responsive.
+    /// For ribbons, it also smooths collision contact strength and support normal changes.
     /// When set to 0, the smoothing is completely disabled and might lead to jitter.
     /// </summary>
     [Export(PropertyHint.Range, "0,0.99,0.01")] public float RopeSmoothing { get; set; } = 0.7f;
@@ -92,6 +94,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
         {
             Particles = particles,
             RopeWidth = RopeWidth,
+            RopeSmoothing = RopeSmoothing,
             ArrayMesh = _arrayMesh,
             SurfaceTool = _surfaceTool,
             TubeSegments = TubeSegments,
@@ -165,6 +168,38 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
         }
     }
 
+    private static void CalculateRopeContactSmoothing(MeshRenderContext context)
+    {
+        var particles = context.Particles;
+        var smoothFactor = context.ContactSmoothingFactor;
+
+        for (var i = 0; i < particles.Count; i++)
+        {
+            ref var particle = ref particles[i];
+            var isContacting = particle.ContactNormal.LengthSquared() > MinimumContactNormalLengthSquared;
+
+            if (isContacting)
+            {
+                var contactNormal = particle.ContactNormal.Normalized();
+                if (particle.ContactNormalRender.LengthSquared() > MinimumContactNormalLengthSquared)
+                {
+                    if (contactNormal.Dot(particle.ContactNormalRender) < 0.0f)
+                    {
+                        contactNormal = -contactNormal;
+                    }
+
+                    particle.ContactNormalRender = particle.ContactNormalRender.Lerp(contactNormal, smoothFactor).Normalized();
+                }
+                else
+                {
+                    particle.ContactNormalRender = contactNormal;
+                }
+            }
+
+            particle.ContactWeightRender = Mathf.Lerp(particle.ContactWeightRender, isContacting ? 1.0f : 0.0f, smoothFactor);
+        }
+    }
+
     #endregion
 
     public void DrawRopeParticles(RopeParticleData particles)
@@ -176,6 +211,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
 
         var renderContext = GetMeshRenderContext(particles);
         CalculateRopeParticlesRenderPositions(renderContext);
+        CalculateRopeContactSmoothing(renderContext);
         CalculateRopeCameraOrientation(renderContext, UseDebugParticles);
         ResetRopeRotation();
 

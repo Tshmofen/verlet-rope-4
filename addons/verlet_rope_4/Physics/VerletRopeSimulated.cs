@@ -307,9 +307,10 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             : newPosition;
     }
 
-    private bool TryCollideMovementStatic(Vector3 previous, Vector3 move, bool isSliding, out Vector3 newPosition)
+    private bool TryCollideMovementStatic(Vector3 previous, Vector3 move, bool isSliding, out Vector3 newPosition, out Vector3 collisionNormal)
     {
         newPosition = previous;
+        collisionNormal = Vector3.Zero;
 
         if (move == Vector3.Zero)
         {
@@ -322,12 +323,14 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             return false;
         }
 
+        collisionNormal = normal;
         newPosition = GetCollisionUpdatedPosition(previous, move, collision, normal, StaticCollisionCheckLength, isSliding);
         return true;
     }
 
-    private bool TryCollideMovementDynamic(Vector3 previous, Vector3 move, RopeDynamicCollisionData bodyData, bool isSliding, out Vector3 newPosition)
+    private bool TryCollideMovementDynamic(Vector3 previous, Vector3 move, RopeDynamicCollisionData bodyData, bool isSliding, out Vector3 newPosition, out Vector3 collisionNormal)
     {
+        collisionNormal = Vector3.Zero;
         Vector3 adjustedPrevious;
         Vector3 checkDirection;
         float checkLength;
@@ -357,6 +360,7 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             return false;
         }
 
+        collisionNormal = normal;
         newPosition = GetCollisionUpdatedPosition(adjustedPrevious, move, collision, normal, checkLength, isSliding);
         return true;
     }
@@ -393,9 +397,10 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
             if (RopeCollisionType is RopeCollisionType.All or RopeCollisionType.StaticOnly)
             {
-                if (TryCollideMovementStatic(currentPoint.PositionPrevious, particleMove, isSliding, out var updatedPosition))
+                if (TryCollideMovementStatic(currentPoint.PositionPrevious, particleMove, isSliding, out var updatedPosition, out var collisionNormal))
                 {
                     currentPoint.PositionCurrent = updatedPosition;
+                    currentPoint.ContactNormal = collisionNormal;
                     continue;
                 }
             }
@@ -404,9 +409,10 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
             {
                 foreach (var bodyData in _dynamicBodies.Values)
                 {
-                    if (TryCollideMovementDynamic(currentPoint.PositionPrevious, particleMove, bodyData, isSliding, out var updatedPosition))
+                    if (TryCollideMovementDynamic(currentPoint.PositionPrevious, particleMove, bodyData, isSliding, out var updatedPosition, out var collisionNormal))
                     {
                         currentPoint.PositionCurrent = updatedPosition;
+                        currentPoint.ContactNormal = collisionNormal;
                         break;
                     }
                 }
@@ -509,6 +515,11 @@ public partial class VerletRopeSimulated : BaseVerletRopePhysical, IVerletExport
 
     private void ApplyConstraints(float delta)
     {
+        for (var i = 0; i < ParticleData.Count; i++)
+        {
+            ParticleData[i].ContactNormal = Vector3.Zero;
+        }
+
         using var phase = RopeProfiler.Measure(this, RopePhase.Constraints);
         StiffRope();
 
