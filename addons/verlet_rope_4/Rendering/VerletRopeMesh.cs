@@ -49,7 +49,7 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
     [Export] public bool IsSmoothRopeStart { get; set; } = true;
     /// <summary> Determines whether end of the rope should be smoothed. Might be disabled when it should be attached to a moving point very rigidly. </summary>
     [Export] public bool IsSmoothRopeEnd { get; set; } = true;
-    /// <summary> If distance to particle is greater than <see cref="SubdivisionLodDistance"/>, the corresponding segment is not subdivided for rendering. </summary>
+    /// <summary> Detail distance for rendering. Tubes stop subdividing beyond it; ribbons draw every second particle beyond it and every fourth beyond twice it. For ribbons, zero or negative disables these reductions. </summary>
     [Export] public float SubdivisionLodDistance { get; set; } = 15.0f;
     /// <summary> Creates a child <see cref="VisibleOnScreenNotifier3D"/> when enabled. Is only triggered on <see cref="_Ready"/> calls. </summary>
     [Export]

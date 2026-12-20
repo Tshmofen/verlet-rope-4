@@ -8,15 +8,36 @@ public class RopeMeshRibbonTool : IRopeMeshTool
 
     #region Utils
 
-    private static bool ShouldSubdivide(MeshRenderContext context, Vector3 cameraPosition, int particleIndex)
+    private static int GetDrawSpan(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, int remainingSegments, out bool canSubdivide)
     {
-        var particles = context.Particles;
-        var camDistParticle = cameraPosition - particles[particleIndex].PositionRender;
-        if (camDistParticle.LengthSquared() > context.SubdivisionLodDistance * context.SubdivisionLodDistance)
+        canSubdivide = false;
+
+        if (context.SubdivisionLodDistance <= 0.0f)
         {
-            return false;
+            return 1;
         }
 
+        var particles = context.Particles;
+        var camDistParticle = cameraPosition - particles[particleIndex].PositionRender;
+        var camDistSquared = camDistParticle.LengthSquared();
+        var lodDistSquared = context.SubdivisionLodDistance * context.SubdivisionLodDistance;
+        if (camDistSquared > lodDistSquared * 4.0f)
+        {
+            return Mathf.Min(4, remainingSegments);
+        }
+
+        if (camDistSquared > lodDistSquared)
+        {
+            return Mathf.Min(2, remainingSegments);
+        }
+
+        canSubdivide = true;
+        return 1;
+    }
+
+    private static bool ShouldInsertMidpoint(MeshRenderContext context, int particleIndex)
+    {
+        var particles = context.Particles;
         return particles[particleIndex].Tangent.Dot(particles[particleIndex + 1].Tangent) < Cos5Deg;
     }
 
@@ -112,11 +133,13 @@ public class RopeMeshRibbonTool : IRopeMeshTool
 
         var vertexCount = 0;
         var indexCount = 0;
-        for (var i = 0; i < segmentCount; i++)
+        for (var i = 0; i < segmentCount;)
         {
-            var subdivide = ShouldSubdivide(context, cameraPosition, i);
+            var span = GetDrawSpan(context, cameraPosition, i, segmentCount - i, out var canSubdivide);
+            var subdivide = canSubdivide && ShouldInsertMidpoint(context, i);
             vertexCount += subdivide ? 6 : 4;
             indexCount += subdivide ? 12 : 6;
+            i += span;
         }
 
         var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
@@ -127,15 +150,17 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             var index = 0;
             GetParticleFrame(context, cameraPosition, 0, out var startPosition, out var startNormal, out var startTangent, out var startBinormal);
 
-            for (var i = 0; i < segmentCount; i++)
+            for (var i = 0; i < segmentCount;)
             {
-                GetParticleFrame(context, cameraPosition, i + 1, out var endPosition, out var endNormal, out var endTangent, out var endBinormal);
+                var span = GetDrawSpan(context, cameraPosition, i, segmentCount - i, out var canSubdivide);
+                var endIndex = i + span;
+                GetParticleFrame(context, cameraPosition, endIndex, out var endPosition, out var endNormal, out var endTangent, out var endBinormal);
 
                 var startBase = vertex;
                 AddVertex(buffer, ref vertex, startPosition - (startBinormal * ropeWidth), startNormal, startTangent, new Vector2(0.0f, 0.0f));
                 AddVertex(buffer, ref vertex, startPosition + (startBinormal * ropeWidth), startNormal, startTangent, new Vector2(0.0f, 1.0f));
 
-                if (ShouldSubdivide(context, cameraPosition, i))
+                if (canSubdivide && ShouldInsertMidpoint(context, i))
                 {
                     GetMidpointFrame(context, cameraPosition, i, out var midPosition, out var midNormal, out var midTangent, out var midBinormal);
                     var midBase = vertex;
@@ -146,8 +171,9 @@ public class RopeMeshRibbonTool : IRopeMeshTool
                 }
 
                 var endBase = vertex;
-                AddVertex(buffer, ref vertex, endPosition - (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(1.0f, 0.0f));
-                AddVertex(buffer, ref vertex, endPosition + (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(1.0f, 1.0f));
+                // A far span covers that many simulation segments, so its end U keeps the material from stretching.
+                AddVertex(buffer, ref vertex, endPosition - (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(span, 0.0f));
+                AddVertex(buffer, ref vertex, endPosition + (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(span, 1.0f));
 
                 AddQuadIndices(buffer, ref index, startBase, endBase);
 
@@ -155,6 +181,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
                 startNormal = endNormal;
                 startTangent = endTangent;
                 startBinormal = endBinormal;
+                i = endIndex;
             }
 
             buffer.Submit(context.ArrayMesh);

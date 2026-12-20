@@ -74,7 +74,7 @@ public class RopeMeshTest
     }
 
     [TestCase]
-    public void RibbonSkipsMidpointsBeyondSubdivisionLodDistance()
+    public void RibbonDisablesSubdivisionAndDecimationAtNonPositiveLodDistance()
     {
         var mesh = CreateMesh(RopeMeshType.Ribbon);
         mesh.SubdivisionLodDistance = 0.0f;
@@ -84,6 +84,36 @@ public class RopeMeshTest
         AssertThat(GetVertexCount(mesh)).IsEqual(28);
         AssertThat(GetIndexCount(mesh)).IsEqual(42);
         AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+    }
+
+    [TestCase]
+    public void RibbonCoalescesFarSegmentsInPairs()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.SubdivisionLodDistance = 6.0f;
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateFarStraightParticles(8));
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(16);
+        AssertThat(GetIndexCount(mesh)).IsEqual(24);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+        var uvs = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        AssertThat(uvs.Max(uv => uv.X)).IsEqualApprox(2.0f, 0.0001f);
+    }
+
+    [TestCase]
+    public void RibbonCoalescesVeryFarSegmentsInFours()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.SubdivisionLodDistance = 4.0f;
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateFarStraightParticles(9));
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(8);
+        AssertThat(GetIndexCount(mesh)).IsEqual(12);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+        var uvs = ((ArrayMesh)mesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        AssertThat(uvs.Max(uv => uv.X)).IsEqualApprox(4.0f, 0.0001f);
     }
 
     [TestCase]
@@ -519,6 +549,18 @@ public class RopeMeshTest
         {
             var angle = 1.0f * i;
             positions.Add(new Vector3(1.0f + (0.3f * Mathf.Cos(angle)), 1.0f + (0.3f * Mathf.Sin(angle)), 2.0f));
+        }
+
+        return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static RopeParticleData CreateFarStraightParticles(int count)
+    {
+        var positions = new List<Vector3>();
+
+        for (var i = 0; i < count; i++)
+        {
+            positions.Add(new Vector3(1.0f + (0.25f * i), 0.0f, 10.0f));
         }
 
         return RopeParticleData.GenerateParticleData(positions);

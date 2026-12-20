@@ -28,7 +28,7 @@ You can see properties descriptions below to see available visuals or refer to `
 | Is Smooth Rope Start           | If `true`, smoothing is applied at the start of the rope. Disable when the start must stay rigidly attached to a moving point. |
 | Is Smooth Rope End             | If `true`, smoothing is applied at the end of the rope. Disable when the end must stay rigidly attached to a moving point. |
 | Tube Segments                  | Number of segments around the tube’s circumference. Only used when `Mesh Type = Tube`. |
-| Subdivision Lod Distance       | If distance to the particle is greater than this value, the corresponding segment is not subdivided for rendering. |
+| Subdivision Lod Distance       | Detail distance for rendering. Tubes stop subdividing beyond it; ribbons draw every second particle beyond it and every fourth beyond twice it. For ribbons, zero or negative disables these reductions. |
 | Use Debug Particles            | Draws orientation axis from every actual particle positions when enabled. |
 | Use Visible On Screen Notifier | Creates a child `VisibleOnScreenNotifier3D` for the rope when enabled. Is only triggered on `_Ready` calls. |
 
