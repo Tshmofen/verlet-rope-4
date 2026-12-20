@@ -420,7 +420,6 @@ public class RopeMeshTest
         }
     }
 
-    /// <summary> Off the tree the draw has nowhere to commit to, and a mesh that keeps its last surface would show a frozen rope wherever it was left. </summary>
     [TestCase]
     public void MeshSkipsDrawingWhileItIsNotInTheTree()
     {
@@ -436,6 +435,35 @@ public class RopeMeshTest
 
         AssertThat(mesh.Mesh.GetSurfaceCount()).IsEqual(0);
         AutoFree(mesh);
+    }
+
+    [TestCase]
+    public void RibbonDrawsAgainAfterLeavingAndReenteringTheTree()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateParticles());
+
+        var parent = mesh.GetParent();
+        parent.RemoveChild(mesh);
+        ClearSurface(mesh);
+        parent.AddChild(mesh);
+        mesh.DrawRopeParticles(CreateParticles());
+
+        AssertDrawn(mesh);
+    }
+
+    [TestCase]
+    public void RibbonResetsAParentImposedRotationBeforeDrawing()
+    {
+        var parent = new Node3D { Rotation = new Vector3(0.0f, Mathf.Pi * 0.5f, 0.0f) };
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        parent.AddChild(mesh);
+        ISceneRunner.Load(parent);
+
+        mesh.DrawRopeParticles(CreateParticles());
+
+        AssertThat(mesh.GlobalBasis.IsEqualApprox(Basis.Identity)).AppendFailureMessage("the rope mesh kept its parent rotation").IsTrue();
     }
 
     /// <summary> A tube is framed from the direction between two particles, so two particles on the same point have none. </summary>

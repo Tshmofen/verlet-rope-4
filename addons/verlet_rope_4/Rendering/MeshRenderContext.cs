@@ -1,4 +1,5 @@
 ﻿using Godot;
+using Godot.Collections;
 using VerletRope4.Data;
 
 namespace VerletRope4.Rendering;
@@ -16,4 +17,5 @@ public class MeshRenderContext
     public float RopeWidth { get; set; }
     public float RopeSmoothing { get; set; }
     public float ContactSmoothingFactor => (1.0f - RopeSmoothing) * (1.0f - RopeSmoothing);
+    internal Array SurfaceArrays { get; set; }
 }

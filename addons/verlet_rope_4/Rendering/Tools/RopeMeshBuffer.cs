@@ -1,5 +1,7 @@
 ﻿using Godot;
+using Godot.Collections;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace VerletRope4.Rendering.Tools;
 
@@ -23,13 +25,19 @@ internal sealed class RopeMeshBuffer
         Uvs = new Vector2[vertexCount];
         Tangents = new float[vertexCount * 4];
         Indices = new int[indexCount];
-        PoolNode = new(this);
+        PoolNode = new LinkedListNode<RopeMeshBuffer>(this);
     }
 
-    public void Submit(ArrayMesh mesh)
+    public void Submit(ArrayMesh mesh, Array arrays)
     {
-        using var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
+        if (arrays == null)
+        {
+            using var fallback = new Array();
+            fallback.Resize((int)Mesh.ArrayType.Max);
+            Submit(mesh, fallback);
+            return;
+        }
+
         arrays[(int)Mesh.ArrayType.Vertex] = Vertices;
         arrays[(int)Mesh.ArrayType.Normal] = Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = Uvs;
@@ -45,9 +53,9 @@ internal static class RopeMeshBufferPool
     // High-water marks change with LOD, so a bounded cache keeps common layouts reusable without retaining every size seen.
     private const long RetainedByteLimit = 8 * 1024 * 1024;
 
-    private static readonly object PoolLock = new();
-    private static readonly Dictionary<long, LinkedListNode<RopeMeshBuffer>> Available = new();
-    private static readonly LinkedList<RopeMeshBuffer> Order = new();
+    private static readonly Lock PoolLock = new();
+    private static readonly System.Collections.Generic.Dictionary<long, LinkedListNode<RopeMeshBuffer>> Available = new();
+    private static readonly LinkedList<RopeMeshBuffer> Order = [];
     private static long _retainedBytes;
 
     public static RopeMeshBuffer Rent(int vertexCount, int indexCount)

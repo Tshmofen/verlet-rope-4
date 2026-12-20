@@ -369,7 +369,7 @@ public class RopeMeshTubeTool : IRopeMeshTool
                     AddCap(buffer, ref vertex, ref index, lastRingBase, endCenter, endTangent, tubeSegments, ringCos, ringSin, false);
                 }
 
-                buffer.Submit(context.ArrayMesh);
+                buffer.Submit(context.ArrayMesh, context.SurfaceArrays);
             }
             finally
             {

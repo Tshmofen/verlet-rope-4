@@ -11,7 +11,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
 
     #region Utils
 
-    private static int GetDrawSpan(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, int remainingSegments, out bool canSubdivide)
+    private static int GetDrawSpan(MeshRenderContext context, Vector3 cameraPosition, float lodDistanceSquared, int particleIndex, int remainingSegments, out bool canSubdivide)
     {
         canSubdivide = false;
 
@@ -21,15 +21,13 @@ public class RopeMeshRibbonTool : IRopeMeshTool
         }
 
         var particles = context.Particles;
-        var camDistParticle = cameraPosition - particles[particleIndex].PositionRender;
-        var camDistSquared = camDistParticle.LengthSquared();
-        var lodDistSquared = context.SubdivisionLodDistance * context.SubdivisionLodDistance;
-        if (camDistSquared > lodDistSquared * 4.0f)
+        var camDistSquared = (cameraPosition - particles[particleIndex].PositionRender).LengthSquared();
+        if (camDistSquared > lodDistanceSquared * 4.0f)
         {
             return Mathf.Min(4, remainingSegments);
         }
 
-        if (camDistSquared > lodDistSquared)
+        if (camDistSquared > lodDistanceSquared)
         {
             return Mathf.Min(2, remainingSegments);
         }
@@ -44,19 +42,10 @@ public class RopeMeshRibbonTool : IRopeMeshTool
         return particles[particleIndex].Tangent.Dot(particles[particleIndex + 1].Tangent) < Cos5Deg;
     }
 
-    private static void CatmullInterpolate(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t, out Vector3 point, out Vector3 tangent)
+    private static void GetMidpoint(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, out Vector3 point, out Vector3 tangent)
     {
-        var tSqr = t * t;
-        var tCube = tSqr * t;
-
-        var m1 = 0.5f * (p2 - p0);
-        var m2 = 0.5f * (p3 - p1);
-
-        var a = (2f * (p1 - p2)) + m1 + m2;
-        var b = (-3f * (p1 - p2)) - (2f * m1) - m2;
-
-        point = (a * tCube) + (b * tSqr) + (m1 * t) + p1;
-        tangent = ((3f * a * tSqr) + (2f * b * t) + m1).Normalized();
+        point = ((p1 + p2) * 0.5625f) - ((p0 + p3) * 0.0625f);
+        tangent = (((p2 - p1) * 11.0f) + (p0 - p3)).Normalized();
     }
 
     private static void GetSimulationParticles(MeshRenderContext context, int index, out Vector3 p0, out Vector3 p1, out Vector3 p2, out Vector3 p3)
@@ -74,14 +63,16 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             : particles[index + 2].PositionRender;
     }
 
-    private static float GetSurfaceWeight(Vector3 tangent, Vector3 supportNormal, float contactWeight)
+    private static float GetSurfaceWeight(Vector3 tangent, Vector3 supportNormal, float contactWeight, out float tangentDotSupport)
     {
-        if (contactWeight <= 0.0f || supportNormal.LengthSquared() < MinimumNormalLengthSquared || tangent.LengthSquared() < MinimumNormalLengthSquared)
+        tangentDotSupport = 0.0f;
+        if (contactWeight <= 0.0f || supportNormal == Vector3.Zero || tangent == Vector3.Zero)
         {
             return 0.0f;
         }
 
-        var alignment = Mathf.Abs(tangent.Dot(supportNormal));
+        tangentDotSupport = tangent.Dot(supportNormal);
+        var alignment = Mathf.Abs(tangentDotSupport);
         var weight = Mathf.Clamp((SteepSurfaceAlignment - alignment) / (SteepSurfaceAlignment - FlatSurfaceAlignment), 0.0f, 1.0f);
         return contactWeight * weight * weight * (3.0f - (2.0f * weight));
     }
@@ -93,11 +84,11 @@ public class RopeMeshRibbonTool : IRopeMeshTool
         normal -= tangent * normal.Dot(tangent);
         normal = normal.Normalized();
 
-        var surfaceWeight = GetSurfaceWeight(tangent, supportNormal, contactWeight);
+        var surfaceWeight = GetSurfaceWeight(tangent, supportNormal, contactWeight, out var tangentDotSupport);
         if (surfaceWeight > 0.0f)
         {
-            var surfaceNormal = (supportNormal - (tangent * tangent.Dot(supportNormal))).Normalized();
-            if (normal.LengthSquared() < 0.5f)
+            var surfaceNormal = (supportNormal - (tangent * tangentDotSupport)).Normalized();
+            if (normal == Vector3.Zero)
             {
                 normal = surfaceNormal;
             }
@@ -110,13 +101,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             normal = normal.Lerp(surfaceNormal, surfaceWeight).Normalized();
         }
 
-        var projectedNormal = normal - (tangent * normal.Dot(tangent));
-        if (projectedNormal.LengthSquared() > MinimumNormalLengthSquared)
-        {
-            normal = projectedNormal.Normalized();
-        }
-
-        binormal = tangent.Cross(normal).Normalized();
+        binormal = tangent.Cross(normal);
         localPosition = position - context.GlobalPosition + (normal * (context.RopeWidth * surfaceWeight));
     }
 
@@ -132,7 +117,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
     private static void GetMidpointFrame(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, out Vector3 position, out Vector3 normal, out Vector3 tangent, out Vector3 binormal)
     {
         GetSimulationParticles(context, particleIndex, out var p0, out var p1, out var p2, out var p3);
-        CatmullInterpolate(p0, p1, p2, p3, 0.5f, out var point, out tangent);
+        GetMidpoint(p0, p1, p2, p3, out var point, out tangent);
         ref var startParticle = ref context.Particles[particleIndex];
         ref var endParticle = ref context.Particles[particleIndex + 1];
         var startContact = startParticle.ContactNormalRender;
@@ -181,11 +166,12 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             return;
         }
 
+        var lodDistanceSquared = context.SubdivisionLodDistance * context.SubdivisionLodDistance;
         var vertexCount = 0;
         var indexCount = 0;
         for (var i = 0; i < segmentCount;)
         {
-            var span = GetDrawSpan(context, cameraPosition, i, segmentCount - i, out var canSubdivide);
+            var span = GetDrawSpan(context, cameraPosition, lodDistanceSquared, i, segmentCount - i, out var canSubdivide);
             var subdivide = canSubdivide && ShouldInsertMidpoint(context, i);
             vertexCount += subdivide ? 6 : 4;
             indexCount += subdivide ? 12 : 6;
@@ -202,7 +188,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
 
             for (var i = 0; i < segmentCount;)
             {
-                var span = GetDrawSpan(context, cameraPosition, i, segmentCount - i, out var canSubdivide);
+                var span = GetDrawSpan(context, cameraPosition, lodDistanceSquared, i, segmentCount - i, out var canSubdivide);
                 var endIndex = i + span;
                 GetParticleFrame(context, cameraPosition, endIndex, out var endPosition, out var endNormal, out var endTangent, out var endBinormal);
 
@@ -234,7 +220,7 @@ public class RopeMeshRibbonTool : IRopeMeshTool
                 i = endIndex;
             }
 
-            buffer.Submit(context.ArrayMesh);
+            buffer.Submit(context.ArrayMesh, context.SurfaceArrays);
         }
         finally
         {

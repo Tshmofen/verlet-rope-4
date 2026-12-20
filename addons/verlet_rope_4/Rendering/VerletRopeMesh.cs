@@ -28,9 +28,11 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
     private bool _useVisibleOnScreenNotifier = true;
     private VisibleOnScreenNotifier3D _visibleNotifier;
     private double _simulationDelta;
+    private readonly MeshRenderContext _renderContext = new();
 
     private SurfaceTool _surfaceTool;
     private ArrayMesh _arrayMesh;
+    private Godot.Collections.Array _surfaceArrays;
 
     #region Exported Properties
 
@@ -85,24 +87,39 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
     {
         // NOTE: rope doesn't draw from origin to attach_end_to correctly if rotated
         // calling to_local() in the drawing code is too slow
+        if (GlobalBasis == Basis.Identity)
+        {
+            return;
+        }
+
         GlobalTransform = new Transform3D(Basis.Identity, GlobalPosition);
     }
 
     private MeshRenderContext GetMeshRenderContext(RopeParticleData particles)
     {
-        return new MeshRenderContext
+        _renderContext.Particles = particles;
+        _renderContext.RopeWidth = RopeWidth;
+        _renderContext.RopeSmoothing = RopeSmoothing;
+        _renderContext.ArrayMesh = _arrayMesh;
+        _renderContext.SurfaceTool = _surfaceTool;
+        _renderContext.TubeSegments = TubeSegments;
+        _renderContext.GlobalPosition = GlobalPosition;
+        _renderContext.CurrentCamera = GetCurrentCamera();
+        _renderContext.SubdivisionLodDistance = SubdivisionLodDistance;
+        _renderContext.AverageSegmentLength = GetAverageSegmentLength(particles.Count);
+        _renderContext.SurfaceArrays = GetSurfaceArrays();
+        return _renderContext;
+    }
+
+    private Godot.Collections.Array GetSurfaceArrays()
+    {
+        if (_surfaceArrays == null)
         {
-            Particles = particles,
-            RopeWidth = RopeWidth,
-            RopeSmoothing = RopeSmoothing,
-            ArrayMesh = _arrayMesh,
-            SurfaceTool = _surfaceTool,
-            TubeSegments = TubeSegments,
-            GlobalPosition = GlobalPosition,
-            CurrentCamera = GetCurrentCamera(),
-            SubdivisionLodDistance = SubdivisionLodDistance,
-            AverageSegmentLength = GetAverageSegmentLength(particles.Count)
-        };
+            _surfaceArrays = new Godot.Collections.Array();
+            _surfaceArrays.Resize((int)Mesh.ArrayType.Max);
+        }
+
+        return _surfaceArrays;
     }
 
     private Camera3D GetCurrentCamera()
@@ -118,8 +135,8 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
 
     private static void CalculateRopeCameraOrientation(MeshRenderContext context, bool includeDebugFrame)
     {
-        var cameraPosition = context.CurrentCamera?.GlobalPosition ?? Vector3.Zero;
         var particles = context.Particles;
+        var cameraPosition = includeDebugFrame ? context.CurrentCamera?.GlobalPosition ?? Vector3.Zero : Vector3.Zero;
 
         ref var start = ref particles[0];
         start.Tangent = (particles[1].PositionRender - start.PositionRender).Normalized();
@@ -249,6 +266,12 @@ public partial class VerletRopeMesh : MeshInstance3D, IVerletExported
         return !UseVisibleOnScreenNotifier
             ? [$"Consider checking '{nameof(UseVisibleOnScreenNotifier)}' to disable rope visuals when it's not on screen for increased performance."]
             : [];
+    }
+
+    public override void _ExitTree()
+    {
+        _surfaceArrays?.Dispose();
+        _surfaceArrays = null;
     }
 
     public override void _Ready()
