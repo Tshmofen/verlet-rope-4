@@ -147,7 +147,7 @@ ApplyWind = true
 WindDirection = Vector3(0, 0, 100)
 WindNoise = SubResource("FastNoiseLite_oeqrt")
 RopeSmoothing = 0.75
-MaterialOverride = SubResource("StandardMaterial3D_onvmd")
+MaterialOverride = SubResource("StandardMaterial3D_fy1p0")
 metadata/_custom_type_script = "uid://c3oxgehluk75x"
 metadata/VerletRopeObject = true
 
