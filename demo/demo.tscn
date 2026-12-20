@@ -36,19 +36,19 @@ albedo_color = Color(0.529412, 0.12549, 0.133333, 1)
 frequency = 0.03
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_onvmd"]
+cull_mode = 2
 albedo_color = Color(0.419608, 0.345098, 1, 1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oeqrt"]
+cull_mode = 2
 albedo_color = Color(0.419608, 0.345098, 1, 1)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_u10mr"]
-cull_mode = 2
-albedo_color = Color(0, 0.909527, 0.380237, 1)
-
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fy1p0"]
+cull_mode = 2
 albedo_texture = ExtResource("8_fy1p0")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nk31j"]
+cull_mode = 2
 albedo_color = Color(0.873917, 0.609853, 0, 1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_onu7k"]
@@ -58,7 +58,7 @@ albedo_color = Color(0.789868, 0.610247, 0, 1)
 [sub_resource type="ArrayMesh" id="ArrayMesh_fy1p0"]
 resource_local_to_scene = true
 _surfaces = [{
-"aabb": AABB(-0.18846482, -0.20505202, -0.078879334, 0.616868, 0.24363793, 0.63336897),
+"aabb": AABB(-0.1749635, -0.19301175, -0.029873343, 0.63850296, 0.23925102, 0.57895607),
 "attribute_data": PackedByteArray("AAAAAAAAAAAAAAAAAACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAPwAAAAAAAAA/AACAPwAAgD8AAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AACAPwAAAAAAAIA/AACAPw=="),
 "format": 34359742487,
 "index_count": 96,
@@ -66,11 +66,12 @@ _surfaces = [{
 "primitive": 3,
 "uv_scale": Vector4(0, 0, 0, 0),
 "vertex_count": 50,
-"vertex_data": PackedByteArray("7PxAvlwy+jzP4OI+1EQYvkbaNb0I8w0/4fMCvqy9a7zKZMg+vjW2vcomxL02Nf8+4fMCvqy9a7zKZMg+vjW2vcomxL02Nf8+V/3DvQXPAr0MHbs+UrVsveJh9b2Ube8+CkR/vWxSO71RHK4+6y3VvEe9Eb4vjt4+CkR/vWxSO71RHK4+6y3VvEe9Eb4vjt4+9ovlvJyMZ73oGKE+2OHOO4aaJb54As0+UJXxO9olgr1+tJQ+VgwfPd/bNr5CQro+UJXxO9olgr1+tJQ+VgwfPd/bNr5CQro+s9wyPcBair3vr4g+h3qSPbhCRL5xo6Y+9sSlPchYjL3VJns+yufUPaivTb7Wx5E+9sSlPchYjL3VJns+yufUPaivTb7Wx5E+23zzPdHIib3cBmY+U2wLPij5Ub4kWXg+Rf4gPsa5g70wvVE+iwgsPkuxUL7QRUw+Rf4gPsa5g70wvVE+iwgsPkuxUL7QRUw+2zBIPpoUdb2goD0+dUpMPkaOSb4gYiA++sJuPuhCW72PUCg+JohsPoQjPb7iiuw9+sJuPuhCW72PUCg+JohsPoQjPb7iiuw9MVKKPuOdOL04ORI+Z0mGPjbWK76Rd5s9e5ecPrZSCb0wmfQ9dVOWPk4uF76hxyA9e5ecPrZSCb0wmfQ9dVOWPk4uF76hxyA98ouuPgybnbyoPsQ9njSmPvOo/L3wunA7Bhy/PmACiLpbvpA9aru1PtBvy71sxd+8Bhy/PmACiLpbvpA9aru1PtBvy71sxd+8qlfbPkUMHj30udA8Rs/QPmXNVr19i6G9v7lQtv7ZvJe/uVC2/tm8lwa30LR53aeYBrfQtHndp5gGt9C0ed2nmAa30LR53aeYzLT0stXgiZnMtPSy1eCJmYOy7q825bGag7LurzblsZqDsu6vNuWxmoOy7q825bGa+7BLrIPp1Jv7sEusg+nUmyGwIqef7i2dIbAip5/uLZ0hsCKnn+4tnSGwIqef7i2dXrDioOfzkZ5esOKg5/ORng6ym5j/+S2gDrKbmP/5LaAOspuY//ktoA6ym5j/+S2gjrV+jmT/Zd6OtX6OZP9l3mO7CoLh+BzgY7sKguH4HOBjuwqC4fgc4GO7CoLh+Bzgi7gKdejysOGLuAp16PKw4Si2TWun7RLjKLZNa6ftEuMotk1rp+0S4yi2TWun7RLjX7V1Y5roZ+RftXVjmuhn5MW1+l1b5IblxbX6XVvkhuXFtfpdW+SG5cW1+l1b5IblKrc6WdXft+YqtzpZ1d+35mK4/FY93WfnYrj8Vj3dZ+diuPxWPd1n52K4/FY93WfnTrqiVPvZQ+hOuqJU+9lD6A==")
+"vertex_data": PackedByteArray("oikzvndmKT2CpeU+Hhgmvo8nYr2vkAw/R9PvvQiIsLsv9Mo++UnMvRKW1r3Rpfw+R9PvvQiIsLsv9Mo++UnMvRKW1r3Rpfw+gF2zvUhhzLwBUb0+4PmGvY7YAb7fOe0+fYFsvXLEKr3kka8+BrD6vMLgFb7cGN0+fYFsvXLEKr3kka8+BrD6vMLgFb7cGN0+cRjdvAfMY73deaE+xB+tO5qKJr6jocw+IPSFO08BiL1aUJM+vIEsPQbuM75mprs+IPSFO08BiL1aUJM+vIEsPQbuM75mprs+xLUSPQCkl73W7oQ+3o6iPfqdPb6qZKo+v8KKPe6BoL2RH20+AevvPfuaQ763y5g+v8KKPe6BoL2RH20+AevvPfuaQ763y5g+8sbMPTpxor1SS1A+p8cePt+kRb6XCoc+DnQHPlyKnb0FnjM+ApNFPvDIQ747ZWo+DnQHPlyKnb0FnjM+ApNFPvDIQ747ZWo+j1woPuq5kb26Sxc+8R5sPmv2Pb7GtkY+filJPg+Lfr3TbPY94RCJPnFRNL4WXyM+filJPg+Lfr3TbPY94RCJPnFRNL4WXyM+ZIppPgGGTL1ffr89btabPjDcJr6QNQA+NtOEPhQuDr17C4k9uheuPoH3Fb6F8bs9NtOEPhQuDr17C4k9uheuPoH3Fb6F8bs9BpSUPmhWhry1zyg9iizAPho9Ab5Lum49f/ejPgi1gzv2ln088d/QPkDL1b2FaOQ8f/ejPgi1gzv2ln088d/QPkDL1b2FaOQ85tG+PmVlPT3xuPS8ClXtPn0mdr0Pu8C8gbo7p/7ZvJeBujun/tm8l064Y6h53aeYTrhjqHndp5hOuGOoed2nmE64Y6h53aeYP7ZTqdXgiZk/tlOp1eCJma6zS6o25bGarrNLqjblsZqus0uqNuWxmq6zS6o25bGaU7H6qoPp1JtTsfqqg+nUm8Kuequf7i2dwq56q5/uLZ3Crnqrn+4tncKuequf7i2dZKyuq+fzkZ5krK6r5/ORngaqlav/+S2gBqqVq//5LaAGqpWr//ktoAaqlav/+S2g36crq2T/Zd7fpyurZP9l3u2lbqrh+Bzg7aVuquH4HODtpW6q4fgc4O2lbqrh+BzgN6ReqejysOE3pF6p6PKw4diiD6in7RLj2KIPqKftEuPYog+op+0S49iiD6in7RLjuKFupproZ+S4oW6mmuhn5PygwKRb5Ibl/KDApFvkhuX8oMCkW+SG5fygwKRb5IbleqClotXft+Z6oKWi1d+35lWgS6E93WfnVaBLoT3dZ+dVoEuhPd1n51WgS6E93WfnU6Bzn/vZQ+hToHOf+9lD6A==")
 }]
-metadata/verlet_rope_internal_stamp = 1493876938934
+metadata/verlet_rope_internal_stamp = 32878763254315
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1rqa4"]
+cull_mode = 2
 albedo_color = Color(0.582917, 0, 0.0906055, 1)
 
 [node name="Demo" type="Node3D" unique_id=1623296315]
@@ -147,7 +148,7 @@ ApplyWind = true
 WindDirection = Vector3(0, 0, 100)
 WindNoise = SubResource("FastNoiseLite_oeqrt")
 RopeSmoothing = 0.75
-MaterialOverride = SubResource("StandardMaterial3D_fy1p0")
+MaterialOverride = SubResource("StandardMaterial3D_onvmd")
 metadata/_custom_type_script = "uid://c3oxgehluk75x"
 metadata/VerletRopeObject = true
 
@@ -185,7 +186,7 @@ RopeCollisionBehavior = 1
 StaticCollisionMask = 3
 DynamicCollisionMask = 2
 RopeSmoothing = 0.75
-MaterialOverride = SubResource("StandardMaterial3D_u10mr")
+MaterialOverride = SubResource("StandardMaterial3D_fy1p0")
 metadata/VerletRopeObject = true
 
 [node name="VerletRopeJoint" type="Node" parent="RopeDemos/MovingRopes/VerletRopeMoving" unique_id=2066847660 node_paths=PackedStringArray("VerletRope", "StartCustomLocation")]
