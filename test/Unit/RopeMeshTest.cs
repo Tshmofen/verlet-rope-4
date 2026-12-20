@@ -62,6 +62,31 @@ public class RopeMeshTest
     }
 
     [TestCase]
+    public void RibbonAddsAtMostOneMidpointPerBentSegment()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateBentParticles());
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(42);
+        AssertThat(GetIndexCount(mesh)).IsEqual(84);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+    }
+
+    [TestCase]
+    public void RibbonSkipsMidpointsBeyondSubdivisionLodDistance()
+    {
+        var mesh = CreateMesh(RopeMeshType.Ribbon);
+        mesh.SubdivisionLodDistance = 0.0f;
+        ISceneRunner.Load(mesh);
+        mesh.DrawRopeParticles(CreateBentParticles());
+
+        AssertThat(GetVertexCount(mesh)).IsEqual(28);
+        AssertThat(GetIndexCount(mesh)).IsEqual(42);
+        AssertThat(CountDegenerateTriangles(mesh)).IsEqual(0);
+    }
+
+    [TestCase]
     public void BothMeshTypesCommitNormalsTangentsAndUvsWithIndices()
     {
         var ribbon = CreateMesh(RopeMeshType.Ribbon);
@@ -481,6 +506,19 @@ public class RopeMeshTest
         {
             var angle = 0.6f * i;
             positions.Add(new Vector3(1.0f + (0.15f * Mathf.Cos(angle)), -0.2f * i, 0.15f * Mathf.Sin(angle)));
+        }
+
+        return RopeParticleData.GenerateParticleData(positions);
+    }
+
+    private static RopeParticleData CreateBentParticles()
+    {
+        var positions = new List<Vector3>();
+
+        for (var i = 0; i < 8; i++)
+        {
+            var angle = 1.0f * i;
+            positions.Add(new Vector3(1.0f + (0.3f * Mathf.Cos(angle)), 1.0f + (0.3f * Mathf.Sin(angle)), 2.0f));
         }
 
         return RopeParticleData.GenerateParticleData(positions);

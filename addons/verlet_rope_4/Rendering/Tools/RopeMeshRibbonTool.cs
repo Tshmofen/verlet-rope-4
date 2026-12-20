@@ -1,31 +1,23 @@
 ﻿using Godot;
-using System.Buffers;
 
 namespace VerletRope4.Rendering.Tools;
 
 public class RopeMeshRibbonTool : IRopeMeshTool
 {
     private static readonly float Cos5Deg = Mathf.Cos(Mathf.DegToRad(5.0f));
-    private static readonly float Cos15Deg = Mathf.Cos(Mathf.DegToRad(15.0f));
-    private static readonly float Cos30Deg = Mathf.Cos(Mathf.DegToRad(30.0f));
 
     #region Utils
 
-    private static float GetDrawSubdivisionStep(MeshRenderContext context, Vector3 cameraPosition, int particleIndex)
+    private static bool ShouldSubdivide(MeshRenderContext context, Vector3 cameraPosition, int particleIndex)
     {
         var particles = context.Particles;
         var camDistParticle = cameraPosition - particles[particleIndex].PositionRender;
         if (camDistParticle.LengthSquared() > context.SubdivisionLodDistance * context.SubdivisionLodDistance)
         {
-            return 1.0f;
+            return false;
         }
 
-        var tangentDots = particles[particleIndex].Tangent.Dot(particles[particleIndex + 1].Tangent);
-        return
-            tangentDots >= Cos5Deg ? 1.0f :
-            tangentDots >= Cos15Deg ? 0.5f :
-            tangentDots >= Cos30Deg ? 0.33333f :
-            0.25f;
+        return particles[particleIndex].Tangent.Dot(particles[particleIndex + 1].Tangent) < Cos5Deg;
     }
 
     private static void CatmullInterpolate(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t, out Vector3 point, out Vector3 tangent)
@@ -58,32 +50,28 @@ public class RopeMeshRibbonTool : IRopeMeshTool
             : particles[index + 2].PositionRender;
     }
 
-    private static void GetDrawCounts(MeshRenderContext context, Vector3 cameraPosition, float[] steps, out int vertexCount, out int indexCount)
+    private static void GetFrame(MeshRenderContext context, Vector3 cameraPosition, Vector3 position, Vector3 tangent, out Vector3 localPosition, out Vector3 normal, out Vector3 binormal)
     {
-        vertexCount = 0;
-        indexCount = 0;
+        // Project the view-facing direction off the rope so the normal stays perpendicular to the strip.
+        normal = cameraPosition - position;
+        normal -= tangent * normal.Dot(tangent);
+        normal = normal.Normalized();
+        binormal = tangent.Cross(normal).Normalized();
+        localPosition = position - context.GlobalPosition;
+    }
 
-        for (var i = 0; i < context.Particles.Count - 1; i++)
-        {
-            var step = GetDrawSubdivisionStep(context, cameraPosition, i);
-            steps[i] = step;
-            var t = 0.0f;
-            var stations = 0;
+    private static void GetParticleFrame(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, out Vector3 position, out Vector3 normal, out Vector3 tangent, out Vector3 binormal)
+    {
+        var particle = context.Particles[particleIndex];
+        tangent = particle.Tangent;
+        GetFrame(context, cameraPosition, particle.PositionRender, tangent, out position, out normal, out binormal);
+    }
 
-            while (true)
-            {
-                stations++;
-                if (t >= 1.0f)
-                {
-                    break;
-                }
-
-                t = Mathf.Min(t + step, 1.0f);
-            }
-
-            vertexCount += stations * 2;
-            indexCount += (stations - 1) * 6;
-        }
+    private static void GetMidpointFrame(MeshRenderContext context, Vector3 cameraPosition, int particleIndex, out Vector3 position, out Vector3 normal, out Vector3 tangent, out Vector3 binormal)
+    {
+        GetSimulationParticles(context, particleIndex, out var p0, out var p1, out var p2, out var p3);
+        CatmullInterpolate(p0, p1, p2, p3, 0.5f, out var point, out tangent);
+        GetFrame(context, cameraPosition, point, tangent, out position, out normal, out binormal);
     }
 
     private static void AddVertex(RopeMeshBuffer buffer, ref int vertex, Vector3 position, Vector3 normal, Vector3 tangent, Vector2 uv)
@@ -114,98 +102,66 @@ public class RopeMeshRibbonTool : IRopeMeshTool
     {
         var particles = context.Particles;
         var cameraPosition = context.CurrentCamera?.GlobalPosition ?? Vector3.Zero;
-        var globalPosition = context.GlobalPosition;
         var ropeWidth = context.RopeWidth;
 
         var segmentCount = Mathf.Max(particles.Count - 1, 0);
-        var steps = ArrayPool<float>.Shared.Rent(segmentCount);
+        if (segmentCount == 0)
+        {
+            return;
+        }
+
+        var vertexCount = 0;
+        var indexCount = 0;
+        for (var i = 0; i < segmentCount; i++)
+        {
+            var subdivide = ShouldSubdivide(context, cameraPosition, i);
+            vertexCount += subdivide ? 6 : 4;
+            indexCount += subdivide ? 12 : 6;
+        }
+
+        var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
 
         try
         {
-            GetDrawCounts(context, cameraPosition, steps, out var vertexCount, out var indexCount);
-            if (vertexCount == 0 || indexCount == 0)
+            var vertex = 0;
+            var index = 0;
+            GetParticleFrame(context, cameraPosition, 0, out var startPosition, out var startNormal, out var startTangent, out var startBinormal);
+
+            for (var i = 0; i < segmentCount; i++)
             {
-                return;
-            }
+                GetParticleFrame(context, cameraPosition, i + 1, out var endPosition, out var endNormal, out var endTangent, out var endBinormal);
 
-            var buffer = RopeMeshBufferPool.Rent(vertexCount, indexCount);
+                var startBase = vertex;
+                AddVertex(buffer, ref vertex, startPosition - (startBinormal * ropeWidth), startNormal, startTangent, new Vector2(0.0f, 0.0f));
+                AddVertex(buffer, ref vertex, startPosition + (startBinormal * ropeWidth), startNormal, startTangent, new Vector2(0.0f, 1.0f));
 
-            try
-            {
-                var vertex = 0;
-                var index = 0;
-                var endPosition = Vector3.Zero;
-                var endNormal = Vector3.Zero;
-                var endTangent = Vector3.Zero;
-                var endBinormal = Vector3.Zero;
-
-                for (var i = 0; i < particles.Count - 1; i++)
+                if (ShouldSubdivide(context, cameraPosition, i))
                 {
-                    GetSimulationParticles(context, i, out var p0, out var p1, out var p2, out var p3);
-                    var step = steps[i];
-                    var previousBase = -1;
-                    var t = 0.0f;
-
-                    while (true)
-                    {
-                        Vector3 position;
-                        Vector3 normal;
-                        Vector3 tangent;
-                        Vector3 binormal;
-
-                        // The previous segment's endpoint is this segment's start; reuse its frame across the UV seam.
-                        if (i > 0 && t == 0.0f)
-                        {
-                            position = endPosition;
-                            normal = endNormal;
-                            tangent = endTangent;
-                            binormal = endBinormal;
-                        }
-                        else
-                        {
-                            CatmullInterpolate(p0, p1, p2, p3, t, out position, out tangent);
-
-                            // Project the view-facing direction off the rope so the normal stays perpendicular to the strip.
-                            normal = cameraPosition - position;
-                            normal -= tangent * normal.Dot(tangent);
-                            normal = normal.Normalized();
-                            binormal = tangent.Cross(normal).Normalized();
-                            position -= globalPosition;
-                        }
-
-                        var currentBase = vertex;
-                        AddVertex(buffer, ref vertex, position - (binormal * ropeWidth), normal, tangent, new Vector2(t, 0.0f));
-                        AddVertex(buffer, ref vertex, position + (binormal * ropeWidth), normal, tangent, new Vector2(t, 1.0f));
-
-                        if (previousBase >= 0)
-                        {
-                            AddQuadIndices(buffer, ref index, previousBase, currentBase);
-                        }
-
-                        if (t >= 1.0f)
-                        {
-                            endPosition = position;
-                            endNormal = normal;
-                            endTangent = tangent;
-                            endBinormal = binormal;
-                            break;
-                        }
-
-                        previousBase = currentBase;
-                        t = Mathf.Min(t + step, 1.0f);
-                    }
+                    GetMidpointFrame(context, cameraPosition, i, out var midPosition, out var midNormal, out var midTangent, out var midBinormal);
+                    var midBase = vertex;
+                    AddVertex(buffer, ref vertex, midPosition - (midBinormal * ropeWidth), midNormal, midTangent, new Vector2(0.5f, 0.0f));
+                    AddVertex(buffer, ref vertex, midPosition + (midBinormal * ropeWidth), midNormal, midTangent, new Vector2(0.5f, 1.0f));
+                    AddQuadIndices(buffer, ref index, startBase, midBase);
+                    startBase = midBase;
                 }
 
-                buffer.Submit(context.ArrayMesh);
+                var endBase = vertex;
+                AddVertex(buffer, ref vertex, endPosition - (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(1.0f, 0.0f));
+                AddVertex(buffer, ref vertex, endPosition + (endBinormal * ropeWidth), endNormal, endTangent, new Vector2(1.0f, 1.0f));
+
+                AddQuadIndices(buffer, ref index, startBase, endBase);
+
+                startPosition = endPosition;
+                startNormal = endNormal;
+                startTangent = endTangent;
+                startBinormal = endBinormal;
             }
-            finally
-            {
-                RopeMeshBufferPool.Return(buffer);
-            }
+
+            buffer.Submit(context.ArrayMesh);
         }
         finally
         {
-            ArrayPool<float>.Shared.Return(steps);
+            RopeMeshBufferPool.Return(buffer);
         }
     }
 }
