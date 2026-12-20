@@ -277,6 +277,19 @@ public class BenchmarkReportTest
     }
 
     [TestCase]
+    public void TheSetupRowNamesSubdivisionAndTexture()
+    {
+        var rig = AutoFree(new RopeBenchmarkRig());
+        rig.SubdivisionLodDistance = 9.5f;
+        rig.UseRopeTexture = true;
+        var lines = RopeBenchmarkReportText.Compose(new RopeBenchmarkReport(), rig, 16.0, false, false);
+        var setup = lines.Single(line => line.Plain.StartsWith("Setup", StringComparison.Ordinal)).Plain;
+
+        AssertThat(setup).Contains("subdivision 9.5");
+        AssertThat(setup).Contains("texture on");
+    }
+
+    [TestCase]
     public void ThePhaseTreeListsTheCostliestRowsFirst()
     {
         var rig = AutoFree(new RopeBenchmarkRig());

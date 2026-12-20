@@ -58,6 +58,8 @@ public class BenchmarkRigTest
         AssertThat(expected.Preprocess).IsEqual(25);
         AssertThat(expected.Length).IsEqual(4.5f);
         AssertThat(expected.RopeWidth).IsEqual(0.12f);
+        AssertThat(expected.SubdivisionLodDistance).IsEqual(9.5f);
+        AssertThat(expected.UseRopeTexture).IsTrue();
         AssertThat(expected.BoxSize).IsEqual(0.7f);
         AssertThat(expected.DynamicBodies).IsEqual(3);
         AssertThat(expected.MaxDynamicCollisions).IsEqual(5);
@@ -94,6 +96,8 @@ public class BenchmarkRigTest
         AssertThat(actual.Preprocess).IsEqual(expected.Preprocess);
         AssertThat(actual.Length).IsEqual(expected.Length);
         AssertThat(actual.RopeWidth).IsEqual(expected.RopeWidth);
+        AssertThat(actual.SubdivisionLodDistance).IsEqual(expected.SubdivisionLodDistance);
+        AssertThat(actual.UseRopeTexture).IsEqual(expected.UseRopeTexture);
         AssertThat(actual.BoxSize).IsEqual(expected.BoxSize);
         AssertThat(actual.DynamicBodies).IsEqual(expected.DynamicBodies);
         AssertThat(actual.MaxDynamicCollisions).IsEqual(expected.MaxDynamicCollisions);
@@ -123,6 +127,8 @@ public class BenchmarkRigTest
             AssertThat(rope.PreprocessIterations).IsEqual(25);
             AssertThat(rope.RopeLength).IsEqual(4.5f);
             AssertThat(rope.RopeWidth).IsEqual(0.12f);
+            AssertThat(rope.SubdivisionLodDistance).IsEqual(9.5f);
+            AssertThat(rope.MaterialOverride is StandardMaterial3D { AlbedoTexture: not null }).IsTrue();
             AssertThat(rope.MeshType).IsEqual(RopeMeshType.Tube);
             AssertThat(rope.StiffnessIterations).IsEqual(3);
             AssertThat(rope.Stiffness).IsEqual(0.6f);

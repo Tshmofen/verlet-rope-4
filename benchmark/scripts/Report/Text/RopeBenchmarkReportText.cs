@@ -105,9 +105,11 @@ public static class RopeBenchmarkReportText
 
     private static string DescribeSetup(RopeBenchmarkRigSnapshot rig)
     {
+        var subdivision = rig.SubdivisionLodDistance.ToString("0.##", CultureInfo.InvariantCulture);
         return $"{RopeBenchmarkFormat.Choice(rig.Mesh.ToString())} mesh | {RopeBenchmarkFormat.Choice(rig.Render.ToString())} | "
                + $"{RopeBenchmarkFormat.Choice($"{rig.Collision}/{rig.CollisionType}")} | "
-               + $"self {(rig.IsSelfColliding ? "on" : "off")}";
+               + $"self {(rig.IsSelfColliding ? "on" : "off")} | subdivision {subdivision} | "
+               + $"texture {(rig.UseRopeTexture ? "on" : "off")}";
     }
 
     private static string DescribeTuning(RopeBenchmarkRigSnapshot rig)

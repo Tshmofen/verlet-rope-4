@@ -85,6 +85,8 @@ public static class RopeBenchmarkCsv
         ("rig_anchor", source => Number(source.Snapshot.AnchorHeight)),
         ("rig_gap", source => Number(source.Snapshot.AnchorGap)),
         ("rig_rope_width", source => Number(source.Snapshot.RopeWidth)),
+        ("rig_subdivision_lod_distance", source => Number(source.Snapshot.SubdivisionLodDistance)),
+        ("rig_rope_texture", source => Number(source.Snapshot.UseRopeTexture)),
         ("rig_mesh", source => Escape(source.Snapshot.Mesh.ToString())),
         ("rig_render", source => Escape(source.Snapshot.Render.ToString())),
         ("rig_collision", source => Escape(source.Snapshot.Collision.ToString())),

@@ -11,6 +11,7 @@ namespace VerletRope4.Benchmark.Field;
 public static class RopeBenchmarkFieldBuilder
 {
     private static readonly Color DynamicBodyColor = new(0.65f, 0.28f, 0.2f);
+    private const string RopeTexturePath = "res://demo/textures/rope-seamless.png";
 
     /// <summary> Simulation behavior every benchmark rope is built with, so a measured rope never pauses. </summary>
     public const RopeSimulationBehavior SimulationBehavior = RopeSimulationBehavior.Editor;
@@ -26,6 +27,9 @@ public static class RopeBenchmarkFieldBuilder
         var grid = RopeBenchmarkField.Measure(owner.RopeCount, owner.FieldWidth, owner.FieldDepth, owner.FieldPadding);
         var nodes = new List<Node3D>();
         var ropes = 0;
+        var ropeMaterial = owner.UseRopeTexture
+            ? new StandardMaterial3D { AlbedoTexture = GD.Load<Texture2D>(RopeTexturePath) }
+            : null;
 
         for (var i = 0; i < owner.RopeCount; i++)
         {
@@ -39,6 +43,8 @@ public static class RopeBenchmarkFieldBuilder
                 PreprocessIterations = owner.PreprocessIterations,
                 RopeLength = owner.RopeLength,
                 RopeWidth = owner.RopeWidth,
+                SubdivisionLodDistance = owner.SubdivisionLodDistance,
+                MaterialOverride = ropeMaterial,
                 MeshType = owner.MeshType,
                 StiffnessIterations = owner.StiffnessIterations,
                 Stiffness = owner.Stiffness,

@@ -219,6 +219,8 @@ public static class RopeBenchmarkJson
         json["anchor"] = Round(snapshot.AnchorHeight);
         json["gap"] = Round(snapshot.AnchorGap);
         json["rope_width"] = Round(snapshot.RopeWidth);
+        json["subdivision_lod_distance"] = Round(snapshot.SubdivisionLodDistance);
+        json["rope_texture"] = snapshot.UseRopeTexture;
         json["mesh"] = snapshot.Mesh.ToString();
         json["render"] = snapshot.Render.ToString();
         json["collision"] = snapshot.Collision.ToString();

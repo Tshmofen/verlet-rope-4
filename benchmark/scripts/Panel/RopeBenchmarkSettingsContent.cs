@@ -54,6 +54,15 @@ internal sealed class RopeBenchmarkSettingsContent(RopeBenchmarkRows rows, RopeB
             rig, "Rope width", nameof(RopeBenchmarkRig.RopeWidth), () => rig.RopeWidth, value => rig.RopeWidth = value,
             "Visual width of the rope mesh; the simulation never reads it."
         );
+        rows.AddFloat(
+            rig, "Subdivision", nameof(RopeBenchmarkRig.SubdivisionLodDistance), () => rig.SubdivisionLodDistance,
+            value => rig.SubdivisionLodDistance = value,
+            "Detail distance; ribbons draw fewer particles farther away and tubes stop subdividing beyond it. Zero disables ribbon subdivision and decimation."
+        );
+        rows.AddFlag(
+            "Texture", () => rig.UseRopeTexture, value => rig.UseRopeTexture = value,
+            "Applies the rope texture material to every rope instead of the default material."
+        );
         rows.AddInt(
             rig, "Passes", nameof(RopeBenchmarkRig.StiffnessIterations), () => rig.StiffnessIterations, value => rig.StiffnessIterations = value,
             "How many times the stiffness solver runs per step."

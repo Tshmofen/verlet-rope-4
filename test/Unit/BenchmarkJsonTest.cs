@@ -181,6 +181,8 @@ public class BenchmarkJsonTest
         AssertThat(rig["anchor"].GetValue<double>()).IsEqual(2.5);
         AssertThat(rig["gap"].GetValue<double>()).IsEqual(0.8);
         AssertThat(rig["rope_width"].GetValue<double>()).IsEqual(0.12);
+        AssertThat(rig["subdivision_lod_distance"].GetValue<double>()).IsEqual(9.5);
+        AssertThat(rig["rope_texture"].GetValue<bool>()).IsTrue();
         AssertThat(rig["mesh"].GetValue<string>()).IsEqual("Tube");
         AssertThat(rig["render"].GetValue<string>()).IsEqual("Process");
         AssertThat(rig["collision"].GetValue<string>()).IsEqual("None");

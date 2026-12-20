@@ -34,6 +34,8 @@ public partial class RopeBenchmarkRig : Node3D
     private int _preprocessIterations = 60;
     private float _ropeLength = 3.0f;
     private float _ropeWidth = 0.07f;
+    private float _subdivisionLodDistance = 15.0f;
+    private bool _useRopeTexture;
     private RopeMeshType _meshType = RopeMeshType.Ribbon;
     private int _stiffnessIterations = 2;
     private float _stiffness = 0.9f;
@@ -78,6 +80,10 @@ public partial class RopeBenchmarkRig : Node3D
     [Export(PropertyHint.Range, "0.5,20,0.1")] public float RopeLength { get => _ropeLength; set => SetSetting(ref _ropeLength, value); }
     /// <summary> Visual width of the rope mesh, which does not affect the simulation. </summary>
     [Export(PropertyHint.Range, "0.01,1,0.01")] public float RopeWidth { get => _ropeWidth; set => SetSetting(ref _ropeWidth, value); }
+    /// <summary> Render detail distance forwarded to every rope; zero disables ribbon subdivision and decimation. </summary>
+    [Export(PropertyHint.Range, "0,60,0.5")] public float SubdivisionLodDistance { get => _subdivisionLodDistance; set => SetSetting(ref _subdivisionLodDistance, value); }
+    /// <summary> Applies the rope texture material to every rope instead of the default material. </summary>
+    [Export] public bool UseRopeTexture { get => _useRopeTexture; set => SetSetting(ref _useRopeTexture, value); }
     /// <summary> Ribbon or tube mesh, which is most of what a drawn rope costs. </summary>
     [Export] public RopeMeshType MeshType { get => _meshType; set => SetSetting(ref _meshType, value); }
     [Export(PropertyHint.Range, "1,10")] public int StiffnessIterations { get => _stiffnessIterations; set => SetSetting(ref _stiffnessIterations, value); }

@@ -24,6 +24,8 @@ public readonly struct RopeBenchmarkRigSnapshot
     public int Preprocess { get; init; }
     public float Length { get; init; }
     public float RopeWidth { get; init; }
+    public float SubdivisionLodDistance { get; init; }
+    public bool UseRopeTexture { get; init; }
     public float BoxSize { get; init; }
     public int DynamicBodies { get; init; }
     public int MaxDynamicCollisions { get; init; }
@@ -58,6 +60,8 @@ public readonly struct RopeBenchmarkRigSnapshot
             Preprocess = rig.PreprocessIterations,
             Length = rig.RopeLength,
             RopeWidth = rig.RopeWidth,
+            SubdivisionLodDistance = rig.SubdivisionLodDistance,
+            UseRopeTexture = rig.UseRopeTexture,
             BoxSize = rig.DynamicBodySize,
             DynamicBodies = rig.DynamicBodyCount,
             MaxDynamicCollisions = rig.MaxDynamicCollisions,
@@ -87,6 +91,8 @@ public readonly struct RopeBenchmarkRigSnapshot
         rig.PreprocessIterations = Preprocess;
         rig.RopeLength = Length;
         rig.RopeWidth = RopeWidth;
+        rig.SubdivisionLodDistance = SubdivisionLodDistance;
+        rig.UseRopeTexture = UseRopeTexture;
         rig.DynamicBodySize = BoxSize;
         rig.DynamicBodyCount = DynamicBodies;
         rig.MaxDynamicCollisions = MaxDynamicCollisions;

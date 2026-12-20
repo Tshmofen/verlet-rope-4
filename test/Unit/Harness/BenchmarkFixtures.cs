@@ -31,6 +31,8 @@ public static class BenchmarkFixtures
             PreprocessIterations = 25,
             RopeLength = 4.5f,
             RopeWidth = 0.12f,
+            SubdivisionLodDistance = 9.5f,
+            UseRopeTexture = true,
             MeshType = RopeMeshType.Tube,
             StiffnessIterations = 3,
             Stiffness = 0.6f,

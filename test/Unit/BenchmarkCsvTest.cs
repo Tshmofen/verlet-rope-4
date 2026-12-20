@@ -22,7 +22,7 @@ public class BenchmarkCsvTest
         AssertThat(RopeBenchmarkCsv.Header).IsEqual(string.Join(",", RopeBenchmarkCsv.Columns));
         AssertThat(RopeBenchmarkCsv.Header.Split(',').Length).IsEqual(RopeBenchmarkCsv.Columns.Count);
         AssertThat(new HashSet<string>(RopeBenchmarkCsv.Columns).Count).IsEqual(RopeBenchmarkCsv.Columns.Count);
-        AssertThat(RopeBenchmarkCsv.ConfigColumns.Count).IsEqual(49);
+        AssertThat(RopeBenchmarkCsv.ConfigColumns.Count).IsEqual(51);
         AssertThat(RopeBenchmarkCsv.ConfigHeader).IsEqual(string.Join(",", RopeBenchmarkCsv.ConfigColumns));
         AssertThat(RopeBenchmarkCsv.ConfigHeader.Split(',').Length).IsEqual(RopeBenchmarkCsv.ConfigColumns.Count);
         AssertThat(new HashSet<string>(RopeBenchmarkCsv.ConfigColumns).Count).IsEqual(RopeBenchmarkCsv.ConfigColumns.Count);
@@ -100,6 +100,8 @@ public class BenchmarkCsvTest
         AssertThat(CsvCell(row, columns, "rig_anchor")).IsEqual("2.500");
         AssertThat(CsvCell(row, columns, "rig_gap")).IsEqual("0.800");
         AssertThat(CsvCell(row, columns, "rig_rope_width")).IsEqual("0.120");
+        AssertThat(CsvCell(row, columns, "rig_subdivision_lod_distance")).IsEqual("9.500");
+        AssertThat(CsvCell(row, columns, "rig_rope_texture")).IsEqual("True");
         AssertThat(CsvCell(row, columns, "rig_mesh")).IsEqual("Tube");
         AssertThat(CsvCell(row, columns, "rig_render")).IsEqual("Process");
         AssertThat(CsvCell(row, columns, "rig_collision")).IsEqual("None");
