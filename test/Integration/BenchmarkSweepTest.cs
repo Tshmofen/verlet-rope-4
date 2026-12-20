@@ -15,6 +15,7 @@ using VerletRope4.Benchmark.Nodes;
 using VerletRope4.Benchmark.Report.Csv;
 using VerletRope4.Benchmark.Report.Output;
 using VerletRope4.Tests.Integration.Harness;
+// ReSharper disable PossibleNullReferenceException
 
 namespace VerletRope4.Tests.Integration;
 
@@ -28,7 +29,7 @@ public class BenchmarkSweepTest
     private const int HeaderCells = 21;
 
     /// <summary> Cells the one-row configuration sidecar carries. </summary>
-    private const int ConfigCells = 49;
+    private const int ConfigCells = 51;
 
     [TestCase]
     public async Task TheSceneWritesItsSweepAndComparison()
@@ -120,8 +121,8 @@ public class BenchmarkSweepTest
             CheckPublicSurface(checks);
             checks.Check(hud.IsPrinting, "a headless run prints the reports it measures");
             checks.Check(hud.IsProfiling, "the benchmark HUD opens with the profiler on");
-            checks.Check(comparisonRuns.Value == 3, "a comparison opens at three runs per arm");
-            checks.Check(comparisonWindows.Value == 3, "a comparison opens at three windows per case");
+            checks.Check(Mathf.IsEqualApprox(comparisonRuns.Value, 3), "a comparison opens at three runs per arm");
+            checks.Check(Mathf.IsEqualApprox(comparisonWindows.Value, 3), "a comparison opens at three windows per case");
             await CheckDefaultWithoutChangesAsync(checks, root, hud, settings);
             ConfigureInitialRun(checks, hud, sweep, settings, jsonPath, csvPath);
 
@@ -135,7 +136,7 @@ public class BenchmarkSweepTest
             var progressStatus = settings.GetNode<Label>("Panel/Window/Footer/Status");
             hud.QuitAfterReports = plannedReports;
 
-            var probe = new SweepProgressProbe(sweep, progressBlock, progressBar, progressNumbers, progressStatus);
+            var probe = new SweepProgressProbe(sweep, progressBar, progressNumbers, progressStatus);
             sweep.StartSweep();
 
             var budget = SweepBudgetFrames(hud, plannedCases, plannedReports);
@@ -356,7 +357,7 @@ public class BenchmarkSweepTest
     {
         var threshold = hud.QuitAfterReports;
         var budget = HudReportBudgetFrames(hud, 2);
-        var report = await WaitForReportAsync(node, hud, candidate => true, budget);
+        var report = await WaitForReportAsync(node, hud, _ => true, budget);
         checks.Check(report != null, $"the HUD publishes an eligible window after the sweep within {budget} physics frames");
         checks.Check(
             hud.IsInsideTree() && node.IsInsideTree(),
@@ -572,7 +573,7 @@ public class BenchmarkSweepTest
         checks.Check(string.Equals(sweep.CsvPath, csvPath, StringComparison.Ordinal), "the comparison restores the sweep CSV path");
         checks.Check(!hud.IsComparing, "the comparison releases the HUD window reports when it ends");
         checks.Check(WindowCount(windowPath) == windowsBefore, "the comparison keeps its window reports out of the HUD JSON file");
-        checks.Check(FileAccess.FileExists(comparisonPath), "the comparison writes its result to the ResultPath it snapshotted at start");
+        checks.Check(FileAccess.FileExists(comparisonPath), "the comparison writes its result to the ResultPath it snapshot at start");
         checks.Check(!FileAccess.FileExists(alternatePath), "changing ResultPath after the comparison starts does not redirect its result");
         CheckComparison(
             checks, comparisonPath, plannedRunsPerArm, plannedWindowsPerCase, plannedRopeCounts, plannedParticleCounts, plannedThreshold
@@ -661,7 +662,8 @@ public class BenchmarkSweepTest
                 "the cancelled sweep restores the field's rope and particle counts"
             );
             checks.Check(
-                rigRopesRow.Value == savedRopes && rigParticlesRow.Value == savedParticles,
+                Mathf.IsEqualApprox(rigRopesRow.Value, savedRopes)
+                && Mathf.IsEqualApprox(rigParticlesRow.Value, savedParticles),
                 "the Ropes and Particles rows show the rig counts a cancelled sweep restored"
             );
             CheckRowEditing(checks, settings, true, "after the standalone sweep is cancelled");
@@ -716,7 +718,8 @@ public class BenchmarkSweepTest
             var percent = sweep.ProgressPercent;
             checks.Check(percent is > 0 and < 100, $"the current arm reports progress in percent, it reports {percent}%");
             checks.Check(
-                rigRopesRow.Value == rig.RopeCount && rigParticlesRow.Value == rig.SimulationParticles,
+                Mathf.IsEqualApprox(rigRopesRow.Value, rig.RopeCount)
+                && Mathf.IsEqualApprox(rigParticlesRow.Value, rig.SimulationParticles),
                 "the Ropes and Particles rows mirror the case counts while a comparison runs"
             );
             checks.Check(
@@ -754,12 +757,13 @@ public class BenchmarkSweepTest
                 "the cancelled comparison restores the field's rope and particle counts"
             );
             checks.Check(
-                rigRopesRow.Value == savedRopes && rigParticlesRow.Value == savedParticles,
+                Mathf.IsEqualApprox(rigRopesRow.Value, savedRopes)
+                && Mathf.IsEqualApprox(rigParticlesRow.Value, savedParticles),
                 "the Ropes and Particles rows show the restored rig counts after a cancelled comparison"
             );
 
             var savedWidth = rig.FieldWidth;
-            widthRow.Value = (double)savedWidth + 1.0;
+            widthRow.Value = savedWidth + 1.0;
             checks.Check(!applyButton.Disabled, "an unrelated staged setting can be applied after a cancelled comparison");
             applyButton.EmitSignal(BaseButton.SignalName.Pressed);
 
@@ -772,7 +776,8 @@ public class BenchmarkSweepTest
                 "applying an unrelated staged setting after a cancelled comparison does not write the last case counts back to the rig"
             );
             checks.Check(
-                rigRopesRow.Value == savedRopes && rigParticlesRow.Value == savedParticles,
+                Mathf.IsEqualApprox(rigRopesRow.Value, savedRopes)
+                && Mathf.IsEqualApprox(rigParticlesRow.Value, savedParticles),
                 "the Ropes and Particles rows still show the restored rig counts after the unrelated Apply"
             );
             await WaitForRebuildAsync(rig, Math.Max(1, hud.SampleFrames));
@@ -835,9 +840,12 @@ public class BenchmarkSweepTest
 
         checks.Check(counts.Text == startingRopeCounts, "Default restores the scene's starting rope count row");
         checks.Check(particleCounts.Text == startingParticleCounts, "Default restores the scene's starting particle count row");
-        checks.Check(runs.Value == 3 && runner.RunsPerArm == 3, "Default restores the comparison's three runs per arm");
         checks.Check(
-            windows.Value == 3 && runner.WindowsPerCase == 3,
+            Mathf.IsEqualApprox(runs.Value, 3) && runner.RunsPerArm == 3,
+            "Default restores the comparison's three runs per arm"
+        );
+        checks.Check(
+            Mathf.IsEqualApprox(windows.Value, 3) && runner.WindowsPerCase == 3,
             "Default restores the comparison's three windows per case"
         );
         checks.Check(applyButton.Disabled, "Apply turns off once the staged row is discarded");
@@ -1251,8 +1259,8 @@ public class BenchmarkSweepTest
 
             if (sample.Phase == RopeBenchmarkRunPhase.Measuring)
             {
-                sawWindow |= sample.WindowCount == reportsPerCase
-                             && sample.Status.Contains($"window {sample.WindowNumber}/{sample.WindowCount}", StringComparison.Ordinal);
+                sawWindow |= sample.SnapshotWindowCount == reportsPerCase
+                             && sample.Status.Contains($"window {sample.SnapshotWindowNumber}/{sample.SnapshotWindowCount}", StringComparison.Ordinal);
             }
         }
 
@@ -1692,9 +1700,8 @@ public class BenchmarkSweepTest
 
     private readonly record struct ProgressSnapshot(
         RopeBenchmarkRunPhase Phase,
-        int WindowNumber,
-        int WindowCount,
-        bool Visible,
+        int SnapshotWindowNumber,
+        int SnapshotWindowCount,
         double Value,
         string Numbers,
         string Status
@@ -1721,15 +1728,13 @@ public class BenchmarkSweepTest
     private sealed class SweepProgressProbe
     {
         private readonly RopeBenchmarkSweep _sweep;
-        private readonly Control _block;
         private readonly ProgressBar _bar;
         private readonly Label _numbers;
         private readonly Label _status;
 
-        public SweepProgressProbe(RopeBenchmarkSweep sweep, Control block, ProgressBar bar, Label numbers, Label status)
+        public SweepProgressProbe(RopeBenchmarkSweep sweep, ProgressBar bar, Label numbers, Label status)
         {
             _sweep = sweep;
-            _block = block;
             _bar = bar;
             _numbers = numbers;
             _status = status;
@@ -1749,8 +1754,7 @@ public class BenchmarkSweepTest
             {
                 Samples.Add(
                     new ProgressSnapshot(
-                        _sweep.Phase, _sweep.ProgressWindowNumber, _sweep.ProgressWindowCount,
-                        _block.Visible, _bar.Value, _numbers.Text, _status.Text
+                        _sweep.Phase, _sweep.ProgressWindowNumber, _sweep.ProgressWindowCount, _bar.Value, _numbers.Text, _status.Text
                     )
                 );
             }
